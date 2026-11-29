@@ -35,12 +35,16 @@ PHONE_PS_NAME = (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").str
 CARD_PS_NAME = (getattr(settings, "C2C_NAME", None) or "C2C").strip() or "C2C"
 TRAFFIC_NAME = "Standard"
 DEFAULT_MDR = Decimal("6.00")
-DEFAULT_PHONE = "+70000009000"
 
 
 def _merchant_usernames() -> list[str]:
     raw = os.environ.get("MERCHANT_USERNAMES", "pandapay_local_kzt,aggrepay").strip()
     return [p.strip() for p in str(raw).split(",") if p.strip()]
+
+
+def _unique_phone() -> str:
+    tail = str(uuid.uuid4().int % 10**10).zfill(10)
+    return f"+7{tail}"
 
 
 def _ensure_phone_ps(kzt: Currency, card_ps: PaymentSystem | None) -> PaymentSystem:
@@ -140,16 +144,17 @@ def _ensure_group_for_ps(trader: Trader, ps: PaymentSystem, traffic: TrafficType
             group.allowed_traffic.add(traffic)
         print(f"  ~ group {trader.user.username} {ps.name} {group.id} in_active={group.in_active}")
     if not PaymentDetails.objects.filter(group=group, status=1).exists():
+        phone = _unique_phone()
         PaymentDetails.objects.create(
             group=group,
             status=1,
             amount=Decimal("9999999"),
-            phone=DEFAULT_PHONE,
+            phone=phone,
             deposit_number=str(uuid.uuid4().int % 10**20).zfill(20),
             sberpay_enabled=False,
             sbp_enabled=False,
         )
-        print(f"    + stub phone {DEFAULT_PHONE}")
+        print(f"    + stub phone {phone}")
 
 
 def run() -> None:
