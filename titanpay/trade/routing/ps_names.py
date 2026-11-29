@@ -11,8 +11,12 @@ def c2ckzt_name() -> str:
 
 
 def kzt_c2c_merchant_ps_names() -> set[str]:
-    """PS, которые мерчант шлёт по KZT трансграну (карта)."""
-    names = {settings.C2C_NAME, c2ckzt_name()}
+    """KZT card/phone methods routed like C2C."""
+    names = {
+        settings.C2C_NAME,
+        c2ckzt_name(),
+        (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").strip() or "PHONEKZT",
+    }
     proto = (getattr(settings, "PROTOCOL_C2C_NAME", None) or "").strip()
     if proto:
         names.add(proto)
@@ -51,6 +55,9 @@ def card_like_ps_names() -> set[str]:
         *kzt_c2c_bank_ps_names(),
         *melbet_kgs_ps_names(),
     }
+    phone_kzt = (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").strip()
+    if phone_kzt:
+        names.discard(phone_kzt)
     test_ps = (getattr(settings, "PLUTUS_TEST_PS_NAME", None) or "").strip()
     if test_ps:
         names.add(test_ps)

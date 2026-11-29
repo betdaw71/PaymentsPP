@@ -4,8 +4,8 @@
 in_active=True только если в .env есть ASTRUM_LOCAL_API_KEY, PRIVATE_KEY, METHOD_TYPE_ID
 и передан APPLY=1. Иначе аккаунт создаётся выключенным.
 
-Каскад: только мерчанты из ASTRUM_LOCAL_MERCHANTS
-(по умолчанию pandapay_local_kzt,pandapay_kz_local). Остальные C2C эту группу не видят.
+Каскад: локальный KZT C2C/PHONEKZT идёт через этот кабинет, а C2CKZT остаётся трансграном.
+ASTRUM_LOCAL_MERCHANTS остаётся защитой для старых сценариев и ручных проверок.
 
   docker compose exec -T app python manage.py shell \\
     < titanpay/basics/shell_setup_astrum_local_kzt.py

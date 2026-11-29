@@ -324,7 +324,7 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
             "card_number": dict(_CARD_PD_FIELDS["card_number"]),
             "bank_name": dict(_KGS_BANK_FIELD),
         }
-    if name == "PHONEKGS":
+    if name in {"PHONEKGS", "PHONEKZT"}:
         return {
             "phone": {"type": "text", "unique": True, "cash": False},
             "bank_name": dict(_KGS_BANK_FIELD),

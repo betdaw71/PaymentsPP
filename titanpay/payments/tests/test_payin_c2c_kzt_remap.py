@@ -78,7 +78,6 @@ class PayinC2cKztRemapTest(TestCase):
 
 @override_settings(
     PAYIN_C2C_KZT_AS_C2CKZT_MERCHANTS="pandapay",
-    PAYIN_LOCAL_C2C_KZT_MERCHANTS="pandapay_local_kzt,pandapay_kz_local",
     ASTRUM_TRADER_USERNAME="astrum_kzt",
     ASTRUM_LOCAL_TRADER_USERNAME="astrum_local_kzt",
     PROCHUB_TRADER_USERNAME="prochub1",
@@ -129,12 +128,12 @@ class LocalC2cKztCascadeTest(SimpleTestCase):
             ["astrum_kzt", "live_a"],
         )
 
-    def test_aggrepay_c2c_kzt_keeps_current_asterisk_cascade(self, _mdr):
+    def test_aggrepay_c2c_kzt_is_now_local_asterisk_then_prochub(self, _mdr):
         c2c = _ps("C2C", "KZT")
         merchant = _merchant("aggrepay")
         self.assertEqual(
             merchant_psp_priority_map(merchant, payment_system=c2c),
-            {"astrum_kzt": 1},
+            {"astrum_local_kzt": 1, "prochub1": 2},
         )
         groups = [
             _group("gipay1", 2),
@@ -146,7 +145,7 @@ class LocalC2cKztCascadeTest(SimpleTestCase):
         ordered = sort_groups_for_routing(groups, merchant=merchant, payment_system=c2c)
         self.assertEqual(
             [g.trader.user.username for g in ordered],
-            ["astrum_kzt", "live_a"],
+            ["astrum_local_kzt", "prochub1"],
         )
 
     def test_pandapay_c2c_kzt_is_not_the_local_cascade(self, _mdr):
@@ -155,3 +154,22 @@ class LocalC2cKztCascadeTest(SimpleTestCase):
         mapping = merchant_psp_priority_map(merchant, payment_system=c2c) or {}
         self.assertNotIn("astrum_local_kzt", mapping)
         self.assertNotEqual(set(mapping), {"astrum_local_kzt", "prochub1"})
+
+    def test_local_merchant_phonekzt_uses_same_local_cascade(self, _mdr):
+        phonekzt = _ps("PHONEKZT", "KZT")
+        merchant = _merchant("pandapay_local_kzt")
+        self.assertEqual(
+            merchant_psp_priority_map(merchant, payment_system=phonekzt),
+            {"astrum_local_kzt": 1, "prochub1": 2},
+        )
+        groups = [
+            _group("astrum_kzt", 1),
+            _group("prochub1", 4),
+            _group("astrum_local_kzt", 3),
+            _group("live_a", 21, volume="10"),
+        ]
+        ordered = sort_groups_for_routing(groups, merchant=merchant, payment_system=phonekzt)
+        self.assertEqual(
+            [g.trader.user.username for g in ordered],
+            ["astrum_local_kzt", "prochub1"],
+        )

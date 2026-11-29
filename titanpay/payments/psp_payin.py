@@ -386,12 +386,12 @@ def _aggrepay_asterisk_first() -> bool:
 def merchant_psp_priority_map(merchant, payment_system=None) -> dict[str, int] | None:
     """Кастомный каскад мерчанта или None (глобальный).
 
-    C2C + KZT только у мерчантов из PAYIN_LOCAL_C2C_KZT_MERCHANTS: второй Astrum и Prochub.
+    Local KZT (C2C/PHONEKZT): второй Astrum и Prochub.
     Остальные мерчанты и все прочие методы остаются на своём каскаде.
     """
-    from payments.payin_remap import local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_cascade_for
 
-    local_c2c = local_kzt_c2c_cascade_for(merchant, payment_system)
+    local_c2c = local_kzt_cascade_for(merchant, payment_system)
     if local_c2c is not None:
         return local_c2c
     key = _merchant_routing_username(merchant)
@@ -416,9 +416,9 @@ def _psp_first_merchant_usernames() -> frozenset[str]:
 
 def merchant_wants_psp_first(merchant, payment_system=None) -> bool:
     """PSP раньше живых трейдеров (mostbet: patriot → traders, aggrepay: astrum → traders)."""
-    from payments.payin_remap import local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_cascade_for
 
-    if local_kzt_c2c_cascade_for(merchant, payment_system) is not None:
+    if local_kzt_cascade_for(merchant, payment_system) is not None:
         return True
     key = _merchant_routing_username(merchant)
     if not key:
@@ -677,9 +677,9 @@ def sort_groups_for_routing(
     mdr_map = _team_mdr_in_map(psp) if psp else {}
     custom_map = merchant_psp_priority_map(merchant, payment_system=payment_system)
     psp_first = merchant_wants_psp_first(merchant, payment_system=payment_system)
-    from payments.payin_remap import local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_cascade_for
 
-    if local_kzt_c2c_cascade_for(merchant, payment_system) is not None:
+    if local_kzt_cascade_for(merchant, payment_system) is not None:
         rest = []
 
     # mostbet psp_first + map: не тащим gipay/payplat перед живыми трейдерами.
@@ -1200,11 +1200,11 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
     if order is not None:
         solution = getattr(order, "solution", None)
         merchant = getattr(solution, "merchant", None) if solution is not None else None
-    from payments.payin_remap import local_c2c_provider_groups, local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_provider_groups, local_kzt_cascade_for
 
-    if ps is not None and local_kzt_c2c_cascade_for(merchant, ps) is not None:
+    if ps is not None and local_kzt_cascade_for(merchant, ps) is not None:
         have = {g.id for g in groups}
-        extra = local_c2c_provider_groups(ps).select_related(
+        extra = local_kzt_provider_groups(ps).select_related(
             "trader", "trader__user", "trader__team", "trader__balance_usdt"
         )
         for group in extra:
@@ -1390,9 +1390,9 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
         return False
     merchant = getattr(order.solution, "merchant", None)
     ps = pay_in.payment_system
-    from payments.payin_remap import local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_cascade_for
 
-    if not force and local_kzt_c2c_cascade_for(merchant, ps) is not None:
+    if not force and local_kzt_cascade_for(merchant, ps) is not None:
         return False
     if not force and not merchant_wants_psp_first(merchant, payment_system=ps):
         return False

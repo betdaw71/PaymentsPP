@@ -65,7 +65,6 @@ class AstrumShareAliasTest(SimpleTestCase):
     ASTRUM_LOCAL_TRADER_USERNAME="astrum_local_kzt",
     ASTRUM_LOCAL_MERCHANTS="pandapay_local_kzt,pandapay_kz_local",
     PAYIN_C2C_KZT_AS_C2CKZT_MERCHANTS="pandapay",
-    PAYIN_LOCAL_C2C_KZT_MERCHANTS="pandapay_local_kzt,pandapay_kz_local",
 )
 class AstrumLocalMerchantGateTest(SimpleTestCase):
     def test_local_cabinet_is_not_visible_to_other_merchants(self):
@@ -82,7 +81,7 @@ class AstrumLocalMerchantGateTest(SimpleTestCase):
         self.assertFalse(astrum_trader_allowed_for_merchant(local, None))
         self.assertTrue(astrum_trader_allowed_for_merchant(transgran, aggrepay))
 
-    def test_local_cabinet_opens_only_for_listed_merchants_on_c2c_kzt(self):
+    def test_local_cabinet_opens_for_any_local_kzt_method_except_pandapay_transgran(self):
         from types import SimpleNamespace
 
         from payments.astrum_client import astrum_trader_allowed_for_merchant
@@ -92,13 +91,17 @@ class AstrumLocalMerchantGateTest(SimpleTestCase):
         pandapay = SimpleNamespace(user=SimpleNamespace(username="pandapay"))
         local_merchant = SimpleNamespace(user=SimpleNamespace(username="pandapay_kz_local"))
         c2c_kzt = SimpleNamespace(name="C2C", currency=SimpleNamespace(symbol="KZT"))
+        phone_kzt = SimpleNamespace(name="PHONEKZT", currency=SimpleNamespace(symbol="KZT"))
         c2ckzt = SimpleNamespace(name="C2CKZT", currency=SimpleNamespace(symbol="KZT"))
         c2c_rub = SimpleNamespace(name="C2C", currency=SimpleNamespace(symbol="RUB"))
         self.assertTrue(
             astrum_trader_allowed_for_merchant(local, local_merchant, payment_system=c2c_kzt)
         )
-        self.assertFalse(
+        self.assertTrue(
             astrum_trader_allowed_for_merchant(local, aggrepay, payment_system=c2c_kzt)
+        )
+        self.assertTrue(
+            astrum_trader_allowed_for_merchant(local, aggrepay, payment_system=phone_kzt)
         )
         self.assertFalse(
             astrum_trader_allowed_for_merchant(local, aggrepay, payment_system=c2ckzt)
@@ -109,3 +112,30 @@ class AstrumLocalMerchantGateTest(SimpleTestCase):
         self.assertFalse(
             astrum_trader_allowed_for_merchant(local, pandapay, payment_system=c2c_kzt)
         )
+
+
+@override_settings(
+    ASTRUM_LOCAL_TRADER_USERNAME="astrum_local_kzt",
+    ASTRUM_LOCAL_METHOD_TYPE_ID="5",
+    ASTRUM_LOCAL_METHOD_NAME_ID="11",
+    ASTRUM_LOCAL_PHONE_METHOD_TYPE_ID="6",
+    ASTRUM_LOCAL_PHONE_METHOD_NAME_ID="12",
+)
+class AstrumLocalMethodSelectionTest(SimpleTestCase):
+    def test_phonekzt_uses_phone_method_ids(self):
+        from types import SimpleNamespace
+
+        from payments.astrum_client import _astrum_payin_method_ids, profile_for_username
+
+        profile = profile_for_username("astrum_local_kzt")
+        phonekzt = SimpleNamespace(name="PHONEKZT")
+        self.assertEqual(_astrum_payin_method_ids(phonekzt, profile), (6, 12))
+
+    def test_c2c_keeps_default_local_method_ids(self):
+        from types import SimpleNamespace
+
+        from payments.astrum_client import _astrum_payin_method_ids, profile_for_username
+
+        profile = profile_for_username("astrum_local_kzt")
+        c2c = SimpleNamespace(name="C2C")
+        self.assertEqual(_astrum_payin_method_ids(c2c, profile), (5, 11))

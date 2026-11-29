@@ -49,7 +49,7 @@ def get_in_ps_serializer(payment_system_name):
     # Melbet local KGS: QR (ELQR payload), phone, card.
     if name == "QRKGS":
         return PaymentDetailsQrKgsSerializer
-    if name == "PHONEKGS":
+    if name in {"PHONEKGS", "PHONEKZT"}:
         return PaymentDetailsSberPaySerializer
     if name == "C2CKGS":
         return PaymentDetailsCardSerializer

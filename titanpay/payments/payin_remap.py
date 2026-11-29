@@ -1,9 +1,12 @@
-"""Костыль pay-in C2C KZT.
+"""Локальные KZT pay-in маршруты.
 
 pandapay шлёт трансгран как C2C — до поиска солюшна читаем это как C2CKZT
 и оставляем его на текущем каскаде C2CKZT.
-Локальный каскад (второй Astrum, затем Prochub) только у мерчантов из
-PAYIN_LOCAL_C2C_KZT_MERCHANTS. Остальные C2C KZT и все прочие методы не трогаем.
+Локальные card/phone каскады определяются самим payment system:
+  C2C KZT   -> local card
+  PHONEKZT  -> local phone
+  C2CKZT    -> transgran
+Whitelist мерчантов не нужен; отдельный remap оставляем только для pandapay.
 """
 from django.conf import settings
 
@@ -16,13 +19,6 @@ def payin_c2c_kzt_as_c2ckzt_usernames() -> set[str]:
 def _merchant_username(merchant) -> str:
     user = getattr(merchant, "user", None)
     return (getattr(user, "username", None) or "").strip().lower()
-
-
-def payin_local_c2c_kzt_usernames() -> set[str]:
-    raw = getattr(settings, "PAYIN_LOCAL_C2C_KZT_MERCHANTS", None)
-    if raw is None:
-        raw = "pandapay_local_kzt,pandapay_kz_local"
-    return {p.strip().lower() for p in str(raw).split(",") if p.strip()}
 
 
 def merchant_sends_c2c_kzt_as_transgran(merchant) -> bool:
@@ -42,13 +38,19 @@ def is_c2c_kzt_payment_system(payment_system) -> bool:
     return symbol == "KZT"
 
 
-def local_kzt_c2c_cascade_for(merchant, payment_system) -> dict[str, int] | None:
-    """Локальный C2C KZT только для явного списка. Чужие каскады не подменяем."""
-    if merchant is None or not is_c2c_kzt_payment_system(payment_system):
+def is_local_kzt_payment_system(payment_system) -> bool:
+    if payment_system is None:
+        return False
+    name = (getattr(payment_system, "name", None) or "").strip().upper()
+    phone_name = (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").strip().upper()
+    return bool(is_c2c_kzt_payment_system(payment_system) or name == phone_name)
+
+
+def local_kzt_cascade_for(merchant, payment_system) -> dict[str, int] | None:
+    """Локальный KZT card/phone определяется payment system, не merchant username."""
+    if merchant is None or not is_local_kzt_payment_system(payment_system):
         return None
     if merchant_sends_c2c_kzt_as_transgran(merchant):
-        return None
-    if _merchant_username(merchant) not in payin_local_c2c_kzt_usernames():
         return None
     from payments.astrum_client import astrum_local_trader_username
     from payments.prochub_client import prochub_trader_username
@@ -59,8 +61,8 @@ def local_kzt_c2c_cascade_for(merchant, payment_system) -> dict[str, int] | None
     }
 
 
-def local_c2c_provider_groups(payment_system):
-    """Группы второго Astrum и Prochub на валюте заявки, даже если они заведены не на C2C."""
+def local_kzt_provider_groups(payment_system):
+    """Группы второго Astrum и Prochub ровно на PS заявки."""
     from basics.models import PaymentDetailsGroup
     from payments.astrum_client import astrum_local_trader_username
     from payments.prochub_client import prochub_trader_username
@@ -75,9 +77,9 @@ def local_c2c_provider_groups(payment_system):
         work_type="by_card",
         trader__blocked=False,
     )
-    currency_id = getattr(payment_system, "currency_id", None)
-    if currency_id:
-        qs = qs.filter(currency_id=currency_id)
+    ps_id = getattr(payment_system, "id", None)
+    if ps_id:
+        qs = qs.filter(payment_system_id=ps_id)
     return qs
 
 

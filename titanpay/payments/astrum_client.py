@@ -144,13 +144,13 @@ def _merchant_username(merchant) -> str:
 
 
 def astrum_trader_allowed_for_merchant(trader, merchant, payment_system=None) -> bool:
-    """Локальный кабинет: свои мерчанты, плюс любой локальный C2C KZT (не трансгран pandapay)."""
+    """Локальный кабинет: свои мерчанты и явно разрешённые local KZT методы."""
     profile = profile_for_trader(trader)
     if profile is None or not profile.merchants:
         return True
-    from payments.payin_remap import local_kzt_c2c_cascade_for
+    from payments.payin_remap import local_kzt_cascade_for
 
-    if local_kzt_c2c_cascade_for(merchant, payment_system) is not None:
+    if local_kzt_cascade_for(merchant, payment_system) is not None:
         return True
     key = _merchant_username(merchant)
     if not key:
@@ -181,6 +181,24 @@ def astrum_payin_callback_url() -> str:
         return f"{explicit}/"
     base = (getattr(settings, "PUBLIC_API_URL", "") or "").rstrip("/")
     return f"{base}/api/v1/webhooks/psp/astrum/payin/"
+
+
+def astrum_local_phone_method_type_id() -> int | None:
+    return _parse_int(getattr(settings, "ASTRUM_LOCAL_PHONE_METHOD_TYPE_ID", None))
+
+
+def astrum_local_phone_method_name_id() -> int | None:
+    return _parse_int(getattr(settings, "ASTRUM_LOCAL_PHONE_METHOD_NAME_ID", None))
+
+
+def _astrum_payin_method_ids(payment_system, profile: AstrumProfile) -> tuple[int | None, int | None]:
+    ps_name = (getattr(payment_system, "name", None) or "").strip().upper()
+    phone_name = (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").strip().upper()
+    if profile.username == astrum_local_trader_username() and ps_name == phone_name:
+        mt = astrum_local_phone_method_type_id()
+        mn = astrum_local_phone_method_name_id()
+        return (mt if mt is not None else profile.method_type_id, mn if mn is not None else profile.method_name_id)
+    return profile.method_type_id, profile.method_name_id
 
 
 def _api_base() -> str:
@@ -523,10 +541,13 @@ def try_attach_astrum_session(pay_in: Any) -> bool | None:
     )
     session.external_id = external_id
     session.save(update_fields=["external_id", "updated_at"])
+    method_type_id, method_name_id = _astrum_payin_method_ids(pay_in.payment_system, profile)
 
     ok, data = astrum_create_payin(
         foreign_id=external_id,
         amount=pay_in.amount,
+        method_type_id=method_type_id,
+        method_name_id=method_name_id,
         client_id=_client_id_for_payin(pay_in),
         initials=_initials_for_payin(pay_in),
         currency=currency_sym,
