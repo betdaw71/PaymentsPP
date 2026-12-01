@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
-from payments.admin_bot import parse_command
+from payments.admin_bot import parse_command, parse_melbet_prepaid, parse_merchant_withdraw
 
 
 class AdminBotParseTest(SimpleTestCase):
@@ -36,3 +36,27 @@ class AdminBotParseTest(SimpleTestCase):
         self.assertEqual(cmd["op"], "delta")
         self.assertEqual(cmd["kind"], "merchant")
         self.assertEqual(cmd["amount"], Decimal("100.00"))
+
+    def test_melbet_prepaid_two_line(self):
+        text = "melbet 456.14+4.5%=476,666\n476.6*2000=953 200"
+        cmd = parse_command(text)
+        self.assertEqual(cmd["op"], "melbet_prepaid")
+        self.assertEqual(cmd["username"], "melbet")
+        self.assertEqual(cmd["rate"], Decimal("476.6"))
+        self.assertEqual(cmd["usdt"], Decimal("2000"))
+        self.assertEqual(cmd["kzt"], Decimal("953200.00"))
+
+    def test_melbet_prepaid_mismatch_raises(self):
+        with self.assertRaises(ValueError):
+            parse_melbet_prepaid("melbet\n476.6*2000=1")
+
+    def test_aggrepay_withdraw_phrase(self):
+        cmd = parse_command("заявка aggrepay на вывод на 4000")
+        self.assertEqual(cmd["op"], "merchant_withdraw")
+        self.assertEqual(cmd["username"], "aggrepay")
+        self.assertEqual(cmd["amount"], Decimal("4000.00"))
+
+    def test_withdraw_alt_phrase(self):
+        cmd = parse_merchant_withdraw("вывод aggrepay 5000")
+        self.assertEqual(cmd["op"], "merchant_withdraw")
+        self.assertEqual(cmd["amount"], Decimal("5000.00"))

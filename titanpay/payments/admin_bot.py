@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import logging
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from payments.admin_alerts import _bot_token, _chat_id, send_admin_alert
@@ -27,12 +28,123 @@ HELP = (
     "списать провайдера payplat1 50 комментарий\n"
     "списать мерча mostbet 50 комментарий\n"
     "расход 40 хостинг\n"
+    "\n"
+    "Melbet prepaid (KZT debit):\n"
+    "melbet 456.14+4.5%=476.666\n"
+    "476.6*2000=953200\n"
+    "\n"
+    "Вывод мерча (последний address):\n"
+    "заявка aggrepay на вывод на 4000\n"
     "/help"
+)
+
+# rate*usdt[=kzt] — Melbet prepaid lines like «476.6*2000=953 200»
+# Numbers allow spaces/nbsp as thousands separators, but NOT newlines (\s would span lines).
+_NUM = r"[0-9](?:[0-9\u00a0 .,]*[0-9]|[0-9]*)"
+_MELBET_MUL_RE = re.compile(
+    rf"(?P<a>{_NUM})\s*[*×x]\s*(?P<b>{_NUM})"
+    rf"(?:\s*=\s*(?P<c>{_NUM}))?",
+    re.IGNORECASE,
+)
+_WITHDRAW_RE = re.compile(
+    rf"^(?:заявка\s+)?(?P<user>\w+)\s+на\s+вывод\s+(?:на\s+)?(?P<amount>{_NUM})\s*$"
+    rf"|^(?:заявка\s+на\s+вывод|вывод)\s+(?P<user2>\w+)\s+(?:на\s+)?(?P<amount2>{_NUM})\s*$",
+    re.IGNORECASE,
 )
 
 
 def _amount(raw: str) -> Decimal:
-    return Decimal(str(raw).replace(",", ".").replace(" ", "")).quantize(Decimal("0.01"))
+    return _loose_decimal(raw).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _loose_decimal(raw: str) -> Decimal:
+    """Parse numbers with spaces as thousands and comma/dot decimals."""
+    s = re.sub(r"\s+", "", str(raw or "").strip().replace("\u00a0", ""))
+    if not s:
+        raise InvalidOperation("empty number")
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        s = s.replace(",", ".")
+    return Decimal(s)
+
+
+def _pick_rate_usdt(a: Decimal, b: Decimal) -> tuple[Decimal, Decimal]:
+    """Prefer KZT/USDT rate (~100–2000) as rate and the other side as USDT."""
+    if Decimal("50") <= a <= Decimal("2000") and b >= Decimal("10"):
+        return a, b
+    if Decimal("50") <= b <= Decimal("2000") and a >= Decimal("10"):
+        return b, a
+    return a, b
+
+
+def parse_melbet_prepaid(text: str) -> dict | None:
+    """Parse Melbet crypto prepaid messages into rate + USDT.
+
+    Example::
+
+        melbet 456.14+4.5%=476,666
+        476.6*2000=953 200
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    m_user = re.search(r"\b(melbet(?:_test)?)\b", raw, re.IGNORECASE)
+    if not m_user:
+        return None
+    username = m_user.group(1).lower()
+    mul = _MELBET_MUL_RE.search(raw)
+    if not mul:
+        return None
+    a = _loose_decimal(mul.group("a"))
+    b = _loose_decimal(mul.group("b"))
+    rate, usdt = _pick_rate_usdt(a, b)
+    if rate <= 0 or usdt <= 0:
+        return None
+    kzt = (rate * usdt).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if mul.group("c"):
+        stated = _loose_decimal(mul.group("c")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        # Allow 1 KZT rounding drift vs typed total.
+        if abs(stated - kzt) > Decimal("1.00"):
+            raise ValueError(
+                f"не сходится: {rate}*{usdt}={kzt}, в сообщении указано {stated}"
+            )
+        kzt = stated
+    if usdt == usdt.to_integral_value():
+        usdt = usdt.to_integral_value()
+    else:
+        usdt = usdt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return {
+        "op": "melbet_prepaid",
+        "username": username,
+        "rate": rate,
+        "usdt": usdt,
+        "kzt": kzt,
+    }
+
+
+def parse_merchant_withdraw(text: str) -> dict | None:
+    """Parse «заявка aggrepay на вывод на 4000»."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    m = _WITHDRAW_RE.match(raw)
+    if not m:
+        return None
+    username = (m.group("user") or m.group("user2") or "").strip()
+    amount_raw = (m.group("amount") or m.group("amount2") or "").strip()
+    if not username or not amount_raw:
+        return None
+    if username.lower() in {"на", "мерча", "мерчанта", "провайдера"}:
+        return None
+    return {
+        "op": "merchant_withdraw",
+        "username": username,
+        "amount": _amount(amount_raw),
+    }
 
 
 def parse_command(text: str) -> dict | None:
@@ -77,6 +189,12 @@ def parse_command(text: str) -> dict | None:
     m = re.match(r"^расход\s+([-\d.,]+)\s+(.+)$", raw, re.I)
     if m:
         return {"op": "expense", "amount": _amount(m.group(1)), "comment": m.group(2).strip()}
+    prepaid = parse_melbet_prepaid(raw)
+    if prepaid is not None:
+        return prepaid
+    withdraw = parse_merchant_withdraw(raw)
+    if withdraw is not None:
+        return withdraw
     return None
 
 
@@ -154,6 +272,97 @@ def _format_lookup(query: str) -> str:
     return "\n".join(lines)
 
 
+def _validation_message(exc: ValidationError) -> str:
+    if hasattr(exc, "message_dict") and exc.message_dict:
+        parts = []
+        for key, vals in exc.message_dict.items():
+            if isinstance(vals, (list, tuple)):
+                parts.append(f"{key}: {', '.join(str(v) for v in vals)}")
+            else:
+                parts.append(f"{key}: {vals}")
+        return "; ".join(parts) or str(exc)
+    if getattr(exc, "messages", None):
+        return "; ".join(str(m) for m in exc.messages)
+    return str(exc)
+
+
+def _handle_melbet_prepaid(cmd: dict) -> str:
+    from merchant.kzt_settlement import debit_melbet_crypto_prepaid, ensure_kzt_balances, get_melbet_merchant
+    from trade.models import Transaction
+
+    username = cmd["username"]
+    rate = Decimal(str(cmd["rate"]))
+    usdt = Decimal(str(cmd["usdt"]))
+    kzt = Decimal(str(cmd["kzt"]))
+    merchant = get_melbet_merchant(username)
+    if merchant is None:
+        raise ValueError(f"мерч {username} не найден")
+    merchant = ensure_kzt_balances(merchant)
+    merchant.refresh_from_db()
+    bal = merchant.balance_kzt
+    comment = f"Manual crypto prepaid {usdt} USDT @ {rate} = {kzt} KZT"
+    dup = Transaction.objects.filter(from_balance=bal, comment=comment, value=kzt).first()
+    if dup is not None:
+        return f"уже проведено: tx={dup.id} {comment} (balance_kzt={bal.amount})"
+    before = Decimal(str(bal.amount))
+    with transaction.atomic():
+        tx = debit_melbet_crypto_prepaid(
+            merchant,
+            usdt_amount=usdt,
+            rate=rate,
+            comment=comment,
+        )
+        bal.refresh_from_db()
+    return (
+        f"melbet prepaid: -{kzt} KZT ({usdt} USDT @ {rate})\n"
+        f"tx={tx.id}\n"
+        f"balance_kzt: {before} → {bal.amount}"
+    )
+
+
+def _handle_merchant_withdraw(cmd: dict) -> str:
+    from merchant.models import Merchant
+    from trade.models import WithdrawalRequest
+
+    username = cmd["username"]
+    amount = Decimal(str(cmd["amount"]))
+    if amount <= 0:
+        raise ValueError("сумма вывода должна быть > 0")
+    merchant = (
+        Merchant.objects.select_related("user", "balance")
+        .filter(user__username__iexact=username)
+        .first()
+    )
+    if merchant is None:
+        raise ValueError(f"мерч {username} не найден")
+    if merchant.balance_id is None:
+        raise ValueError(f"у мерча {username} нет USDT баланса")
+    user = merchant.user
+    last = (
+        WithdrawalRequest.objects.filter(from_user=user)
+        .exclude(address_to="")
+        .order_by("-date")
+        .first()
+    )
+    if last is None:
+        raise ValueError(f"нет прошлого адреса вывода у {username} — создайте вывод вручную один раз")
+    before = Decimal(str(merchant.balance.amount))
+    with transaction.atomic():
+        wr = WithdrawalRequest.create(
+            amount=amount,
+            _from=merchant.balance,
+            address_to=last.address_to,
+            from_user=user,
+        )
+        merchant.balance.refresh_from_db()
+    return (
+        f"заявка на вывод {user.username}: {amount} USDT\n"
+        f"id={wr.id} status={wr.status}\n"
+        f"address={wr.address_to}\n"
+        f"balance: {before} → {merchant.balance.amount}"
+    )
+
+
 def handle_command(cmd: dict) -> str:
     if cmd["op"] == "help":
         return HELP
@@ -172,6 +381,10 @@ def handle_command(cmd: dict) -> str:
             return "сумма расхода должна быть > 0"
         PlatformExpense.objects.create(amount=cmd["amount"], comment=cmd["comment"][:256], source="telegram")
         return f"расход {cmd['amount']} USDT записан: {cmd['comment'][:80]}"
+    if cmd["op"] == "melbet_prepaid":
+        return _handle_melbet_prepaid(cmd)
+    if cmd["op"] == "merchant_withdraw":
+        return _handle_merchant_withdraw(cmd)
     if cmd["kind"] == "merchant":
         obj, bal = _merchant_usdt(cmd["username"])
         label = f"мерч {obj.user.username}"
@@ -258,6 +471,8 @@ def poll_admin_bot() -> int:
             reply = handle_command(cmd)
         except (InvalidOperation, ValueError) as exc:
             reply = f"ошибка: {exc}"
+        except ValidationError as exc:
+            reply = f"ошибка: {_validation_message(exc)}"
         except Exception:
             logger.exception("admin bot command failed: %s", text)
             reply = "ошибка выполнения"
