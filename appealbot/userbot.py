@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import threading
 import time
 
@@ -32,6 +33,16 @@ from ticket_detect import (
     parse_int_ids,
     parse_usernames,
     should_watch_sender,
+)
+
+# Aggrepay DISPUT: receipt is often a bare URL (jpg/pdf), not Telegram media.
+_RECEIPT_URL_RE = re.compile(
+    r"https?://[^\s<>\"')\]]+?(?:"
+    r"\.(?:pdf|jpe?g|png|webp|gif|heic)"
+    r"|ary\.pay-s3m\.xyz"
+    r"|et-storage"
+    r")[^\s<>\"')\]]*",
+    re.IGNORECASE,
 )
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://app:8080/api/v1/bot/appeals")
@@ -323,6 +334,24 @@ def _document_meta(message) -> tuple[str, str]:
     return mime, name
 
 
+def _download_url_receipt(text: str) -> tuple[bytes, str]:
+    match = _RECEIPT_URL_RE.search(text or "")
+    if not match:
+        return b"", ""
+    url = match.group(0).rstrip(").,;]")
+    try:
+        response = requests.get(url, timeout=60)
+        if response.status_code >= 400 or not response.content:
+            return b"", ""
+        name = url.rsplit("/", 1)[-1] or "receipt.bin"
+        if "?" in name:
+            name = name.split("?", 1)[0]
+        return response.content, name or "receipt.bin"
+    except requests.RequestException:
+        logger.warning("userbot receipt url download failed", exc_info=True)
+        return b"", ""
+
+
 async def _download_payload(client: TelegramClient, message) -> tuple[bytes, str, bytes | None]:
     """Return (receipt_bytes, receipt_name, ticket_pdf_or_none)."""
     if not message.media:
@@ -447,6 +476,10 @@ async def _on_new_message(event: events.NewMessage.Event, client: TelegramClient
         text[:180],
     )
     file_bytes, filename, ticket_bytes = await _download_payload(client, message)
+    if not file_bytes:
+        url_bytes, url_name = await asyncio.to_thread(_download_url_receipt, text)
+        if url_bytes:
+            file_bytes, filename = url_bytes, url_name
     if not file_bytes and not ticket_bytes and not looks_like_ticket(text):
         return
     try:

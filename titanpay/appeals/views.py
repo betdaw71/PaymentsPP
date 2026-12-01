@@ -186,6 +186,17 @@ def process_message(request):
         logger.exception("process_message failed chat_id=%s message_id=%s", chat_id, message_id)
         # Surface exception class for ops (reprocess / Melbet 👎 debugging).
         detail = f"{type(exc).__name__}: {exc}"
+        try:
+            from appeals.services import _alert_appeal_not_forwarded
+
+            _alert_appeal_not_forwarded(
+                reason="process_exception",
+                chat_id=int(chat_id) if chat_id is not None else None,
+                message_id=int(message_id) if message_id is not None else None,
+                extra=detail[:400],
+            )
+        except Exception:
+            logger.exception("admin alert after process_message exception failed")
         return Response(
             {
                 "ok": False,

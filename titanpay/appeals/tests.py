@@ -28,6 +28,20 @@ MELBET_TICKET = """
 """.strip()
 
 
+class ReceiptUrlParseTest(SimpleTestCase):
+    def test_finds_jpg_and_pdf_aggrepay_links(self):
+        from appeals.receipt_url import find_receipt_urls
+
+        text = (
+            "🧾 https://ary.pay-s3m.xyz/et-storage/2026/11/30/ShPpqxWiREhuhckv.jpg\n"
+            "other https://cdn.example/file.pdf"
+        )
+        urls = find_receipt_urls(text)
+        self.assertEqual(len(urls), 2)
+        self.assertTrue(urls[0].endswith(".jpg"))
+        self.assertTrue(urls[1].endswith(".pdf"))
+
+
 class MerchantFormatParseTest(SimpleTestCase):
     def test_aggrepay_order_id_is_not_a_shifted_uuid(self):
         from appeals.id_resolve import extract_aggrepay_order_ids, extract_uuids, parse_appeal_ticket
@@ -513,6 +527,127 @@ class MerchantAppealForwardTest(TestCase):
         self.assertIn("чек", result.message.lower())
         mock_file.assert_not_called()
         mock_text.assert_not_called()
+
+    def test_aggrepay_receipt_url_is_downloaded_and_forwarded(self):
+        """Aggrepay SUPPORT posts 🧾 https://…jpg with no Telegram media."""
+        from unittest.mock import MagicMock, patch
+
+        from appeals.services import process_merchant_appeal_message
+        from appeals.telegram_out import SendResult
+
+        self.pay_in.merchant_order_id = "aa8493d7d-1111-2222-3333-444444444444g"
+        self.pay_in.save(update_fields=["merchant_order_id"])
+        ticket = (
+            "🚨🚨🚨🚨 !!\n"
+            f"{self.pay_in.merchant_order_id}\n"
+            "0121c502-bba7-4b10-9b0e-a747ac82a994\n"
+            "💳 Kaspi Bank\n"
+            "🏦 4400430012345678\n"
+            "💰 15000.00 KZT\n"
+            "🧾 https://ary.pay-s3m.xyz/et-storage/2026/11/30/receipt.jpg\n"
+            "📅 Создано: 2026.11.30 12:00:00\n"
+            "📅 Открыт спор: 2026.11.30 12:10:00"
+        )
+        jpeg = b"\xff\xd8\xff" + b"\x00" * 64
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.headers = {"Content-Type": "image/jpeg"}
+        mock_resp.iter_content = lambda chunk_size=65536: [jpeg]
+        with (
+            patch("appeals.receipt_url.requests.get", return_value=mock_resp),
+            patch(
+                "appeals.services._psp_meta_for_pay_in",
+                return_value=("astrum_local", "", str(self.pay_in.id)),
+            ),
+            patch("appeals.services._upload_receipt", return_value="https://cdn.example/r.jpg"),
+            patch(
+                "appeals.telegram_out.send_receipt_to_provider_chat",
+                return_value=SendResult(ok=True, message_id=91),
+            ) as mock_file,
+            patch("appeals.telegram_out.send_text_to_provider_chat") as mock_text,
+            patch("appeals.services._alert_appeal_not_forwarded") as mock_alert,
+        ):
+            result = process_merchant_appeal_message(
+                chat_id=111,
+                message_id=50,
+                text=ticket,
+                file_bytes=b"",
+                filename="",
+            )
+        self.assertEqual(result.outcome, "pending")
+        self.assertTrue(result.ok)
+        mock_file.assert_called_once()
+        self.assertEqual(mock_file.call_args.kwargs["file_bytes"], jpeg)
+        mock_text.assert_not_called()
+        mock_alert.assert_not_called()
+
+    def test_aggrepay_url_download_fail_still_forwards_and_alerts(self):
+        from unittest.mock import patch
+
+        from appeals.services import process_merchant_appeal_message
+        from appeals.telegram_out import SendResult
+
+        self.pay_in.merchant_order_id = "aa4f144cc-aaaa-bbbb-cccc-ddddddddddddg"
+        self.pay_in.save(update_fields=["merchant_order_id"])
+        ticket = (
+            f"{self.pay_in.merchant_order_id}\n"
+            "🧾 https://ary.pay-s3m.xyz/et-storage/2026/11/30/missing.jpg\n"
+        )
+        with (
+            patch("appeals.receipt_url.requests.get", side_effect=Exception("down")),
+            patch(
+                "appeals.services._psp_meta_for_pay_in",
+                return_value=("astrum_local", "", str(self.pay_in.id)),
+            ),
+            patch(
+                "appeals.telegram_out.send_text_to_provider_chat",
+                return_value=SendResult(ok=True, message_id=92),
+            ) as mock_text,
+            patch("appeals.telegram_out.send_receipt_to_provider_chat") as mock_file,
+            patch("appeals.services._alert_appeal_not_forwarded") as mock_alert,
+        ):
+            result = process_merchant_appeal_message(
+                chat_id=111,
+                message_id=51,
+                text=ticket,
+                file_bytes=b"",
+                filename="",
+            )
+        self.assertEqual(result.outcome, "pending")
+        mock_text.assert_called_once()
+        mock_file.assert_not_called()
+        mock_alert.assert_called()
+        self.assertEqual(mock_alert.call_args.kwargs["reason"], "receipt_url_download_failed")
+
+    def test_forward_failure_alerts_admin(self):
+        from unittest.mock import patch
+
+        from appeals.services import process_merchant_appeal_message
+        from appeals.telegram_out import SendResult
+
+        jpeg = b"\xff\xd8\xff" + b"\x00" * 64
+        with (
+            patch(
+                "appeals.services._psp_meta_for_pay_in",
+                return_value=("payplat", "", str(self.pay_in.id)),
+            ),
+            patch("appeals.services._upload_receipt", return_value="https://cdn.example/r.jpg"),
+            patch(
+                "appeals.telegram_out.send_receipt_to_provider_chat",
+                return_value=SendResult(ok=False, error="telegram 400"),
+            ),
+            patch("appeals.services._alert_appeal_not_forwarded") as mock_alert,
+        ):
+            result = process_merchant_appeal_message(
+                chat_id=111,
+                message_id=52,
+                text=f"Заказ: {self.pay_in.merchant_order_id}",
+                file_bytes=jpeg,
+                filename="receipt.jpg",
+            )
+        self.assertEqual(result.outcome, "partial")
+        mock_alert.assert_called()
+        self.assertEqual(mock_alert.call_args.kwargs["reason"], "send_failed")
 
     def test_receipt_plus_ticket_pdf_forwards_only_safe_payload(self):
         from unittest.mock import patch

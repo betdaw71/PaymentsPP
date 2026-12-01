@@ -26,6 +26,7 @@ from appeals.provider_privacy import (
     provider_safe_caption,
     provider_safe_filename,
 )
+from appeals.receipt_url import download_receipt_from_text, find_receipt_urls
 from payments.psp_payin import _psp_provider_for_trader, psp_external_reference
 from payments.utils import upload_receipt_storage
 
@@ -71,6 +72,43 @@ def _duplicate(message: str = "Апелляция уже существует.")
 
 def _skip() -> AppealProcessResult:
     return AppealProcessResult(ok=False, message="", recognized=False, outcome="skip")
+
+
+def _alert_appeal_not_forwarded(
+    *,
+    reason: str,
+    pay_in_id: str = "",
+    appeal_id: str = "",
+    chat_id: int | None = None,
+    message_id: int | None = None,
+    extra: str = "",
+) -> None:
+    """Notify admin bot when an appeal did not reach the provider chat."""
+    try:
+        from payments.admin_alerts import notify_with_cooldown
+
+        lines = [
+            "🐛 Баг апелляций: апелляция НЕ переслана провайдеру",
+            f"reason: {reason}",
+        ]
+        if pay_in_id:
+            lines.append(f"pay_in: {pay_in_id}")
+        if appeal_id:
+            lines.append(f"appeal: {appeal_id}")
+        if chat_id is not None:
+            lines.append(f"src_chat: {chat_id}")
+        if message_id is not None:
+            lines.append(f"src_msg: {message_id}")
+        if extra:
+            lines.append(extra[:400])
+        key = f"appeal_not_fwd:{(pay_in_id or appeal_id or str(chat_id) or 'x')}:{reason[:48]}"
+        notify_with_cooldown(key, "\n".join(lines), cooldown_sec=300)
+    except Exception:
+        logger.exception(
+            "admin alert for unforwarded appeal failed pay_in=%s appeal=%s",
+            pay_in_id,
+            appeal_id,
+        )
 
 
 ID_NOT_RECOGNIZED = "Апелляция не принята: ID не распознан."
@@ -412,6 +450,14 @@ def _forward_appeal_to_provider(
             f"trader={trader_username or '—'}"
         )
         appeal.save(update_fields=["status", "error_message"])
+        _alert_appeal_not_forwarded(
+            reason="no_provider_chat",
+            pay_in_id=str(pay_in.id),
+            appeal_id=str(appeal.id),
+            chat_id=appeal.source_telegram_chat_id,
+            message_id=appeal.source_telegram_message_id,
+            extra=appeal.error_message,
+        )
         return _partial("")
 
     from appeals.provider_actions import provider_keyboard
@@ -448,6 +494,14 @@ def _forward_appeal_to_provider(
         appeal.status = PayInAppealStatus.FAILED
         appeal.error_message = sent.error or "Не удалось отправить в чат провайдера"
         appeal.save(update_fields=["status", "error_message"])
+        _alert_appeal_not_forwarded(
+            reason="send_failed",
+            pay_in_id=str(pay_in.id),
+            appeal_id=str(appeal.id),
+            chat_id=appeal.source_telegram_chat_id,
+            message_id=appeal.source_telegram_message_id,
+            extra=appeal.error_message,
+        )
         return _partial("")
 
     appeal.status = PayInAppealStatus.SENT_TO_PROVIDER
@@ -584,6 +638,14 @@ def process_merchant_appeal_message(
 
     receipt_bytes = b"" if file_is_ticket else file_bytes
     receipt_name = "" if file_is_ticket else filename
+    url_receipt_failed = False
+    if not receipt_bytes:
+        url_bytes, url_name = download_receipt_from_text(combined_text)
+        if url_bytes:
+            receipt_bytes = url_bytes
+            receipt_name = url_name or "receipt.bin"
+        elif find_receipt_urls(combined_text):
+            url_receipt_failed = True
     has_receipt = bool(receipt_bytes)
 
     resolved = resolve_pay_in_from_message(combined_text)
@@ -594,12 +656,30 @@ def process_merchant_appeal_message(
         # "ticket.pdf"). The order is known, but that file must not be sent to
         # the provider. Open the appeal and send only the provider id.
         ticket_only = bool(ticket_file_bytes) or file_is_ticket
-        if not (resolved.ok and resolved.pay_in is not None and ticket_only):
+        # Aggrepay posts the receipt as a URL. If download failed but the order
+        # is known, still forward text-only so the provider sees the dispute.
+        url_only_forward = (
+            url_receipt_failed and resolved.ok and resolved.pay_in is not None
+        )
+        if not (
+            resolved.ok
+            and resolved.pay_in is not None
+            and (ticket_only or url_only_forward)
+        ):
             if resolved.ok or resolved.recognized:
+                # Expected Melbet wait for a real receipt attachment — not a forward bug.
                 return _await_receipt(NEED_RECEIPT, recognized=True)
             if file_bytes:
                 return _reject(ID_NOT_RECOGNIZED, recognized=True)
             return _skip()
+        if url_only_forward:
+            _alert_appeal_not_forwarded(
+                reason="receipt_url_download_failed",
+                pay_in_id=str(resolved.pay_in.id),
+                chat_id=chat_id,
+                message_id=message_id,
+                extra="URL чека в тикете не скачался — шлём провайдеру без медиа",
+            )
 
     if not resolved.ok or resolved.pay_in is None:
         # Pandapay often posts the receipt first, then edits the caption to add the ID.
@@ -632,6 +712,13 @@ def process_merchant_appeal_message(
             receipt_url = _upload_receipt(receipt_bytes, str(pay_in.id), receipt_name or "receipt")
         except Exception:
             logger.exception("receipt upload failed")
+            _alert_appeal_not_forwarded(
+                reason="receipt_upload_failed",
+                pay_in_id=str(pay_in.id),
+                chat_id=chat_id,
+                message_id=message_id,
+                extra="Не удалось сохранить чек — апелляция не создана",
+            )
             return _reject("Апелляция не принята: не удалось сохранить чек.", recognized=True)
 
     order = pay_in.order

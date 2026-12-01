@@ -61,7 +61,15 @@ AGGREPAY_ID_RE = re.compile(
     r"[0-9a-fA-F]{9}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}g\b",
     re.IGNORECASE,
 )
-RECEIPT_URL_RE = re.compile(r"https?://\S+\.pdf\b", re.IGNORECASE)
+# Aggrepay SUPPORT posts PDF and image receipts as bare URLs (no Telegram media).
+RECEIPT_URL_RE = re.compile(
+    r"https?://[^\s<>\"')\]]+?(?:"
+    r"\.(?:pdf|jpe?g|png|webp|gif|heic)"
+    r"|ary\.pay-s3m\.xyz"
+    r"|et-storage"
+    r")[^\s<>\"')\]]*",
+    re.IGNORECASE,
+)
 
 
 def _short(value, n: int = 90) -> str:
@@ -167,17 +175,19 @@ async def _download_payload(client: TelegramClient, message) -> tuple[bytes, str
     return b"", "", None
 
 
-def _download_url_pdf(text: str) -> tuple[bytes, str]:
+def _download_url_receipt(text: str) -> tuple[bytes, str]:
     match = RECEIPT_URL_RE.search(text or "")
     if not match:
         return b"", ""
-    url = match.group(0).rstrip(").,]")
+    url = match.group(0).rstrip(").,;]")
     try:
         response = requests.get(url, timeout=60)
         if response.status_code >= 400 or not response.content:
             return b"", ""
-        name = url.rsplit("/", 1)[-1] or "receipt.pdf"
-        return response.content, name
+        name = url.rsplit("/", 1)[-1] or "receipt.bin"
+        if "?" in name:
+            name = name.split("?", 1)[0]
+        return response.content, name or "receipt.bin"
     except requests.RequestException:
         return b"", ""
 
@@ -292,7 +302,7 @@ async def run() -> int:
         if ticket_bytes and not receipt_bytes:
             receipt_bytes, receipt_name = ticket_bytes, "ticket.pdf"
         if not receipt_bytes:
-            receipt_bytes, receipt_name = _download_url_pdf(text)
+            receipt_bytes, receipt_name = _download_url_receipt(text)
         if not receipt_bytes and not looks_like_ticket(text):
             continue
 
