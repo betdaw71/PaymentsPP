@@ -1,6 +1,6 @@
 """Сверка заявок из чата саппорта Mostbet (VIP / Expired vs Success).
 
-Только чтение.
+Только чтение. Быстрый lookup только по UUID/moid — без скана trace body.
 
   cd ~/project && docker compose exec -T app python manage.py shell \\
     < titanpay/basics/shell_mostbet_chat_dispute_lookup.py
@@ -8,15 +8,13 @@
 from __future__ import annotations
 
 import importlib
+import sys
 from uuid import UUID
 
-from django.db.models import Q
-
-from payments.models import PayIn, PayInTraceLog
+from payments.models import PayIn
 from payments.psp_payin import _PSP_SESSION_PROVIDER_FIELDS, psp_external_reference
 from trade.models import InOrder, InOrderStatusChange
 
-# Unique merchant_order_id / UUID from Mostbet support chat (deduped)
 MOIDS = [
     "bb4b3244-0f6e-4df8-9517-daee18d7e313",
     "28b331cb-25ba-4bd3-9448-d55602c90e09",
@@ -27,8 +25,8 @@ MOIDS = [
     "9020b2c9-8486-4002-87de-877a7250abad",
 ]
 
-# Extra numeric tokens from chat (may be provider/player/internal refs)
-EXTRA_TOKENS = [
+# Числовые ID из чата — ищем только точным совпадением PSP external id (без icontains по trace)
+EXTRA_EXACT = [
     "1184246158",
     "260874138",
     "9397815",
@@ -44,6 +42,10 @@ REJECTION_MAP = {
     "wr-req": "Wrong reqs",
     "wr-dir": "Wrong SBP direction",
 }
+
+
+def _p(msg: str = "") -> None:
+    print(msg, flush=True)
 
 
 def cands(raw: str) -> list[str]:
@@ -89,10 +91,10 @@ def find_pay_in(raw: str):
         )
         if pi:
             return pi, "pay_in.id", token
-        order = InOrder.objects.filter(id=uid).first()
+        order = InOrder.objects.filter(id=uid).only("id").first()
         if order:
             pi = (
-                PayIn.objects.filter(order=order)
+                PayIn.objects.filter(order_id=order.id)
                 .select_related(
                     "status",
                     "currency",
@@ -106,44 +108,6 @@ def find_pay_in(raw: str):
             )
             if pi:
                 return pi, "in_order.id", token
-    # numeric extras: search psp sessions / traces / merchant_order_id contains
-    if raw.isdigit():
-        pi = (
-            PayIn.objects.filter(merchant_order_id__icontains=raw)
-            .select_related(
-                "status",
-                "currency",
-                "payment_system",
-                "merchant__user",
-                "order__status",
-                "order__payment_details__group__trader__user",
-            )
-            .order_by("-created_at")
-            .first()
-        )
-        if pi:
-            return pi, "moid_contains", raw
-        # search in trace body note
-        log = (
-            PayInTraceLog.objects.filter(Q(note__icontains=raw) | Q(body__icontains=raw))
-            .order_by("-created_at")
-            .first()
-        )
-        if log and log.pay_in_id:
-            pi = (
-                PayIn.objects.filter(id=log.pay_in_id)
-                .select_related(
-                    "status",
-                    "currency",
-                    "payment_system",
-                    "merchant__user",
-                    "order__status",
-                    "order__payment_details__group__trader__user",
-                )
-                .first()
-            )
-            if pi:
-                return pi, "trace", raw
     return None, None, None
 
 
@@ -151,7 +115,11 @@ def dump_sessions(pi: PayIn) -> None:
     for model_path, provider, field_name in _PSP_SESSION_PROVIDER_FIELDS:
         mod, cls = model_path.rsplit(".", 1)
         model = getattr(importlib.import_module(mod), cls)
-        s = model.objects.filter(pay_in_id=pi.id).order_by("-id").first()
+        try:
+            s = model.objects.filter(pay_in_id=pi.id).order_by("-id").first()
+        except Exception as exc:
+            _p(f"  PSP {provider} lookup err={exc}")
+            continue
         if s is None:
             continue
         wh = getattr(s, "last_webhook_payload", None) or {}
@@ -172,104 +140,113 @@ def dump_sessions(pi: PayIn) -> None:
             ):
                 if k in wh:
                     interesting[k] = wh.get(k)
-        print(
+        _p(
             f"  PSP {provider} ext={getattr(s, field_name, None)} "
             f"last_status={getattr(s, 'last_notified_status', '')!r} interesting={interesting}"
         )
 
 
-print("=== Mostbet chat disputes (unique MOIDs) ===")
-print(f"unique_moids={len(MOIDS)}")
-for raw in MOIDS:
-    print("\n" + "=" * 72)
-    print("QUERY", raw)
+def dump_one(raw: str) -> None:
+    _p("\n" + "=" * 72)
+    _p(f"QUERY {raw}")
     pi, how, token = find_pay_in(raw)
     if not pi:
-        print("  NOT FOUND")
-        continue
+        _p("  NOT FOUND")
+        return
     order = pi.order
     trader = "-"
     if order and order.payment_details and order.payment_details.group and order.payment_details.group.trader:
         trader = getattr(order.payment_details.group.trader.user, "username", None) or "-"
-    print(f"  via={how} token={token}")
-    print(f"  pay_in={pi.id} moid={pi.merchant_order_id}")
-    print(
+    _p(f"  via={how} token={token}")
+    _p(f"  pay_in={pi.id} moid={pi.merchant_order_id}")
+    _p(
         f"  merchant={getattr(getattr(pi.merchant, 'user', None), 'username', None)} "
         f"{getattr(pi.currency, 'symbol', None)} {getattr(pi.payment_system, 'name', None)} "
         f"amount={pi.amount}"
     )
-    print(
+    _p(
         f"  pay_in.status={getattr(pi.status, 'name', None)} "
         f"created={pi.created_at} updated={pi.updated_at}"
     )
     if not order:
-        print("  order=NONE")
+        _p("  order=NONE")
     else:
-        print(
+        _p(
             f"  in_order={order.id} status={getattr(order.status, 'name', None)} "
             f"recalculated={getattr(order, 'recalculated', None)} "
             f"amount={order.amount} rej={order.rejection_reason!r} "
             f"({REJECTION_MAP.get(order.rejection_reason, '-')})"
         )
-        print(f"  trader={trader} created={order.creation_date} completed={order.completion_date}")
+        _p(f"  trader={trader} created={order.creation_date} completed={order.completion_date}")
         for ch in (
             InOrderStatusChange.objects.filter(order=order)
             .select_related("status")
             .order_by("created_at")
         ):
-            print(f"    {ch.created_at} -> {ch.status.name} (+{ch.timedelta}s)")
+            _p(f"    {ch.created_at} -> {ch.status.name} (+{ch.timedelta}s)")
     ref = psp_external_reference(pi)
     if ref:
-        print(f"  psp_ref={ref}")
+        _p(f"  psp_ref={ref}")
     dump_sessions(pi)
-    # mismatch flag
     ps = getattr(pi.status, "name", None)
     os_ = getattr(getattr(order, "status", None), "name", None) if order else None
     if ps == "Success" and os_ and os_ != "Completed":
-        print(f"  !! MISMATCH pay_in=Success but in_order={os_}")
+        _p(f"  !! MISMATCH pay_in=Success but in_order={os_}")
     if os_ == "Completed" and ps and ps != "Success":
-        print(f"  !! MISMATCH in_order=Completed but pay_in={ps}")
+        _p(f"  !! MISMATCH in_order=Completed but pay_in={ps}")
     if ps == "Failed" and os_ == "Expired":
-        print("  note: Failed+Expired = типичный TTL/auto_decline путь")
+        _p("  note: Failed+Expired = типичный TTL/auto_decline путь")
     if ps == "Success" and os_ == "Completed":
-        print("  note: у нас SUCCESS/Completed")
+        _p("  note: у нас SUCCESS/Completed")
 
-print("\n=== Extra numeric tokens (best-effort) ===")
-for raw in EXTRA_TOKENS:
-    pi, how, token = find_pay_in(raw)
-    if not pi:
-        # also search psp external ids
-        found = None
-        for model_path, provider, field_name in _PSP_SESSION_PROVIDER_FIELDS:
-            mod, cls = model_path.rsplit(".", 1)
-            model = getattr(importlib.import_module(mod), cls)
-            # try common id fields as string contains
-            for f in (field_name, "external_id", "provider_order_id", "provider_deal_id"):
-                if not hasattr(model, f):
-                    continue
-                s = model.objects.filter(**{f"{f}__icontains": raw}).order_by("-id").first()
-                if s is not None:
-                    found = (provider, f, getattr(s, f, None), s.pay_in_id)
-                    break
-            if found:
-                break
-        if found:
-            provider, f, val, pay_in_id = found
-            pi = PayIn.objects.filter(id=pay_in_id).select_related("status", "order__status").first()
-            print(
-                f"  {raw} -> PSP {provider}.{f}={val} pay_in={pay_in_id} "
+
+_p("=== Mostbet chat disputes (unique MOIDs) ===")
+_p(f"unique_moids={len(MOIDS)}")
+sys.stdout.flush()
+
+for raw in MOIDS:
+    dump_one(raw)
+
+_p("\n=== Extra numeric tokens (exact PSP id only) ===")
+for raw in EXTRA_EXACT:
+    found = False
+    for model_path, provider, field_name in _PSP_SESSION_PROVIDER_FIELDS:
+        mod, cls = model_path.rsplit(".", 1)
+        model = getattr(importlib.import_module(mod), cls)
+        for f in (field_name, "external_id"):
+            if not hasattr(model, f):
+                continue
+            # exact match only — no icontains
+            try:
+                s = model.objects.filter(**{f: raw}).order_by("-id").first()
+            except Exception:
+                continue
+            if s is None:
+                # some fields are int
+                try:
+                    s = model.objects.filter(**{f: int(raw)}).order_by("-id").first()
+                except Exception:
+                    s = None
+            if s is None:
+                continue
+            pi = (
+                PayIn.objects.filter(id=s.pay_in_id)
+                .select_related("status", "order__status")
+                .first()
+            )
+            _p(
+                f"  {raw} -> PSP {provider}.{f}={getattr(s, f, None)} "
+                f"pay_in={s.pay_in_id} "
                 f"payin={getattr(getattr(pi, 'status', None), 'name', None)} "
                 f"order={getattr(getattr(getattr(pi, 'order', None), 'status', None), 'name', None)} "
-                f"moid={getattr(pi, 'merchant_order_id', None)}"
+                f"moid={getattr(pi, 'merchant_order_id', None)} "
+                f"amount={getattr(pi, 'amount', None)}"
             )
-        else:
-            print(f"  {raw} -> NOT FOUND")
-        continue
-    print(
-        f"  {raw} via={how} moid={pi.merchant_order_id} "
-        f"payin={getattr(pi.status, 'name', None)} "
-        f"order={getattr(getattr(pi.order, 'status', None), 'name', None)} "
-        f"amount={pi.amount}"
-    )
+            found = True
+            break
+        if found:
+            break
+    if not found:
+        _p(f"  {raw} -> NOT FOUND (exact)")
 
-print("\nDONE")
+_p("\nDONE")
