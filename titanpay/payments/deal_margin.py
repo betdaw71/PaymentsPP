@@ -156,18 +156,27 @@ def quote_deal_margin(
     if merchant_usd <= 0:
         return None
 
-    merchant_fee = _money(merchant_usd * merchant_mdr / Decimal("100"))
-    trader_fee = _money(psp_usd * trader_mdr / Decimal("100"))
+    # Сырые доли до округления до 0.01 USDT — на суммах 10–100 KZT
+    # merchant_fee/trader_fee оба схлопываются в 0.01 и ложно дают pnl=0.
+    raw_merchant_fee = merchant_usd * merchant_mdr / Decimal("100")
+    raw_trader_fee = psp_usd * trader_mdr / Decimal("100")
     agent_pct = _agent_pct(merchant)
-    agent_fee = _money(merchant_usd * agent_pct / Decimal("100"))
+    raw_agent_fee = merchant_usd * agent_pct / Decimal("100")
     tl_pct = _teamlead_pct(trader)
-    teamlead_share = _money(merchant_usd * tl_pct / Decimal("100"))
-    fx_spread = _money(psp_usd - merchant_usd)
+    raw_teamlead_share = merchant_usd * tl_pct / Decimal("100")
+    raw_fx_spread = psp_usd - merchant_usd
     # Площадка платит trader_fee целиком (TL режется уже с трейдера) + agent_fee.
-    platform_pnl = _money(merchant_fee + fx_spread - trader_fee - agent_fee)
-    platform_pct = (platform_pnl * Decimal("100") / merchant_usd).quantize(
+    raw_platform_pnl = raw_merchant_fee + raw_fx_spread - raw_trader_fee - raw_agent_fee
+    raw_platform_pct = (raw_platform_pnl * Decimal("100") / merchant_usd).quantize(
         PCTPLACES, rounding=ROUND_HALF_UP
     )
+    merchant_fee = _money(raw_merchant_fee)
+    trader_fee = _money(raw_trader_fee)
+    agent_fee = _money(raw_agent_fee)
+    teamlead_share = _money(raw_teamlead_share)
+    fx_spread = _money(raw_fx_spread)
+    platform_pnl = _money(raw_platform_pnl)
+    platform_pct = raw_platform_pct
     min_pct = deal_margin_min_pct()
     return DealMarginQuote(
         amount=amount,
