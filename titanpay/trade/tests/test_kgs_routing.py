@@ -26,6 +26,13 @@ class MelbetKgsRoutingTest(SimpleTestCase):
         router = route(_PS("QRKGS"))
         self.assertIsInstance(router, SberRouting)
 
+    def test_phonekzt_in_c2c_style(self):
+        self.assertIn("PHONEKZT", _c2c_style_ps_names())
+
+    def test_route_phonekzt_is_sber(self):
+        router = route(_PS("PHONEKZT"))
+        self.assertIsInstance(router, SberRouting)
+
     def test_route_unknown_still_fails(self):
         with self.assertRaises(ValidationError):
             route(_PS("NOT_A_REAL_PS_XYZ"))

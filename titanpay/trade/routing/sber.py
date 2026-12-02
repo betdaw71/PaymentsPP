@@ -181,7 +181,7 @@ class SberRouting:
                 sberpay_enabled=False,
                 sbp_enabled=False,
             )
-            if ps_name == "PHONEKGS":
+            if ps_name in {"PHONEKGS", "PHONEKZT"}:
                 available_details = details_base.exclude(phone__isnull=True).exclude(phone="")
             elif ps_name == "QRKGS":
                 # Живые ELQR: qr_payload и/или телефон; PSP — карта-заглушка.

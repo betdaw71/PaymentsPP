@@ -18,7 +18,11 @@ from titanpay.settings import (
     SBP_NAME,
     UPI_INTENT_NAME,
 )
-from trade.routing.ps_names import kzt_c2c_bank_ps_names, melbet_kgs_ps_names
+from trade.routing.ps_names import (
+    kzt_c2c_bank_ps_names,
+    kzt_c2c_merchant_ps_names,
+    melbet_kgs_ps_names,
+)
 
 sber = SberRouting()
 sberpay = SberPayRouting()
@@ -53,6 +57,8 @@ def _c2c_style_ps_names():
         CONCORDED_KBZPAY_PS_NAME,
         CONCORDED_WAVEPAY_PS_NAME,
         C2CMMK_NAME,
+        # C2C / C2CKZT / PHONEKZT — иначе PHONEKZT падает с "There is no routing"
+        *kzt_c2c_merchant_ps_names(),
         *kzt_c2c_bank_ps_names(),
         *melbet_kgs_ps_names(),
     }
