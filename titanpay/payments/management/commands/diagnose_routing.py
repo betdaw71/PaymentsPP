@@ -98,6 +98,7 @@ class Command(BaseCommand):
             options_qs.select_related("trader", "trader__user", "trader__team", "payment_system"),
             amount,
             merchant=merchant,
+            payment_system=ps,
         )
         if sorted_groups:
             from payments.psp_payin import is_psp_trader
@@ -113,14 +114,14 @@ class Command(BaseCommand):
                         f"  не-PSP в выборке ({non_psp[:5]}): идут ПОСЛЕ всех PSP, приоритет payplat/gipay не сбрасывается"
                     )
                 )
-            merchant_map = merchant_psp_priority_map(merchant)
+            merchant_map = merchant_psp_priority_map(merchant, payment_system=ps)
             share_map = get_routing_share_map()
             share_rows = {}
             if merchant_map is not None:
                 self.stdout.write(
                     self.style.SUCCESS(
-                        f"\nper-merchant каскад PSP_ROUTING_PRIORITY_BY_MERCHANT[{merchant.user.username}] "
-                        f"(SHARE_MAP для этого мерчанта отключён): {merchant_map}"
+                        f"\nper-merchant / local KZT каскад [{merchant.user.username}] "
+                        f"(SHARE_MAP отключён): {merchant_map}"
                     )
                 )
             elif share_map:
@@ -158,7 +159,7 @@ class Command(BaseCommand):
                 traffics = list(g.allowed_traffic.values_list("name", flat=True))
                 mdr = mdr_map.get((t.team_id, ps.id))
                 mdr_s = f" mdr_in={mdr}%" if mdr is not None else ""
-                prio = psp_routing_priority_for_trader(t, merchant=merchant)
+                prio = psp_routing_priority_for_trader(t, merchant=merchant, payment_system=ps)
                 share = share_rows.get((t.user.username or "").strip().lower()) if t.user else None
                 share_s = ""
                 if share:
