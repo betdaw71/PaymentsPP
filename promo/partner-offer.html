@@ -396,11 +396,108 @@
 
     @page {
       size: A4;
-      margin: 9mm;
+      margin: 8mm;
     }
 
+    .steps-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .steps-card h3 {
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .steps-card ol {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+      counter-reset: step;
+    }
+
+    .steps-card li {
+      display: grid;
+      grid-template-columns: 22px 1fr;
+      gap: 8px;
+      align-items: start;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .steps-card li::before {
+      counter-increment: step;
+      content: counter(step);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .steps-card li strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .rates-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      padding: 12px 14px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .rates-card h3 {
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .rates-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+    }
+
+    .rates-table th {
+      text-align: left;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--primary-soft);
+    }
+
+    .rates-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      vertical-align: top;
+    }
+
+    .rates-table tr:last-child td { border-bottom: none; }
+    .rates-table td strong { font-weight: 700; }
+
     @media print {
-      body { background: #fff; font-size: 13px; }
+      body { background: #fff; font-size: 12.5px; }
       .wrap { padding: 0; max-width: none; }
       .pdf-download { display: none; }
       .advantage .btn { display: none; }
@@ -408,8 +505,10 @@
       .print-sheet {
         page-break-after: always;
         break-after: page;
-        gap: 8px;
+        gap: 6px;
         margin-bottom: 0;
+        display: flex;
+        flex-direction: column;
       }
 
       .print-sheet--last {
@@ -419,13 +518,14 @@
 
       .print-sheet:first-of-type .doc-cover--compact {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px 10px;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 6px 8px;
+        flex: 0 0 auto;
       }
 
       .print-sheet:first-of-type .doc-header {
         grid-column: 1 / -1;
-        padding-bottom: 8px;
+        padding-bottom: 5px;
         margin-bottom: 0;
       }
 
@@ -441,121 +541,329 @@
       }
 
       .doc-cover--compact .doc-header {
-        padding-bottom: 10px;
-        margin-bottom: 10px;
+        padding-bottom: 5px;
+        margin-bottom: 0;
       }
 
       .doc-cover--compact .brand img {
-        width: 40px;
-        height: 40px;
+        width: 30px;
+        height: 30px;
       }
 
-      .doc-cover--compact .brand h1 { font-size: 1.2rem; }
+      .doc-cover--compact .brand h1 { font-size: 0.98rem; }
+      .doc-cover--compact .brand p { font-size: 0.64rem; }
+      .doc-cover--compact .doc-meta { font-size: 0.64rem; }
+      .doc-cover--compact .doc-meta strong { font-size: 0.74rem; margin-bottom: 2px; }
 
       .doc-cover--compact .hero-block {
-        padding: 12px 14px;
-        margin-bottom: 8px;
+        padding: 7px 9px;
+        margin-bottom: 0;
       }
 
       .doc-cover--compact .hero-block h2 {
-        font-size: 1.05rem;
-        margin-bottom: 4px;
+        font-size: 0.86rem;
+        margin-bottom: 2px;
       }
 
       .doc-cover--compact .hero-block .lead {
-        font-size: 0.78rem;
-        line-height: 1.35;
+        font-size: 0.66rem;
+        line-height: 1.28;
       }
 
       .doc-cover--compact .advantage {
-        padding: 10px 14px;
-        margin-bottom: 6px;
+        padding: 7px 9px;
+        margin-bottom: 0;
       }
 
-      .doc-cover--compact .advantage h3 { font-size: 0.85rem; }
-      .doc-cover--compact .advantage p { font-size: 0.72rem; }
+      .doc-cover--compact .advantage h3 { font-size: 0.74rem; line-height: 1.25; }
+      .doc-cover--compact .advantage p { font-size: 0.62rem; margin-top: 2px; line-height: 1.3; }
 
       .section-head--in-grid {
         margin-bottom: 0;
       }
 
-      .section-head--in-grid h2 { font-size: 0.95rem; }
-      .section-head--in-grid .section-title { margin-bottom: 2px; }
-
-      .offer-page {
-        align-items: start;
-        align-content: start;
-      }
+      .section-head--in-grid h2 { font-size: 0.88rem; }
+      .section-head--in-grid .section-title { margin-bottom: 1px; font-size: 0.62rem; }
 
       .offer-page .offer-head {
-        padding: 7px 10px;
+        padding: 5px 8px;
         flex-direction: row;
         align-items: center;
+        gap: 4px;
       }
 
       .offer-page .offer-head h3 {
-        font-size: 0.82rem;
+        font-size: 0.76rem;
       }
 
       .offer-page .badge {
-        font-size: 0.58rem;
-        padding: 1px 6px;
+        font-size: 0.54rem;
+        padding: 1px 5px;
       }
 
       .offer-page .offer-body {
-        padding: 7px 9px 9px;
+        padding: 5px 7px 6px;
       }
 
       .offer-page .offer-block {
-        padding: 6px 8px;
+        padding: 5px 7px;
       }
 
       .offer-page .offer-block h4 {
-        margin-bottom: 4px;
-        font-size: 0.6rem;
+        margin-bottom: 3px;
+        font-size: 0.56rem;
       }
 
-      .offer-page .offer-block dt { font-size: 0.65rem; }
-      .offer-page .offer-block dd { font-size: 0.72rem; }
-      .offer-page .offer-block dl { gap: 3px; }
+      .offer-page .offer-block dt { font-size: 0.6rem; }
+      .offer-page .offer-block dd { font-size: 0.68rem; }
+      .offer-page .offer-block dl { gap: 2px; }
 
       .offer-page .offer-full {
-        margin-top: 6px;
-        padding-top: 6px;
+        margin-top: 4px;
+        padding-top: 4px;
       }
 
       .offer-page .offer-full h4 {
-        margin-bottom: 3px;
-        font-size: 0.6rem;
+        margin-bottom: 2px;
+        font-size: 0.56rem;
+      }
+
+      .offer-page .offer-full p {
+        font-size: 0.62rem;
+        line-height: 1.25;
       }
 
       .offer-page .settle-note {
-        margin-top: 5px;
-        padding: 4px 7px;
-        font-size: 0.65rem;
+        margin-top: 4px;
+        padding: 3px 6px;
+        font-size: 0.6rem;
       }
 
-      .offer-page .note-warn { font-size: 0.65rem; margin-top: 4px; }
+      .offer-page .note-warn { font-size: 0.6rem; margin-top: 3px; }
 
       .footer-cta,
       .advantage,
       .info-card,
+      .steps-card,
       .offer-head {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
 
-      .offer-card,
       .info-card,
+      .steps-card,
+      .rates-card,
       .footer-cta,
       .doc-footer {
         break-inside: avoid;
         page-break-inside: avoid;
       }
 
-      .offer-page .offer-full p {
-        font-size: 0.65rem;
-        line-height: 1.3;
+      .offer-page--lead .offer-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      /* Слайд 1: плотные карточки без внутренних дыр */
+      .print-sheet:first-of-type {
+        gap: 3px;
+      }
+
+      .doc-cover--compact .doc-header {
+        padding-bottom: 4px;
+      }
+
+      .doc-cover--compact .hero-block {
+        padding: 6px 8px;
+      }
+
+      .doc-cover--compact .advantage {
+        padding: 6px 8px;
+      }
+
+      .offer-page--lead {
+        margin-top: 0;
+        gap: 3px 5px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-content: start;
+        align-items: stretch;
+      }
+
+      .offer-page--lead .section-head--in-grid {
+        grid-column: 1 / -1;
+      }
+
+      .offer-page--lead .offer-card {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .offer-page--lead .offer-card {
+        height: 73mm;
+      }
+
+      .offer-page--lead .offer-body {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px 7px 7px;
+      }
+
+      .offer-page--lead .offer-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        flex: 1 1 auto;
+      }
+
+      .offer-page--lead .offer-block {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 7px 8px;
+      }
+
+      .offer-page--lead .offer-block dl {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 5px;
+        padding-top: 2px;
+      }
+
+      .offer-page--lead .offer-block dt { font-size: 0.64rem; }
+      .offer-page--lead .offer-block dd { font-size: 0.76rem; }
+
+      .offer-page--lead .offer-full {
+        margin-top: 0;
+        padding: 5px 7px;
+        border-top: none;
+        background: var(--bg-muted);
+        border-radius: 6px;
+      }
+
+      .offer-page--lead .offer-full h4 {
+        margin-bottom: 2px;
+      }
+
+      .offer-page--lead .settle-note {
+        margin-top: 0;
+        padding: 5px 7px;
+        font-size: 0.64rem;
+      }
+
+      /* Слайд 2: блоки на всю высоту листа */
+      .print-sheet--last {
+        gap: 0;
+      }
+
+      .offer-page--last {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px 6px;
+        align-content: start;
+      }
+
+      .offer-page--last .info-card,
+      .offer-page--last .steps-card {
+        height: 92mm;
+        padding: 16px 16px;
+        gap: 10px;
+        justify-content: flex-start;
+      }
+
+      .offer-page--last .info-card h3,
+      .offer-page--last .steps-card h3,
+      .offer-page--last .rates-card h3 {
+        font-size: 1rem;
+        margin-bottom: 0;
+      }
+
+      .offer-page--last .info-card ul {
+        gap: 7px;
+        font-size: 0.82rem;
+        line-height: 1.35;
+        flex: 1;
+      }
+
+      .offer-page--last .info-card .info-contact {
+        margin-top: auto;
+        font-size: 0.82rem;
+      }
+
+      .offer-page--last .steps-card ol {
+        gap: 7px;
+        flex: 1;
+      }
+
+      .offer-page--last .steps-card li {
+        font-size: 0.8rem;
+        grid-template-columns: 24px 1fr;
+        gap: 8px;
+        line-height: 1.35;
+        padding: 4px 0;
+      }
+
+      .offer-page--last .steps-card li::before {
+        width: 24px;
+        height: 24px;
+        font-size: 0.72rem;
+      }
+
+      .offer-page--last .rates-card {
+        grid-column: 1 / -1;
+        height: 96mm;
+        padding: 14px 14px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .offer-page--last .rates-table {
+        font-size: 0.84rem;
+        flex: 1;
+      }
+
+      .offer-page--last .rates-table th {
+        padding: 8px 9px;
+        font-size: 0.64rem;
+      }
+
+      .offer-page--last .rates-table td {
+        padding: 9px;
+        height: 13mm;
+      }
+
+      .offer-page--last .footer-cta {
+        grid-column: 1 / -1;
+        height: 78mm;
+        margin-top: 0;
+        padding: 20px 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .offer-page--last .footer-cta h2 {
+        font-size: 1.4rem;
+        margin-bottom: 8px;
+      }
+
+      .offer-page--last .footer-cta p {
+        font-size: 0.95rem;
+        margin-bottom: 14px;
+      }
+
+      .offer-page--last .footer-cta .btn {
+        margin: 0 6px 0 0;
+      }
+
+      .offer-page--last .doc-footer {
+        grid-column: 1 / -1;
+        margin-top: 2px;
+        padding-top: 6px;
+        height: 8mm;
       }
     }
   </style>
@@ -599,19 +907,19 @@
 
     </div>
 
-    <div class="offer-page">
+    <div class="offer-page offer-page--lead">
       <section class="section-head section-head--in-grid">
         <p class="section-title">Офферы</p>
         <h2>Ставки и лимиты по странам</h2>
       </section>
 
-      <!-- Uzbekistan -->
+      <!-- Kyrgyzstan Local -->
       <article class="offer-card">
         <div class="offer-head">
-          <h3>🇺🇿 Узбекистан</h3>
+          <h3>🇰🇬 Кыргызстан · Local</h3>
           <div class="offer-badges">
-            <span class="badge primary">P2P</span>
-            <span class="badge">UZS</span>
+            <span class="badge primary">H2H · ELQR · Phone · Card</span>
+            <span class="badge">KGS</span>
             <span class="badge">FTD / Trusted</span>
           </div>
         </div>
@@ -620,23 +928,136 @@
             <div class="offer-block">
               <h4>Вход (pay-in)</h4>
               <dl>
-                <div><dt>Комиссия</dt><dd>3%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 000 – 35 000 000 UZS</dd></div>
+                <div><dt>Комиссия</dt><dd>7% (USDT)</dd></div>
+                <div><dt>Лимиты</dt><dd>500 – 1 000 000 KGS</dd></div>
+                <div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div>
+              </dl>
+            </div>
+            <div class="offer-block">
+              <h4>Выплаты (pay-out)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>3,2% (USDT)</dd></div>
+                <div><dt>Лимиты</dt><dd>5 000 – 1 000 000 KGS</dd></div>
+                <div><dt>Out info</dt><dd>QR, 1–3 чека по сумме</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="offer-full">
+            <h4>Курс и сеттл</h4>
+            <p>XE + 2% (маржа +2%) · баланс USDT · конверсия ~50% · MID лимиты без ограничений</p>
+          </div>
+          <p class="settle-note"><strong>Сеттл:</strong> USDT · 0% · T+0 · от 3 000 USDT</p>
+        </div>
+      </article>
+
+      <!-- Kazakhstan cross from Kyrgyzstan -->
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇿 Казахстан · Cross (из KG)</h3>
+          <div class="offer-badges">
+            <span class="badge primary">P2P · Card · Phone</span>
+            <span class="badge">KZT</span>
+            <span class="badge">FTD / Trusted</span>
+          </div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block">
+              <h4>Вход (pay-in)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>8%</dd></div>
+                <div><dt>Лимиты</dt><dd>3 000 – 250 000 KZT</dd></div>
+                <div><dt>Банки</dt><dd>локальные</dd></div>
               </dl>
             </div>
             <div class="offer-block">
               <h4>Выплаты (pay-out)</h4>
               <dl>
                 <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 000 – 35 000 000 UZS</dd></div>
+                <div><dt>Лимиты</dt><dd>20 000 – 150 000 KZT</dd></div>
+                <div><dt>Курс</dt><dd>XE + 5%</dd></div>
               </dl>
             </div>
           </div>
           <div class="offer-full">
-            <h4>Выплаты в криптовалюту</h4>
-            <p>Курс: HTX, зелёный стакан, среднее 5–10; банк HUMO, сумма 10 000 000 UZS</p>
+            <h4>Формат</h4>
+            <p>P2P Kazakhstan cross from Kyrgyzstan · Card / Phone</p>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. сумма 1 000 $ · комиссия за сеттл 5 $</p>
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · без доп. комиссии за сеттл</p>
+        </div>
+      </article>
+
+      <!-- Kazakhstan Local -->
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇿 Казахстан · Local</h3>
+          <div class="offer-badges">
+            <span class="badge primary">P2P · Card · Phone</span>
+            <span class="badge">KZT</span>
+            <span class="badge">FTD / Trusted</span>
+          </div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block">
+              <h4>Вход (pay-in)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>10%</dd></div>
+                <div><dt>Лимиты</dt><dd>20 000 – 500 000 KZT</dd></div>
+                <div><dt>Банки</dt><dd>локальные</dd></div>
+              </dl>
+            </div>
+            <div class="offer-block">
+              <h4>Выплаты (pay-out)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>3%</dd></div>
+                <div><dt>Лимиты</dt><dd>30 000 – 500 000 KZT</dd></div>
+                <div><dt>Курс</dt><dd>XE + 5%</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="offer-full">
+            <h4>Поддержка</h4>
+            <p>Локальный KZT · Support 24/7 · Card / Phone</p>
+          </div>
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · без доп. комиссии за сеттл</p>
+        </div>
+      </article>
+
+      <!-- Uzbekistan -->
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇺🇿 Узбекистан</h3>
+          <div class="offer-badges">
+            <span class="badge primary">HUMO · Uzcard</span>
+            <span class="badge">UZS</span>
+            <span class="badge">P2P</span>
+          </div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block">
+              <h4>Вход (pay-in)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>7%</dd></div>
+                <div><dt>Лимиты</dt><dd>5 000 – 5 000 000 UZS</dd></div>
+                <div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div>
+              </dl>
+            </div>
+            <div class="offer-block">
+              <h4>Выплаты (pay-out)</h4>
+              <dl>
+                <div><dt>Комиссия</dt><dd>4,5%</dd></div>
+                <div><dt>Лимиты</dt><dd>10 000 – 45 000 000 UZS</dd></div>
+                <div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="offer-full">
+            <h4>Курс</h4>
+            <p>HTX, зелёный стакан, строки 2–8</p>
+          </div>
+          <p class="settle-note"><strong>Сеттл:</strong> по согласованию · HUMO / Uzcard</p>
         </div>
       </article>
 
@@ -646,304 +1067,161 @@
           <h3>🇦🇿 Азербайджан</h3>
           <div class="offer-badges">
             <span class="badge primary">P2P</span>
-            <span class="badge">USDT</span>
-            <span class="badge">FTD / Trusted</span>
+            <span class="badge">AZN</span>
+            <span class="badge">FTD / STD</span>
           </div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
             <div class="offer-block">
-              <h4>Вход</h4>
+              <h4>Вход (pay-in)</h4>
               <dl>
-                <div><dt>Комиссия</dt><dd>6,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 – 5 000 AZN</dd></div>
+                <div><dt>Комиссия</dt><dd>9%</dd></div>
+                <div><dt>Лимиты</dt><dd>10 – 5 000 AZN</dd></div>
+                <div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div>
               </dl>
             </div>
             <div class="offer-block">
-              <h4>Выплаты</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>40 – 5 000 AZN</dd></div>
-              </dl>
-            </div>
-          </div>
-          <div class="offer-full">
-            <h4>Выплаты в криптовалюту</h4>
-            <p>Курс: 1,75 fix</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
-        </div>
-      </article>
-
-      <!-- Bolivia -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇧🇴 Боливия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">QR · C2C</span>
-            <span class="badge">BOB</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>6,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>35 – 10 000 BOB</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты</h4>
+              <h4>Выплаты (pay-out)</h4>
               <dl>
                 <div><dt>Комиссия</dt><dd>2,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>200 – 10 000 BOB</dd></div>
+                <div><dt>Лимиты</dt><dd>100 – 1 000 AZN</dd></div>
+                <div><dt>Курс</dt><dd>1,76 fix</dd></div>
               </dl>
             </div>
           </div>
           <div class="offer-full">
-            <h4>Выплаты в криптовалюту</h4>
-            <p>Bybit, среднее 7–10 строка; проверенные мерчанты</p>
+            <h4>Трафик</h4>
+            <p>Gambling / Betting · FTD / STD</p>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
+          <p class="settle-note"><strong>Сеттл:</strong> комиссия 0% · T+0</p>
         </div>
       </article>
-
-      <!-- Mongolia -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇲🇳 Монголия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P</span>
-            <span class="badge">MNT</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>6,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 000 – 3 000 000 MNT</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>100 000 – 3 000 000 MNT</dd></div>
-              </dl>
-            </div>
-          </div>
-          <div class="offer-full">
-            <h4>Курс (крипто)</h4>
-            <p>Binance, зелёный стакан; Khan Bank, 8–10 строка</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
-        </div>
-      </article>
-
-    </div>
-    </section>
-
-    <section class="print-sheet">
-    <div class="offer-page">
 
       <!-- Tajikistan -->
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇹🇯 Таджикистан</h3>
           <div class="offer-badges">
-            <span class="badge primary">C2C · СБП</span>
+            <span class="badge primary">IBT · Alif · Spitamen</span>
             <span class="badge">TJS</span>
-            <span class="badge">FTD / Trusted</span>
+            <span class="badge">P2P</span>
           </div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
             <div class="offer-block">
-              <h4>Вход</h4>
+              <h4>Вход (pay-in)</h4>
               <dl>
-                <div><dt>Комиссия</dt><dd>5,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 200 000 TJS</dd></div>
+                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
+                <div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div>
+                <div><dt>Банки</dt><dd>IBT, DC, Alif…</dd></div>
               </dl>
             </div>
             <div class="offer-block">
-              <h4>Выплаты</h4>
+              <h4>Выплаты (pay-out)</h4>
               <dl>
-                <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 200 000 TJS</dd></div>
+                <div><dt>Комиссия</dt><dd>4,5%</dd></div>
+                <div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div>
+                <div><dt>Банки</dt><dd>те же методы</dd></div>
               </dl>
             </div>
           </div>
           <div class="offer-full">
-            <h4>Курс</h4>
-            <p>Bybit, среднее 1–5 строка</p>
+            <h4>Методы и курс</h4>
+            <p>IBT, Dushanbe City, Alif, Spitamen, Orionbank, Eskhata · Bybit 2–4 average</p>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
         </div>
       </article>
-
-      <!-- Argentina -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇦🇷 Аргентина</h3>
-          <div class="offer-badges">
-            <span class="badge primary">CVU</span>
-            <span class="badge">ARS</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 000 – 3 000 000 ARS</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>1,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 3 000 000 ARS</dd></div>
-              </dl>
-            </div>
-          </div>
-          <div class="offer-full">
-            <h4>Курс</h4>
-            <p>Bybit, Mercado Pago; объём от 500 000, 10 строка</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
-        </div>
-      </article>
-
-      <!-- Turkey -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇹🇷 Турция</h3>
-          <div class="offer-badges">
-            <span class="badge primary">HAVALE · IBAN · P2P</span>
-            <span class="badge">TRY</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>6%</dd></div>
-                <div><dt>Лимиты</dt><dd>100 – 100 000 TRY</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>2 000 – 100 000 TRY</dd></div>
-              </dl>
-            </div>
-          </div>
-          <div class="offer-full">
-            <h4>Курс</h4>
-            <p>Binance, проверенные мерчанты, среднее 7–10</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
-        </div>
-      </article>
-
-      <!-- Kazakhstan -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇰🇿 Казахстан</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Card2Card · Phone</span>
-            <span class="badge">USDT</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 1 500 000 KZT</dd></div>
-                <div><dt>Курс</dt><dd>xe.com +2%</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 000 – 1 500 000 KZT</dd></div>
-                <div><dt>Курс</dt><dd>xe.com</dd></div>
-              </dl>
-            </div>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $</p>
-        </div>
-      </article>
-
     </div>
     </section>
 
     <section class="print-sheet print-sheet--last">
     <div class="offer-page offer-page--last">
 
-      <!-- Tanzania -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇹🇿 Танзания</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P</span>
-            <span class="badge">TZS · Mixx</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Приём</h4>
-              <dl>
-                <div><dt>Лимиты транзакции</dt><dd>1 300 – 2 600 000 TZS</dd></div>
-                <div><dt>Комиссия</dt><dd>по согласованию</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты на карты</h4>
-              <dl>
-                <div><dt>Лимиты транзакции</dt><dd>5 000 – 2 600 000 TZS</dd></div>
-                <div><dt>Комиссия</dt><dd>по согласованию</dd></div>
-              </dl>
-            </div>
-          </div>
-          <p class="note-warn">Ставки по Танзании уточняйте у менеджера — в исходном оффере проценты не указаны.</p>
-          <p class="settle-note"><strong>Сеттл:</strong> мин. 1 000 $ · комиссия 5 $ (если применимо)</p>
-        </div>
-      </article>
-
       <aside class="info-card">
         <h3>Общие условия</h3>
         <ul>
-          <li><strong>Сеттл:</strong> минимум 1 000 $, комиссия 5 $ (если не указано иное)</li>
+          <li><strong>Сеттл:</strong> по гео — см. карточку оффера (USDT / T+0)</li>
           <li><strong>Онбординг:</strong> персональный менеджер, без веб-форм</li>
-          <li><strong>Интеграция:</strong> API, H2H, white-label — по запросу</li>
+          <li><strong>Интеграция:</strong> H2H / Redirect · API по запросу</li>
           <li><strong>Ставки:</strong> зависят от типа трафика (FTD / Trusted) и объёма</li>
           <li><strong>Актуальность:</strong> условия уточняются на дату подключения</li>
+          <li><strong>Поддержка:</strong> 24/7 по рабочим гео · эскалация через менеджера</li>
+          <li><strong>Валюты:</strong> KGS · KZT · UZS · AZN · TJS · сеттл в USDT</li>
         </ul>
         <p class="info-contact">Telegram: @avapay_manager · avapay.net</p>
       </aside>
 
+      <aside class="steps-card">
+        <h3>Как подключиться</h3>
+        <ol>
+          <li><span><strong>Напишите менеджеру</strong> в Telegram — укажите гео и тип трафика</span></li>
+          <li><span><strong>Согласуйте ставки и лимиты</strong> под ваш объём и FTD / Trusted</span></li>
+          <li><span><strong>Получите доступ</strong> к H2H / Redirect и тестовому контуру</span></li>
+          <li><span><strong>Запустите трафик</strong> — сеттл по условиям гео, поддержка 24/7</span></li>
+        </ol>
+      </aside>
+
+      <section class="rates-card">
+        <h3>Сводка ставок по гео</h3>
+        <table class="rates-table">
+          <thead>
+            <tr>
+              <th>Гео</th>
+              <th>Pay-in</th>
+              <th>Pay-out</th>
+              <th>Курс / сеттл</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>🇰🇬 Кыргызстан · Local</strong></td>
+              <td>7% (USDT)</td>
+              <td>3,2% (USDT)</td>
+              <td>XE + 2% · T+0 USDT</td>
+            </tr>
+            <tr>
+              <td><strong>🇰🇿 Казахстан · Cross</strong></td>
+              <td>8%</td>
+              <td>2%</td>
+              <td>XE + 5% · T+0</td>
+            </tr>
+            <tr>
+              <td><strong>🇰🇿 Казахстан · Local</strong></td>
+              <td>10%</td>
+              <td>3%</td>
+              <td>XE + 5% · T+0</td>
+            </tr>
+            <tr>
+              <td><strong>🇺🇿 Узбекистан</strong></td>
+              <td>7%</td>
+              <td>4,5%</td>
+              <td>HTX 2–8 · HUMO / Uzcard</td>
+            </tr>
+            <tr>
+              <td><strong>🇦🇿 Азербайджан</strong></td>
+              <td>9%</td>
+              <td>2,5%</td>
+              <td>1,76 fix · T+0 · 0%</td>
+            </tr>
+            <tr>
+              <td><strong>🇹🇯 Таджикистан</strong></td>
+              <td>8,5%</td>
+              <td>4,5%</td>
+              <td>Bybit 2–4 avg · TJS</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
       <section class="footer-cta">
         <h2>Готовы подключить гео?</h2>
         <p>Напишите менеджеру: укажите страны, объёмы и тип трафика — подготовим индивидуальные условия.</p>
-        <a class="btn" href="https://t.me/avapay_manager">@avapay_manager</a>
-        <a class="btn btn-outline" href="https://avapay.net/">Платформа avapay.net</a>
+        <div>
+          <a class="btn" href="https://t.me/avapay_manager">@avapay_manager</a>
+          <a class="btn btn-outline" href="https://avapay.net/">Платформа avapay.net</a>
+        </div>
       </section>
 
       <footer class="doc-footer">
