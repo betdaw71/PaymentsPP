@@ -38,7 +38,7 @@ DEFAULT_MDR = Decimal("6.00")
 
 
 def _merchant_usernames() -> list[str]:
-    raw = os.environ.get("MERCHANT_USERNAMES", "pandapay_local_kzt,aggrepay").strip()
+    raw = os.environ.get("MERCHANT_USERNAMES", "pandapay_kz_local,aggrepay").strip()
     return [p.strip() for p in str(raw).split(",") if p.strip()]
 
 
