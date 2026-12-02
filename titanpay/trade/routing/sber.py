@@ -263,9 +263,13 @@ class SberRouting:
         from payments.payin_remap import local_kzt_provider_groups, local_kzt_cascade_for
 
         if local_kzt_cascade_for(merchant, payment_system) is not None:
-            possible_options = (
-                possible_options | local_kzt_provider_groups(payment_system)
-            ).distinct()
+            # Do NOT use queryset `|` here: possible_options is .distinct() (unique),
+            # local_kzt_provider_groups is not — Django raises
+            # TypeError: Cannot combine a unique query with a non-unique query.
+            base_ids = list(possible_options.values_list("id", flat=True))
+            extra_ids = list(local_kzt_provider_groups(payment_system).values_list("id", flat=True))
+            merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
+            possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
 
         chosen_detail = self.get_details(
             possible_options,

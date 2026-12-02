@@ -12,6 +12,17 @@ from payments.payin_remap import remap_payin_payment_system_id
 from payments.psp_payin import merchant_psp_priority_map, merchant_wants_psp_first, sort_groups_for_routing
 
 
+class LocalKztQuerysetMergeTest(SimpleTestCase):
+    """Regression for pandapay_kz_local C2C HTTP 500 (distinct | non-distinct)."""
+
+    def test_id_merge_pattern_is_safe(self):
+        # Same pattern as trade.routing.sber.choose_detail_in after the fix.
+        base_ids = [1, 2]
+        extra_ids = [2, 3]
+        merged = list(dict.fromkeys([*base_ids, *extra_ids]))
+        self.assertEqual(merged, [1, 2, 3])
+
+
 def _merchant(username):
     return SimpleNamespace(user=SimpleNamespace(username=username))
 

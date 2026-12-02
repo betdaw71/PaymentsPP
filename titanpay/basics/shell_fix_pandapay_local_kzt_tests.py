@@ -155,6 +155,82 @@ def inspect_order(order_id: str) -> None:
             )
 
 
+def ensure_prochub_c2c_group(kzt: Currency) -> None:
+    """Prochub had rates on C2C but no group — local cascade second slot was missing."""
+    import uuid
+    from django.utils import timezone
+
+    from basics.models import PaymentDetails, TrafficType, Trader
+
+    card_ps = PaymentSystem.objects.filter(name=CARD_PS, currency=kzt).first()
+    if card_ps is None:
+        print(f"  ! {CARD_PS} missing, skip prochub group")
+        return
+    user = User.objects.filter(username=prochub_trader_username()).first()
+    trader = Trader.objects.filter(user=user).first() if user else None
+    if trader is None:
+        print(f"  ! trader {prochub_trader_username()} missing")
+        return
+    traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
+    group = PaymentDetailsGroup.objects.filter(
+        trader=trader, payment_system=card_ps, currency=kzt
+    ).first()
+    donor = PaymentDetailsGroup.objects.filter(
+        trader=trader, payment_system__name=PHONE_PS, currency=kzt
+    ).first()
+    min_in = getattr(donor, "min_amount_in", Decimal("1000")) if donor else Decimal("1000")
+    max_in = getattr(donor, "max_amount_in", Decimal("1000000")) if donor else Decimal("1000000")
+    limit = getattr(donor, "limit_per_period", Decimal("50000000")) if donor else Decimal("50000000")
+    if group is None:
+        group = PaymentDetailsGroup.objects.create(
+            owner=f"{trader.user.username} {card_ps.name}",
+            trader=trader,
+            currency=kzt,
+            payment_system=card_ps,
+            status=1,
+            amount=Decimal("9999999"),
+            in_active=True,
+            out_active=False,
+            min_amount_in=min_in,
+            max_amount_in=max_in,
+            work_type="by_card",
+            deposit_number_on=False,
+            auto_live=timezone.now(),
+            limit_per_period=limit,
+        )
+        group.allowed_traffic.add(traffic)
+        print(f"  + prochub C2C group {group.id}")
+    else:
+        changed = []
+        for field, value in (
+            ("status", 1),
+            ("in_active", True),
+            ("out_active", False),
+            ("min_amount_in", min_in),
+            ("max_amount_in", max_in),
+            ("limit_per_period", limit),
+        ):
+            if getattr(group, field) != value:
+                setattr(group, field, value)
+                changed.append(field)
+        if changed:
+            group.save(update_fields=changed)
+        if not group.allowed_traffic.filter(pk=traffic.pk).exists():
+            group.allowed_traffic.add(traffic)
+        print(f"  ~ prochub C2C group {group.id} in_active={group.in_active}")
+    if not PaymentDetails.objects.filter(group=group, status=1).exists():
+        PaymentDetails.objects.create(
+            group=group,
+            status=1,
+            amount=Decimal("9999999"),
+            card_number=f"4{str(uuid.uuid4().int % 10**15).zfill(15)}",
+            deposit_number=str(uuid.uuid4().int % 10**20).zfill(20),
+            sberpay_enabled=False,
+            sbp_enabled=False,
+        )
+        print("    + stub card for prochub C2C")
+
+
 def enable_phonekzt(kzt: Currency) -> None:
     phone_ps = PaymentSystem.objects.filter(name=PHONE_PS, currency=kzt).first()
     card_ps = PaymentSystem.objects.filter(name=CARD_PS, currency=kzt).first()
@@ -273,10 +349,13 @@ def run() -> None:
         )
 
     if APPLY:
-        print("\n== APPLY: enable PHONEKZT ==")
+        print("\n== APPLY: prochub C2C group + PHONEKZT ==")
+        ensure_prochub_c2c_group(kzt)
         enable_phonekzt(kzt)
     else:
-        print("\nDry-run only. APPLY=1 enables PHONEKZT solutions for MERCHANT_USERNAMES.")
+        print(
+            "\nDry-run only. APPLY=1 enables PHONEKZT + ensures prochub C2C group."
+        )
     print("DONE")
 
 
