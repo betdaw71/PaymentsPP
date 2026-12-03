@@ -6,9 +6,13 @@ Prisma: проверить is_prisma_trader / PRISMA_TRADER_USERNAME (no_handler
 """
 from __future__ import annotations
 
-from django.conf import settings
+import uuid
+from decimal import Decimal
 
-from payments.models import PaymentDetails
+from django.conf import settings
+from django.contrib.auth import get_user_model
+
+from basics.models import PaymentDetails, PaymentDetailsGroup
 from payments.prisma_client import is_prisma_trader, prisma_trader_username
 from payments.psp_payin import (
     _psp_provider_for_trader,
@@ -16,14 +20,25 @@ from payments.psp_payin import (
     preferred_payin_psp_usernames,
     psp_trader_usernames,
 )
-from trade.models import TraderGroup
 
+# уникальные stub-телефоны (unique_active_phone)
 PHONES = {
-    "PHONEKGS": "+996700000001",
-    "PHONEKZT": "+77000000001",
+    ("payplat1", "PHONEKGS"): "+996700000001",
+    ("prisma1", "PHONEKGS"): "+996700000002",
+    ("payplat1", "PHONEKZT"): "+77000000001",
+    ("prisma1", "PHONEKZT"): "+77000000002",
 }
-PLACEHOLDER_CARD = "0000000000000000"
+PS_PHONE = ("PHONEKGS", "PHONEKZT")
 TRADERS = ("payplat1", "prisma1")
+
+
+def _stub_card() -> str:
+    digits = "4" + uuid.uuid4().hex
+    return "".join(c for c in digits if c.isdigit())[:16].ljust(16, "0")
+
+
+def _stub_deposit() -> str:
+    return str(uuid.uuid4().int % 10**20).zfill(20)
 
 
 def _dump_prisma():
@@ -33,10 +48,8 @@ def _dump_prisma():
     print(f"  prisma_trader_username()={prisma_trader_username()!r}")
     print(f"  psp_trader_usernames has prisma1={('prisma1' in {x.lower() for x in psp_trader_usernames()})}")
     print(f"  preferred={preferred_payin_psp_usernames()}")
+    User = get_user_model()
     for uname in TRADERS:
-        from django.contrib.auth import get_user_model
-
-        User = get_user_model()
         u = User.objects.filter(username=uname).select_related("trader").first()
         if not u or not hasattr(u, "trader"):
             print(f"  {uname}: NO USER/TRADER")
@@ -53,17 +66,18 @@ def _fix_phone_details():
     print("=== PHONE* virtual details (set placeholder phone if empty) ===")
     qs = PaymentDetails.objects.filter(
         group__trader__user__username__in=TRADERS,
-        group__payment_system__name__in=list(PHONES.keys()),
+        group__payment_system__name__in=list(PS_PHONE),
     ).select_related("group__trader__user", "group__payment_system")
     n = 0
     for d in qs:
         ps = d.group.payment_system.name
-        phone_need = PHONES.get(ps)
+        trader = d.group.trader.user.username
+        phone_need = PHONES.get((trader, ps))
         before = {
             "phone": d.phone,
             "card": d.card_number,
             "status": d.status,
-            "trader": d.group.trader.user.username,
+            "trader": trader,
             "ps": ps,
             "group": str(d.group_id),
         }
@@ -72,7 +86,7 @@ def _fix_phone_details():
             d.phone = phone_need
             changed.append("phone")
         if not d.card_number or not str(d.card_number).strip():
-            d.card_number = PLACEHOLDER_CARD
+            d.card_number = _stub_card()
             changed.append("card")
         if d.status != 1:
             d.status = 1
@@ -87,26 +101,31 @@ def _fix_phone_details():
 
 
 def _ensure_phone_groups_have_detail():
-    """Если у группы PHONEKGS нет ни одной детали — создать stub."""
-    print("=== ensure PHONEKGS groups have ≥1 detail ===")
-    groups = TraderGroup.objects.filter(
+    """Если у группы PHONEKGS нет активной детали — создать stub."""
+    print("=== ensure PHONEKGS groups have ≥1 active detail ===")
+    groups = PaymentDetailsGroup.objects.filter(
         trader__user__username__in=TRADERS,
         payment_system__name="PHONEKGS",
     ).select_related("trader__user", "payment_system")
     for g in groups:
-        cnt = PaymentDetails.objects.filter(group=g).count()
-        if cnt:
-            print(f"  {g.trader.user.username} group={g.id} details={cnt}")
+        trader = g.trader.user.username
+        active = PaymentDetails.objects.filter(group=g, status=1).count()
+        if active:
+            print(f"  {trader} group={g.id} active_details={active}")
             continue
+        phone = PHONES.get((trader, "PHONEKGS"), "+996700000099")
         d = PaymentDetails.objects.create(
             group=g,
-            card_number=PLACEHOLDER_CARD,
-            phone=PHONES["PHONEKGS"],
             status=1,
-            fio="PSP PHONEKGS",
+            amount=Decimal("999999"),
+            card_number=_stub_card(),
+            phone=phone,
+            deposit_number=_stub_deposit(),
             bank_name="MBank",
+            sberpay_enabled=False,
+            sbp_enabled=False,
         )
-        print(f"  CREATED detail {d.id} for {g.trader.user.username} group={g.id}")
+        print(f"  CREATED detail {d.id} for {trader} group={g.id} phone={phone}")
 
 
 _dump_prisma()
