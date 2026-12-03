@@ -111,8 +111,9 @@ sols = (
 )
 for s in sols:
     print(
-        f"  {s.payment_system.name} ftd={s.ftd} active={s.active} "
-        f"min={s.min_amount} max={s.max_amount} traffic={getattr(s.traffic,'name',None)}",
+        f"  {s.payment_system.name} ftd={s.ftd} status={s.status} "
+        f"min_in={s.min_limit_in} max_in={s.max_limit_in} "
+        f"mdr_in={s.mdr_in} traffic={getattr(s.traffic,'name',None)}",
         flush=True,
     )
 if not sols:
