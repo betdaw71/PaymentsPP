@@ -144,7 +144,7 @@ def _create(merchant: Merchant, ps_name: str) -> None:
                 "psp provider api failed",
                 "declined",
             } or "out_" in (t.direction or ""):
-                print(f"  trace {t.direction} {note} code={t.http_status_code} body={body}")
+                print(f"  trace {t.direction} {note} code={t.status_code} body={body}")
 
 
 merchant = Merchant.objects.filter(user__username__iexact=MERCHANT).select_related("user").first()
