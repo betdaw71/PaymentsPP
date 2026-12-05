@@ -1232,13 +1232,22 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
             )
             if not margin_ok:
                 continue
-        detail = PaymentDetails.objects.filter(
+        details_base = PaymentDetails.objects.filter(
             group=group,
             status=1,
             sberpay_enabled=False,
             sbp_enabled=False,
-            card_number__isnull=False,
-        ).first()
+        )
+        ps_name = (getattr(ps, "name", None) or "").strip().upper()
+        if ps_name in {"PHONEKGS", "PHONEKZT"}:
+            # Phone PS: stub может быть только с phone (без card) — иначе fallback пустой.
+            detail = (
+                details_base.exclude(phone__isnull=True)
+                .exclude(phone="")
+                .first()
+            ) or details_base.exclude(card_number__isnull=True).exclude(card_number="").first()
+        else:
+            detail = details_base.exclude(card_number__isnull=True).exclude(card_number="").first()
         if detail is not None:
             provider_name, attach = _psp_provider_for_trader(group.trader)
             if attach is not None:
