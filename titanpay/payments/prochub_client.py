@@ -50,7 +50,9 @@ def prochub_invoice_type_for(payment_system_name: str | None) -> str:
     default = (getattr(settings, "PROCHUB_INVOICE_TYPE", None) or "").strip()
     if default:
         return default.upper()
-    if ps in ("PHONEKZT", "PHONEKGS"):
+    if ps == "PHONEKZT":
+        return "SBP"
+    if ps == "PHONEKGS":
         return "MOBILE_COM"
     if ps in ("QRKGS",):
         return "SBP"
