@@ -12,6 +12,8 @@ if [[ ! -x "$CHROME" ]]; then
 fi
 
 "$CHROME" --headless --disable-gpu --no-pdf-header-footer \
+  --crash-dumps-dir="${TMPDIR:-/tmp}/chrome-crash" \
+  --user-data-dir="${TMPDIR:-/tmp}/chrome-offer-pdf" \
   --print-to-pdf="$OUT" "file://$HTML"
 
 echo "Wrote $OUT ($(wc -c <"$OUT" | tr -d ' ') bytes)"
