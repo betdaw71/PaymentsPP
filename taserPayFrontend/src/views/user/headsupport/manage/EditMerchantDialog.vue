@@ -468,8 +468,6 @@ const savePaymentSystem = index => {
                           item-title="title"
                           item-value="value"
                           :label="$t('xe_markup')"
-                          hint="XE +4 = договор Aggrepay. Пусто — курс из общей настройки мерчанта."
-                          persistent-hint
                           density="compact"
                           clearable
                           prepend-inner-icon="tabler-currency-dollar"

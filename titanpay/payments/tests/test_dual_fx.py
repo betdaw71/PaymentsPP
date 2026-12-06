@@ -100,6 +100,26 @@ class DualFxQuoteTest(SimpleTestCase):
         self.assertGreater(quote.merchant_rate, quote.psp_rate)
         self.assertEqual(quote.merchant_usd, Decimal("10.00"))
 
+    @patch("payments.dual_fx._team_rate_xe_markup", return_value=Decimal("1.02"))
+    def test_team_rate_xe_markup_overrides_provider_map(self, _mock):
+        ps = _PS("525")
+        quote = quote_dual_fx(amount=Decimal("5250"), payment_system=ps, trader=_trader("gipay1"))
+        self.assertEqual(quote.psp_markup, Decimal("1.02"))
+        self.assertEqual(quote.merchant_markup, Decimal("1.05"))
+
+    @patch("basics.models.TraderTeamRates.objects")
+    def test_team_rate_row_overrides_username_map(self, objects):
+        objects.filter.return_value.values_list.return_value.first.return_value = Decimal("1.03")
+        ps = _PS("525")
+        ps.id = "ps-1"
+        trader = SimpleNamespace(
+            team=SimpleNamespace(id="team-1"),
+            user=SimpleNamespace(username="gipay1"),
+        )
+        quote = quote_dual_fx(amount=Decimal("5250"), payment_system=ps, trader=trader)
+        self.assertEqual(quote.psp_markup, Decimal("1.03"))
+        objects.filter.assert_called_once_with(team_id="team-1", payment_system_id="ps-1")
+
     def test_patriot_is_xe_plus_3(self):
         ps = _PS("525")
         quote = quote_dual_fx(amount=Decimal("5250"), payment_system=ps, trader=_trader("patriot1"))

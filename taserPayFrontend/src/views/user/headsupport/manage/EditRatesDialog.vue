@@ -36,10 +36,21 @@ const feeBase = computed (
     return {
       mdr_in: 0,
       mdr_out: 0,
+      xe_markup: null,
       team: props.data.team_id,
     }
   },
 )
+
+const xeMarkupItems = [
+  { title: 'По умолчанию', value: null },
+  { title: 'XE +0', value: '1.00' },
+  { title: 'XE +2', value: '1.02' },
+  { title: 'XE +3', value: '1.03' },
+  { title: 'XE +4', value: '1.04' },
+  { title: 'XE +5', value: '1.05' },
+  { title: 'XE +6', value: '1.06' },
+]
 
 const snackbar = ref ({
   enabled: false,
@@ -140,6 +151,35 @@ const removePaymentSystem = index => {
   )
 }
 
+const saveXeMarkup = index => {
+  const fee = data.value.fees[index]
+  if (!fee?.id)
+    return
+  fee.loading = true
+  tradeStore.updateRate({
+    xe_markup: fee.xe_markup || null,
+  }, fee.id).then(
+    response => {
+      if (response.error)
+        throw response.error
+      data.value.fees[index] = {
+        ...data.value.fees[index],
+        ...response.data,
+        loading: false,
+      }
+    },
+  ).catch(
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.detail || error?.xe_markup || error.message || error,
+      }
+      data.value.fees[index].loading = false
+    },
+  )
+}
+
 const savePaymentSystem = index => {
   data.value.fees[index].loading = true
   tradeStore.createRate ({
@@ -220,13 +260,12 @@ const savePaymentSystem = index => {
                     </VToolbarTitle>
                     <template #append>
                       <VBtn
-                        v-if="!fee.id"
                         size="30"
                         color="success"
                         variant="flat"
                         class="me-1"
                         icon
-                        @click="savePaymentSystem (index)"
+                        @click="fee.id ? saveXeMarkup(index) : savePaymentSystem(index)"
                       >
                         <VIcon
                           size="18"
@@ -280,6 +319,18 @@ const savePaymentSystem = index => {
                             requiredValidator
                           ]"
                           :disabled="fee.id"
+                        />
+                      </VCol>
+                      <VCol cols="12">
+                        <VSelect
+                          v-model="fee.xe_markup"
+                          :items="xeMarkupItems"
+                          item-title="title"
+                          item-value="value"
+                          :label="$t('team_xe_markup')"
+                          density="compact"
+                          clearable
+                          prepend-inner-icon="tabler-currency-dollar"
                         />
                       </VCol>
                       <VCol

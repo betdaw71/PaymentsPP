@@ -329,6 +329,7 @@
   },
   "merchant_fee": "Комиссия мерчанта",
   "xe_markup": "Курс мерчанта",
+  "team_xe_markup": "Курс команды",
   "merchant_order_id": "ID ордера мерчанта",
   "merchant_setup": "Настройка мерчантов",
   "merchants": "Мерчанты",

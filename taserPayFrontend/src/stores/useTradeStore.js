@@ -669,6 +669,20 @@ export const useTradeStore = defineStore ({
         error: response.data,
       }
     },
+    async updateRate (params, id) {
+      const response = await instance.patch (`/trade/rates/${id}/`, params)
+      if (response.status === 200) {
+        return {
+          data: response.data,
+          error: null,
+        }
+      }
+
+      return {
+        data: [],
+        error: response.data,
+      }
+    },
     async createRate (params) {
       const response = await instance.post (`/trade/rates/`, params)
       if (response.status === 201) {

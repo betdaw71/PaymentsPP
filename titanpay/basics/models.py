@@ -96,6 +96,8 @@ class TraderTeamRates(models.Model):
                                   decimal_places=2)
     mdr_out = models.DecimalField(default=0, validators=[MinValueValidator(0), MaxValueValidator(100)], max_digits=5,
                                    decimal_places=2)
+    # 1.04 = xe+4. Пусто — наценка из PSP_XE_MARKUP_BY_TRADER, иначе как у мерчанта.
+    xe_markup = models.DecimalField(null=True, blank=True, max_digits=6, decimal_places=2)
 
 
 class Trader(models.Model):

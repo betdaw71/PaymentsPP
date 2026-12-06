@@ -138,6 +138,40 @@ def psp_fx_markup_for_trader(trader, *, fallback: Decimal) -> Decimal:
     return mapped if mapped is not None else fallback
 
 
+def _team_rate_xe_markup(trader, payment_system) -> Decimal | None:
+    """Курс со ставки команды. Пустое поле не перекрывает карту провайдера."""
+    if trader is None or payment_system is None or not is_kzt_payment_system(payment_system):
+        return None
+    team = getattr(trader, "team", None)
+    team_id = getattr(team, "pk", None) or getattr(team, "id", None)
+    ps_id = getattr(payment_system, "pk", None) or getattr(payment_system, "id", None)
+    if not team_id or not ps_id:
+        return None
+    from basics.models import TraderTeamRates
+
+    raw = (
+        TraderTeamRates.objects.filter(team_id=team_id, payment_system_id=ps_id)
+        .values_list("xe_markup", flat=True)
+        .first()
+    )
+    if raw is None or raw == "":
+        return None
+    try:
+        markup = _dec(raw)
+    except Exception:
+        return None
+    if markup <= 0:
+        return None
+    return markup
+
+
+def psp_fx_markup(trader, payment_system, *, fallback: Decimal) -> Decimal:
+    chosen = _team_rate_xe_markup(trader, payment_system)
+    if chosen is not None:
+        return chosen
+    return psp_fx_markup_for_trader(trader, fallback=fallback)
+
+
 def _bitzone_p2p_rate(trader) -> Decimal | None:
     if trader is None:
         return None
@@ -194,7 +228,7 @@ def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None, solutio
             merchant_markup=merchant_markup,
             psp_markup=psp_markup,
         )
-    psp_markup = psp_fx_markup_for_trader(trader, fallback=merchant_markup)
+    psp_markup = psp_fx_markup(trader, payment_system, fallback=merchant_markup)
     psp_rate = (merchant_rate * psp_markup / merchant_markup).quantize(RATEPLACES, rounding=ROUND_HALF_UP)
     if psp_rate <= 0:
         psp_rate = merchant_rate
