@@ -41,6 +41,8 @@ import HeadSupportAgents from "@/views/user/headsupport/HeadSupportAgents.vue"
 import HeadSupportCashRegister from "@/views/user/headsupport/HeadSupportCashRegister.vue"
 import HeadSupportDashboard from "@/views/user/headsupport/HeadSupportDashboard.vue"
 import HeadSupportWithdrawals from "@/views/user/headsupport/HeadSupportWithdrawals.vue"
+import HeadSupportCascades from "@/views/user/headsupport/HeadSupportCascades.vue"
+import HeadSupportCurrencyMap from "@/views/user/headsupport/HeadSupportCurrencyMap.vue"
 import AgentBalance from "@/views/user/agent/AgentBalance.vue"
 import MainAgentInfo from "@/views/user/agent/MainAgentInfo.vue"
 import AgentTransactions from "@/views/user/agent/AgentTransactions.vue"
@@ -157,6 +159,16 @@ const tabs = computed(
       title: t ('tabs.merchants_api'),
     }
 
+    const cascadesTab = {
+      icon: 'tabler-arrows-sort',
+      title: t ('tabs.cascades'),
+    }
+
+    const currencyMapTab = {
+      icon: 'tabler-world',
+      title: t ('tabs.currency_map'),
+    }
+
     if (authStore.is_senior_trader ())
       return [
         mainInfoTab,
@@ -215,6 +227,8 @@ const tabs = computed(
         merchantsBalanceTab,
         agentsTab,
         withdrawalsTab,
+        cascadesTab,
+        currencyMapTab,
       ]
     }
     if (authStore.is_support ()) {
@@ -441,6 +455,12 @@ const getUser = (polling = true) => {
           </VWindowItem>
           <VWindowItem>
             <HeadSupportWithdrawals />
+          </VWindowItem>
+          <VWindowItem>
+            <HeadSupportCascades />
+          </VWindowItem>
+          <VWindowItem>
+            <HeadSupportCurrencyMap />
           </VWindowItem>
         </template>
         <template

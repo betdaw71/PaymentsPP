@@ -607,3 +607,80 @@ class PayOut(models.Model):
 
     def success(self):
         self.change_status("Success")
+
+
+class RoutingCascade(models.Model):
+    """Порядок провайдеров на платёжную систему.
+
+    merchant пустой — стандартный каскад. Иначе полный порядок только для этого мерчанта.
+    """
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    payment_system = models.ForeignKey(to=PaymentSystem, on_delete=models.CASCADE, related_name="routing_cascades")
+    merchant = models.ForeignKey(
+        to=Merchant,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="routing_cascades",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment_system"],
+                condition=models.Q(merchant__isnull=True),
+                name="uniq_routing_cascade_default_ps",
+            ),
+            models.UniqueConstraint(
+                fields=["payment_system", "merchant"],
+                condition=models.Q(merchant__isnull=False),
+                name="uniq_routing_cascade_merchant_ps",
+            ),
+        ]
+
+
+class RoutingCascadeSlot(models.Model):
+    """Один шаг каскада: либо PSP-трейдер, либо живая команда."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    cascade = models.ForeignKey(to=RoutingCascade, on_delete=models.CASCADE, related_name="slots")
+    trader = models.ForeignKey(
+        to="basics.Trader",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="cascade_slots",
+    )
+    team = models.ForeignKey(
+        to="basics.TraderTeam",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="cascade_slots",
+    )
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cascade", "trader"],
+                condition=models.Q(trader__isnull=False),
+                name="uniq_routing_cascade_slot_trader",
+            ),
+            models.UniqueConstraint(
+                fields=["cascade", "team"],
+                condition=models.Q(team__isnull=False),
+                name="uniq_routing_cascade_slot_team",
+            ),
+            models.UniqueConstraint(fields=["cascade", "position"], name="uniq_routing_cascade_slot_position"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(trader__isnull=False, team__isnull=True)
+                    | models.Q(trader__isnull=True, team__isnull=False)
+                ),
+                name="routing_cascade_slot_trader_xor_team",
+            ),
+        ]

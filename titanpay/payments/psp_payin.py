@@ -672,6 +672,15 @@ def sort_groups_for_routing(
     groups = list(groups)
     if not groups:
         return groups
+    try:
+        from payments.cascade_board import apply_saved_cascade
+
+        saved = apply_saved_cascade(groups, merchant, payment_system)
+    except Exception:
+        logger.exception("saved cascade lookup failed")
+        saved = None
+    if saved is not None:
+        return saved
     psp = [g for g in groups if is_psp_trader(g.trader) or is_preferred_payin_psp(g.trader)]
     rest = [g for g in groups if g not in psp]
     mdr_map = _team_mdr_in_map(psp) if psp else {}
@@ -813,11 +822,16 @@ def apply_preferred_psp_order(groups, merchant=None, payment_system=None):
     Per-merchant каскад тоже не трогаем.
     """
     groups = list(groups)
-    if (
-        not groups
-        or psp_routing_share_enabled()
-        or merchant_psp_priority_map(merchant, payment_system=payment_system) is not None
-    ):
+    if not groups or psp_routing_share_enabled():
+        return groups
+    try:
+        from payments.cascade_board import saved_cascade_active
+
+        if saved_cascade_active(merchant, payment_system):
+            return groups
+    except Exception:
+        logger.exception("saved cascade check failed")
+    if merchant_psp_priority_map(merchant, payment_system=payment_system) is not None:
         return groups
     humans = [
         g for g in groups

@@ -324,6 +324,45 @@ class BalanceViewset(viewsets.ModelViewSet):
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
+    @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cascade")
+    def cascade(self, request):
+        from payments.cascade_board import board
+
+        data = board(
+            ps_name=request.query_params.get("ps") or "",
+            merchant_username=request.query_params.get("merchant") or "",
+            scope=request.query_params.get("scope") or "today",
+        )
+        return Response(status=status.HTTP_200_OK, data=data)
+
+    @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="currency-map")
+    def currency_map(self, request):
+        from payments.currency_map import snapshot as currency_snapshot
+
+        data = currency_snapshot(scope=request.query_params.get("scope") or "today")
+        return Response(status=status.HTTP_200_OK, data=data)
+
+    @action(detail=False, methods=['POST'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cascade-save")
+    def cascade_save(self, request):
+        from payments.cascade_board import save_cascade
+
+        data = save_cascade(
+            ps_name=request.data.get("payment_system") or request.data.get("ps") or "",
+            merchant_username=request.data.get("merchant") or "",
+            items=request.data.get("items") or [],
+        )
+        return Response(status=status.HTTP_200_OK, data=data)
+
+    @action(detail=False, methods=['POST'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cascade-reset")
+    def cascade_reset(self, request):
+        from payments.cascade_board import reset_cascade
+
+        data = reset_cascade(
+            ps_name=request.data.get("payment_system") or request.data.get("ps") or "",
+            merchant_username=request.data.get("merchant") or "",
+        )
+        return Response(status=status.HTTP_200_OK, data=data)
+
     @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="support-teamlead")
     def support_teamlead(self, request):
         rows = []

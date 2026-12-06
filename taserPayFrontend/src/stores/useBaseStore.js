@@ -276,6 +276,34 @@ export const useBaseStore = defineStore ({
         error: response.data,
       }
     },
+    async getCurrencyMap (params) {
+      const response = await instance.get(`/base/balance/currency-map/`, { params })
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
+    async getCascade (params) {
+      const response = await instance.get(`/base/balance/cascade/`, { params })
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
+    async saveCascade (body) {
+      const response = await instance.post(`/base/balance/cascade-save/`, body)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
+    async resetCascade (body) {
+      const response = await instance.post(`/base/balance/cascade-reset/`, body)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
     async getBalanceSupportAgent (params) {
       const response = await instance.get (`/base/balance/support-agent/`, { params })
       if (response.status === 200) {
