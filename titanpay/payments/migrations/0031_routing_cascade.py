@@ -113,7 +113,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="routingcascadeslot",
             constraint=models.CheckConstraint(
-                condition=models.Q(trader__isnull=False, team__isnull=True) | models.Q(trader__isnull=True, team__isnull=False),
+                check=models.Q(trader__isnull=False, team__isnull=True) | models.Q(trader__isnull=True, team__isnull=False),
                 name="routing_cascade_slot_trader_xor_team",
             ),
         ),

@@ -677,7 +677,7 @@ class RoutingCascadeSlot(models.Model):
             ),
             models.UniqueConstraint(fields=["cascade", "position"], name="uniq_routing_cascade_slot_position"),
             models.CheckConstraint(
-                condition=(
+                check=(
                     models.Q(trader__isnull=False, team__isnull=True)
                     | models.Q(trader__isnull=True, team__isnull=False)
                 ),
