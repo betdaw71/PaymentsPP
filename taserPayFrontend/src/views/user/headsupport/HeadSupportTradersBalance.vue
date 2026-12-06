@@ -1,29 +1,16 @@
 <script setup>
-import { useAuthStore } from "@/stores/useAuthStore"
-import { useTradeStore } from "@/stores/useTradeStore"
-import { formatUUID, resolveTransactionTypeVariantAndIcon } from "@core/utils/formatters"
 import { useBaseStore } from "@/stores/useBaseStore"
 
-const { t } = useI18n ()
-const tradeStore = useTradeStore ()
-const baseStore = useBaseStore ()
-const authStore = useAuthStore ()
+const { t } = useI18n()
+const baseStore = useBaseStore()
 
-const snackbar = ref ({
+const snackbar = ref({
   enabled: false,
   type: 'error',
   message: 'Permission denied!',
 })
 
-const searchQuery = ref ('')
-const selectedStatus = ref ()
-
-const currentPage = ref (1)
-const totalPage = ref (1)
-const total = ref (0)
-const items = ref ([])
-const selectedRows = ref ([])
-const tab_settings = ref (structuredClone (toRaw (baseStore.balance_settings)))
+const searchQuery = ref('')
 
 const defaultData = {
   total_amount: 0,
@@ -31,90 +18,73 @@ const defaultData = {
   data: [],
 }
 
-const data = ref (structuredClone (toRaw (defaultData)))
+const data = ref(structuredClone(toRaw(defaultData)))
 
-const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
-  navigator.clipboard.writeText (valueToCopy)
-    .then (() => {
-      snackbar.value = {
-        enabled: true,
-        type: alertType,
-        message: alertMessage,
-      }
-    })
-    .catch (error => {
-      console.error ('Failed to copy to clipboard: ', error)
-      snackbar.value = {
-        enabled: true,
-        type: "error",
-        message: `Error occurred: ${error}`,
-      }
-    })
+const formatMoney = value => {
+  const amount = Number(value)
+  if (!Number.isFinite(amount))
+    return value ?? '0'
+
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount)
 }
 
-const loadMessage = ref ({
-  message: t ('data.loading'),
-  status: 0,
+const groups = computed(() => {
+  const query = (searchQuery.value || '').trim().toLowerCase()
+  const result = []
+
+  for (const currencyBlock of data.value.data || []) {
+    const currency = currencyBlock.currency || ''
+
+    for (const team of currencyBlock.data || []) {
+      const teamName = team.team_name || ''
+      const traders = team.data || []
+      const teamMatches = !query
+        || teamName.toLowerCase().includes(query)
+        || currency.toLowerCase().includes(query)
+      const visibleTraders = teamMatches
+        ? traders
+        : traders.filter(person => (person.username || '').toLowerCase().includes(query))
+
+      if (!visibleTraders.length)
+        continue
+
+      result.push({
+        key: `${currency}-${teamName}-${result.length}`,
+        currency,
+        team: teamName,
+        total_amount: team.total_amount,
+        total_frozen: team.total_frozen,
+        insurance_deposit: team.insurance_deposit,
+        traders: visibleTraders,
+      })
+    }
+  }
+
+  return result
 })
 
-watch (
-  () => tab_settings.value,
-  () => {
-    baseStore.balance_settings = structuredClone (toRaw (tab_settings.value))
-    console.log ({
-      currentTeam: tab_settings.value.team_tab,
-      currentCurrency: tab_settings.value.currency_tab,
-    })
-  },
-  { deep: true },
-)
-
-const getBalances = async () => {
-  loadMessage.value = {
-    message: t ('data.loading'),
-    status: 0,
-  }
-  data.value = structuredClone (toRaw (defaultData))
-  baseStore.getBalances ({}).then (response => {
-    if (response.error) {
+const getBalances = () => {
+  baseStore.getBalances({}).then(response => {
+    if (response.error)
       throw response.error
-    }
+
     data.value = response.data
-    if (data.value.data.length && !tab_settings.value.currency_tab) {
-      console.log({ cur_tab: tab_settings.value.currency_tab, team_tab:  tab_settings.value.team_tab })
-      tab_settings.value.currency_tab = 0
-      if (data.value.data[0].data.length && !tab_settings.value.team_tab) {
-        tab_settings.value.team_tab = 0
-      }
-    }
-  }).catch (error => {
+  }).catch(error => {
     snackbar.value = {
       enabled: true,
-      type: "error",
+      type: 'error',
       message: `Error occurred: ${error}`,
     }
-    console.log (error)
   })
 }
 
-watchEffect (() => {
-  getBalances ()
+onMounted(() => {
+  getBalances()
 })
-
-watchEffect (() => {
-  if (currentPage.value > totalPage.value)
-    currentPage.value = totalPage.value
-})
-watch (
-  () => tab_settings.value.currency_tab,
-  () => {
-    if (data.value.data.length && data.value.data[tab_settings.value.currency_tab].data.length && !tab_settings.value.team_tab) {
-      tab_settings.value.team_tab = 0
-    }
-  },
-)
 </script>
-
 
 <template>
   <div>
@@ -129,261 +99,174 @@ watch (
     <VRow>
       <VCol cols="12">
         <VCard>
-          <VCardTitle class="mt-2 ms-2">
+          <VCardTitle class="mt-2 ms-2 d-flex align-center flex-wrap gap-2">
             <VAvatar
-              size="50"
+              size="42"
               variant="text"
               color="primary"
               icon="tabler-coin"
             />
-            {{ t ('tabs.total_balance') }}
-          </VCardTitle>
-          <VCol cols="12">
-            <VCard>
-              <VCardText class="d-flex align-center flex-wrap gap-3">
-                <VCardText
-                  class="text-h5 mb-0"
-                  style="padding: 0.5rem;"
-                >
-                  {{ t ('tabs.total_balance') }}
-
-                  <VTooltip
-                    location="right"
-                  >
-                    <template #activator="{ props }">
-                      <VChip
-                        v-bind="props"
-                        class="ms-1 p-1 font-weight-bold"
-                        color="success"
-                        text-color="white"
-                        small
-                      >
-                        $ {{ data.total_amount }}
-                      </VChip>
-                    </template>
-                    <span>
-                      {{ $t ('total_available_balance') }}
-                    </span>
-                  </VTooltip>
-                  <VTooltip
-                    location="right"
-                  >
-                    <template #activator="{ props }">
-                      <VChip
-                        v-bind="props"
-                        class="ms-1 p-1 font-weight-bold"
-                        color="info"
-                        text-color="white"
-                        small
-                        append-icon="tabler-snowflake"
-                      >
-                        $ {{ data.total_frozen }}
-                      </VChip>
-                    </template>
-                    <span>
-                      {{ $t ('total_frozen_balance') }}
-                    </span>
-                  </VTooltip>
-                </VCardText>
-
-                <VSpacer />
-                <VBtn
-                  icon="tabler-refresh"
+            <span>{{ t('tabs.traders_balance') }}</span>
+            <VTooltip location="bottom">
+              <template #activator="{ props }">
+                <VChip
+                  v-bind="props"
                   size="small"
-                  @click="getBalances"
-                />
-              </VCardText>
-              <VCard>
-                <VTabs
-                  v-model="tab_settings.currency_tab"
-                  show-arrows
+                  color="success"
+                  variant="tonal"
                 >
-                  <VTab
-                    v-for="item in data.data"
-                    :key="item.currency"
+                  $ {{ formatMoney(data.total_amount) }}
+                </VChip>
+              </template>
+              <span>{{ t('total_available_balance') }}</span>
+            </VTooltip>
+            <VTooltip location="bottom">
+              <template #activator="{ props }">
+                <VChip
+                  v-bind="props"
+                  size="small"
+                  color="info"
+                  variant="tonal"
+                  append-icon="tabler-snowflake"
+                >
+                  $ {{ formatMoney(data.total_frozen) }}
+                </VChip>
+              </template>
+              <span>{{ t('total_frozen_balance') }}</span>
+            </VTooltip>
+            <VSpacer />
+            <VBtn
+              class="float-end"
+              icon="tabler-refresh"
+              size="small"
+              @click="getBalances"
+            />
+          </VCardTitle>
+          <VCol
+            cols="12"
+            class="pt-0"
+          >
+            <VTextField
+              v-model="searchQuery"
+              class="mb-3"
+              density="compact"
+              hide-details
+              clearable
+              prepend-inner-icon="tabler-search"
+              :placeholder="t('search')"
+            />
+            <VCard>
+              <VList
+                density="compact"
+                lines="one"
+                class="balance-list py-0"
+              >
+                <template v-if="groups.length">
+                  <template
+                    v-for="group in groups"
+                    :key="group.key"
                   >
-                    {{ item.currency }}
-                    <VTooltip
-                      location="right"
-                    >
-                      <template #activator="{ props }">
-                        <VChip
-                          v-bind="props"
-                          class="ms-1 p-1 font-weight-bold"
-                          color="success"
-                          text-color="white"
-                          small
-                        >
-                          $ {{ item.total_amount }}
-                        </VChip>
-                      </template>
-                      <span>
-                        {{ item.currency }} {{ $t ('available_balance') }}
-                      </span>
-                    </VTooltip>
-                    <VTooltip
-                      location="right"
-                    >
-                      <template #activator="{ props }">
-                        <VChip
-                          v-bind="props"
-                          class="ms-1 p-1 font-weight-bold"
-                          color="info"
-                          text-color="white"
-                          small
-                          append-icon="tabler-snowflake"
-                        >
-                          $ {{ item.total_frozen }}
-                        </VChip>
-                      </template>
-                      <span>
-                        {{ item.currency }} {{ $t ('frozen_balance') }}
-                      </span>
-                    </VTooltip>
-                  </VTab>
-                </VTabs>
-
-                <VCardText>
-                  <VWindow v-model="tab_settings.currency_tab">
-                    <VWindowItem
-                      v-for="item in data.data"
-                      :key="item.currency"
-                    >
-                      <VTabs
-                        v-model="tab_settings.team_tab"
-                        show-arrows
+                    <VListSubheader class="balance-group px-3">
+                      <span class="text-body-2 font-weight-bold">{{ group.team }}</span>
+                      <VChip
+                        size="x-small"
+                        variant="outlined"
+                        label
                       >
-                        <VTab
-                          v-for="team in item.data"
-                          :key="team.team_name"
-                        >
-                          {{ team.team_name }}
-                          <VTooltip
-                            location="right"
+                        {{ group.currency }}
+                      </VChip>
+                      <VSpacer />
+                      <VTooltip location="top">
+                        <template #activator="{ props }">
+                          <VChip
+                            v-bind="props"
+                            size="x-small"
+                            color="success"
+                            variant="tonal"
                           >
-                            <template #activator="{ props }">
-                              <VChip
-                                v-bind="props"
-                                class="ms-1 p-1 font-weight-bold"
-                                color="success"
-                                text-color="white"
-                                small
-                              >
-                                $ {{ team.total_amount }}
-                              </VChip>
-                            </template>
-                            <span>
-                              {{ team.team_name }} {{ $t ('available_balance') }}
-                            </span>
-                          </VTooltip>
-                          <VTooltip
-                            location="right"
+                            $ {{ formatMoney(group.total_amount) }}
+                          </VChip>
+                        </template>
+                        <span>{{ t('available_balance') }}</span>
+                      </VTooltip>
+                      <VTooltip location="top">
+                        <template #activator="{ props }">
+                          <VChip
+                            v-bind="props"
+                            size="x-small"
+                            color="info"
+                            variant="tonal"
+                            append-icon="tabler-snowflake"
                           >
-                            <template #activator="{ props }">
-                              <VChip
-                                v-bind="props"
-                                class="ms-1 p-1 font-weight-bold"
-                                color="info"
-                                text-color="white"
-                                small
-                                append-icon="tabler-snowflake"
-                              >
-                                $ {{ team.total_frozen }}
-                              </VChip>
-                            </template>
-                            <span>
-                              {{ team.team_name }} {{ $t ('frozen_balance') }}
-                            </span>
-                          </VTooltip>
-                          <VTooltip
-                            location="right"
+                            $ {{ formatMoney(group.total_frozen) }}
+                          </VChip>
+                        </template>
+                        <span>{{ t('frozen_balance') }}</span>
+                      </VTooltip>
+                      <VTooltip location="top">
+                        <template #activator="{ props }">
+                          <VChip
+                            v-bind="props"
+                            size="x-small"
+                            color="warning"
+                            variant="tonal"
+                            append-icon="tabler-coins"
                           >
-                            <template #activator="{ props }">
-                              <VChip
-                                v-bind="props"
-                                class="ms-1 p-1 font-weight-bold"
-                                color="warning"
-                                text-color="white"
-                                small
-                                append-icon="tabler-coins"
-                              >
-                                $ {{ team.insurance_deposit }}
-                              </VChip>
-                            </template>
-                            <span>
-                              {{ team.team_name }} {{ $t ('insurance_deposit') }}
-                            </span>
-                          </VTooltip>
-                        </VTab>
-                      </VTabs>
-
-                      <VCardText>
-                        <VWindow v-model="tab_settings.team_tab">
-                          <VWindowItem
-                            v-for="team in item.data"
-                            :key="team.team_name"
-                          >
-                            <VList>
-                              <VListItem
-                                v-for="person in team.data"
-                                :key="person.username"
-                              >
-                                <template #prepend>
-                                  <VIcon
-                                    icon="tabler-user"
-                                    class="me-3"
-                                  />
-                                </template>
-
-                                <VListItemTitle>
-                                  <span class="font-weight-bold">@{{ person.username }}</span>
-                                  <VTooltip
-                                    location="right"
-                                  >
-                                    <template #activator="{ props }">
-                                      <VChip
-                                        v-bind="props"
-                                        class="ms-1 p-1"
-                                        color="success"
-                                        text-color="white"
-                                        small
-                                      >
-                                        $ {{ person.available_balance_amount }}
-                                      </VChip>
-                                    </template>
-                                    <span>
-                                      {{ $t ('available_balance') }}
-                                    </span>
-                                  </VTooltip>
-                                  <VTooltip
-                                    location="right"
-                                  >
-                                    <template #activator="{ props }">
-                                      <VChip
-                                        v-bind="props"
-                                        class="ms-1 p-1"
-                                        color="info"
-                                        text-color="white"
-                                        small
-                                        append-icon="tabler-snowflake"
-                                      >
-                                        $ {{ person.frozen_balance_amount }}
-                                      </VChip>
-                                    </template>
-                                    <span>
-                                      {{ $t ('frozen_balance') }}
-                                    </span>
-                                  </VTooltip>
-                                </VListItemTitle>
-                              </VListItem>
-                            </VList>
-                          </VWindowItem>
-                        </VWindow>
-                      </VCardText>
-                    </VWindowItem>
-                  </VWindow>
-                </VCardText>
-              </VCard>
+                            $ {{ formatMoney(group.insurance_deposit) }}
+                          </VChip>
+                        </template>
+                        <span>{{ t('insurance_deposit') }}</span>
+                      </VTooltip>
+                    </VListSubheader>
+                    <VListItem
+                      v-for="person in group.traders"
+                      :key="`${group.key}-${person.username}`"
+                      class="px-3"
+                    >
+                      <template #prepend>
+                        <VIcon
+                          icon="tabler-user"
+                          size="18"
+                          class="me-2"
+                        />
+                      </template>
+                      <VListItemTitle class="d-flex align-center flex-wrap gap-1 text-body-2">
+                        <span class="font-weight-bold me-1">@{{ person.username }}</span>
+                        <VTooltip location="top">
+                          <template #activator="{ props }">
+                            <VChip
+                              v-bind="props"
+                              size="x-small"
+                              color="success"
+                            >
+                              $ {{ formatMoney(person.available_balance_amount) }}
+                            </VChip>
+                          </template>
+                          <span>{{ t('available_balance') }}</span>
+                        </VTooltip>
+                        <VTooltip location="top">
+                          <template #activator="{ props }">
+                            <VChip
+                              v-bind="props"
+                              size="x-small"
+                              color="info"
+                              append-icon="tabler-snowflake"
+                            >
+                              $ {{ formatMoney(person.frozen_balance_amount) }}
+                            </VChip>
+                          </template>
+                          <span>{{ t('frozen_balance') }}</span>
+                        </VTooltip>
+                      </VListItemTitle>
+                    </VListItem>
+                  </template>
+                </template>
+                <VListItem v-else>
+                  <VListItemTitle class="text-center text-medium-emphasis">
+                    {{ t('no_data') }}
+                  </VListItemTitle>
+                </VListItem>
+              </VList>
             </VCard>
           </VCol>
         </VCard>
@@ -391,3 +274,26 @@ watch (
     </VRow>
   </div>
 </template>
+
+<style scoped>
+.balance-list :deep(.v-list-item) {
+  min-height: 34px;
+}
+
+.balance-group {
+  min-height: 32px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.balance-group :deep(.v-list-subheader__text) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: unset;
+  white-space: nowrap;
+}
+</style>
