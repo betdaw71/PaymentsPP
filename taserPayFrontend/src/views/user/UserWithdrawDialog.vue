@@ -176,6 +176,8 @@ watch (
                 type="number"
                 prepend-inner-icon="tabler-coin"
                 :label="$t('usd_amount')"
+                :hint="t('user.withdrawal_dialog.fee_hint')"
+                persistent-hint
                 :rules="[
                   requiredValidator,
                   v => props.maxAmount ? v <= props.maxAmount || 'Amount must be less than or equal to ' + props.maxAmount: true,
@@ -193,9 +195,6 @@ watch (
               >
                 {{ t ('user.withdrawal_dialog.submit_btn') }}
               </VBtn>
-              <span class="text-caption text-medium-emphasis">
-                {{ t ('user.withdrawal_dialog.fee_hint') }}
-              </span>
 
               <VBtn
                 color="secondary"
