@@ -8,7 +8,8 @@ from django.db.models import Q
 from rest_framework.decorators import action
 from basics.models import Trader, Balance, PaymentDetails, TraderTeam, TraderTeamRates, TeamLead
 from basics.serializers import TraderTeamSerializer, TraderTeamRatesSerializer
-from payments.models import PayOut
+from payments.models import PayIn, PayOut
+from payments.payin_trace import cascade_provider_responses
 from trade.ledger import user_balance_ids
 from trade.utils2 import send_to_fastapi, orders_excel_http_response, transactions_excel_http_response, withdrawals_excel_http_response
 from usermanagement.models import SupportMember
@@ -551,6 +552,25 @@ class InOrderViewset(viewsets.ModelViewSet):
             else:
                 return InOrderSupportSerializer
         return InOrderTraderListSerializer
+
+    @action(
+        detail=True,
+        methods=["GET"],
+        permission_classes=[HeadSupportPermission],
+        url_path="payin-trace",
+    )
+    def payin_trace(self, request, id=None):
+        """Ответы каскада одной заявки. Запрос только когда голова саппорта нажала кнопку."""
+        order = self.get_object()
+        pay_in_id = PayIn.objects.filter(order_id=order.id).values_list("id", flat=True).first()
+        if pay_in_id is None:
+            return Response({"pay_in": None, "entries": [], "truncated": False})
+        entries, truncated = cascade_provider_responses(pay_in_id)
+        return Response({
+            "pay_in": str(pay_in_id),
+            "entries": entries,
+            "truncated": truncated,
+        })
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())

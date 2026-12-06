@@ -638,7 +638,8 @@
       "description": "",
       "reset_btn": "Сбросить",
       "submit_btn": "Отправить",
-      "title": "Вывод"
+      "title": "Вывод",
+      "fee_hint": "комиссия 5 $"
     },
     "withdrawal_reject_dialog": {
       "comment": "Комментарий",
@@ -684,6 +685,11 @@
   "whitelist": "Белый список",
   "whitelist_on": "Белый список включен",
   "withdraw": "Вывод",
+  "payin_trace": {
+    "button": "Ответы каскада",
+    "empty": "Ответов провайдеров по этой заявке нет",
+    "title": "Ответы каскада"
+  },
   "withdrawals": {
     "actions": "Действия",
     "address_to": "Адрес получателя",

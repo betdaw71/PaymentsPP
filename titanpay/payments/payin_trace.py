@@ -324,6 +324,52 @@ def _json_safe(value: Any) -> Any:
         return str(value)[:8000]
 
 
+CASCADE_RESPONSE_SUFFIX = "_out_response"
+CASCADE_RESPONSE_LIMIT = 40
+
+
+def is_cascade_provider_response(direction: str | None) -> bool:
+    return str(direction or "").endswith(CASCADE_RESPONSE_SUFFIX)
+
+
+def format_cascade_response(row: dict) -> dict:
+    direction = str(row.get("direction") or "")
+    provider = (
+        direction[: -len(CASCADE_RESPONSE_SUFFIX)]
+        if is_cascade_provider_response(direction)
+        else direction
+    )
+    created = row.get("created_at")
+    if hasattr(created, "isoformat"):
+        created = created.isoformat()
+    body = row.get("body")
+    return {
+        "provider": provider,
+        "at": created,
+        "status_code": row.get("status_code"),
+        "note": row.get("note") or "",
+        "body": body if isinstance(body, (dict, list)) else {},
+    }
+
+
+def cascade_provider_responses(pay_in_id) -> tuple[list[dict], bool]:
+    """Ответы провайдеров одной заявки. Читается только по кнопке, ничего не пишет."""
+    from payments.models import PayInTraceLog
+
+    rows = list(
+        PayInTraceLog.objects.filter(
+            pay_in_id=pay_in_id,
+            direction__endswith=CASCADE_RESPONSE_SUFFIX,
+        )
+        .order_by("created_at")
+        .values("created_at", "direction", "status_code", "note", "body")[
+            : CASCADE_RESPONSE_LIMIT + 1
+        ]
+    )
+    truncated = len(rows) > CASCADE_RESPONSE_LIMIT
+    return [format_cascade_response(row) for row in rows[:CASCADE_RESPONSE_LIMIT]], truncated
+
+
 def trace_log(
     *,
     direction: str,

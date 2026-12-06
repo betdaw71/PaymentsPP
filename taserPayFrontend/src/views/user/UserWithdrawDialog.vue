@@ -193,6 +193,9 @@ watch (
               >
                 {{ t ('user.withdrawal_dialog.submit_btn') }}
               </VBtn>
+              <span class="text-caption text-medium-emphasis">
+                {{ t ('user.withdrawal_dialog.fee_hint') }}
+              </span>
 
               <VBtn
                 color="secondary"

@@ -120,6 +120,20 @@ export const useTradeStore = defineStore ({
         error: response.data,
       }
     },
+    async getPayinTrace (id) {
+      const response = await instance.get (`/trade/order/in/${id}/payin-trace/`)
+      if (response.status === 200) {
+        return {
+          data: response.data,
+          error: null,
+        }
+      }
+
+      return {
+        data: null,
+        error: response.data,
+      }
+    },
     async getTradeOrderInById (params, id) {
       const response = await instance.get (`/trade/order/in/${id}/`, { params })
       if (response.status === 200) {

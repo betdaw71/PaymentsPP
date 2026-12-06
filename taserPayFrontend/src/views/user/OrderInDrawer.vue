@@ -73,6 +73,11 @@ const snackbar = ref ({
   message: 'Permission denied!',
 })
 
+const traceOpen = ref (false)
+const traceLoading = ref (false)
+const traceEntries = ref ([])
+const traceTruncated = ref (false)
+
 const tradeStore = useTradeStore ()
 const authStore = useAuthStore ()
 
@@ -134,9 +139,39 @@ const getOrderById = async id => {
     })
 }
 
+const openPayinTrace = () => {
+  if (!order_data.value.id)
+    return
+  traceOpen.value = true
+  traceLoading.value = true
+  traceEntries.value = []
+  traceTruncated.value = false
+  tradeStore.getPayinTrace (order_data.value.id).then (
+    response => {
+      if (response.error)
+        throw response.error
+      traceEntries.value = response.data?.entries || []
+      traceTruncated.value = !!response.data?.truncated
+      traceLoading.value = false
+    },
+  ).catch (
+    error => {
+      traceLoading.value = false
+      traceOpen.value = false
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.detail || error?.message || error,
+      }
+    },
+  )
+}
+
 watchEffect (
   () => {
     if (props.orderId) {
+      traceOpen.value = false
+      traceEntries.value = []
       getOrderById (props.orderId)
       resetAllAgainButtons ()
       if (authStore.is_trader()) {
@@ -613,6 +648,21 @@ const callback = () => {
                     :label="$t ('merchant')"
                     readonly
                   />
+                </VCol>
+                <VCol
+                  v-if="authStore.is_head_of_support()"
+                  cols="12"
+                  class="pt-0"
+                >
+                  <VBtn
+                    variant="text"
+                    size="small"
+                    color="secondary"
+                    prepend-icon="tabler-list-search"
+                    @click="openPayinTrace"
+                  >
+                    {{ $t ('payin_trace.button') }}
+                  </VBtn>
                 </VCol>
                 <VCol
                   v-if="authStore.is_support() || authStore.is_merchant()"
@@ -1133,4 +1183,64 @@ const callback = () => {
       </VCard>
     </PerfectScrollbar>
   </VNavigationDrawer>
+  <VDialog
+    v-model="traceOpen"
+    :width="$vuetify.display.smAndDown ? 'auto' : 640"
+  >
+    <VCard>
+      <VCardTitle class="text-body-1 d-flex align-center">
+        {{ $t ('payin_trace.title') }}
+        <VSpacer />
+        <VBtn
+          icon="tabler-x"
+          variant="text"
+          size="small"
+          @click="traceOpen = false"
+        />
+      </VCardTitle>
+      <VCardText>
+        <div
+          v-if="traceLoading"
+          class="text-caption text-medium-emphasis"
+        >
+          {{ $t ('loading') }}
+        </div>
+        <div
+          v-else-if="!traceEntries.length"
+          class="text-caption text-medium-emphasis"
+        >
+          {{ $t ('payin_trace.empty') }}
+        </div>
+        <template v-else>
+          <div
+            v-for="(entry, index) in traceEntries"
+            :key="index"
+            class="mb-4"
+          >
+            <div class="text-caption text-medium-emphasis mb-1">
+              {{ entry.provider }}
+              <span v-if="entry.status_code"> · {{ entry.status_code }}</span>
+              <span v-if="entry.note"> · {{ entry.note }}</span>
+            </div>
+            <pre class="payin-trace-json">{{ JSON.stringify (entry.body, null, 2) }}</pre>
+          </div>
+        </template>
+      </VCardText>
+    </VCard>
+  </VDialog>
 </template>
+
+<style scoped>
+.payin-trace-json {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+</style>

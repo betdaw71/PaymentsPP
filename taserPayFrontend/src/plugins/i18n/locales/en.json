@@ -639,7 +639,8 @@
       "description": "",
       "reset_btn": "Reset",
       "submit_btn": "Submit",
-      "title": "Withdrawal"
+      "title": "Withdrawal",
+      "fee_hint": "fee $5"
     },
     "withdrawal_reject_dialog": {
       "comment": "Comment",
@@ -685,6 +686,11 @@
   "whitelist": "Whitelist",
   "whitelist_on": "Whitelist On",
   "withdraw": "Withdraw",
+  "payin_trace": {
+    "button": "Cascade responses",
+    "empty": "No provider responses for this order",
+    "title": "Cascade responses"
+  },
   "withdrawals": {
     "actions": "Actions",
     "address_to": "To Address",
