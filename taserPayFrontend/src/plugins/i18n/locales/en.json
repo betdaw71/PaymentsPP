@@ -329,6 +329,7 @@
     "title": "Merchant Edit"
   },
   "merchant_fee": "Merchant Fee",
+  "xe_markup": "Merchant FX",
   "merchant_order_id": "Merchant Order ID",
   "merchant_setup": "Merchants Setup",
   "merchants": "Merchants",

@@ -299,7 +299,7 @@ XE_KZT_MARKUP_BY_PS = os.getenv('XE_KZT_MARKUP_BY_PS', '{"Vietcombank":"1.04"}')
 # Пример: pandapay xe+4 при общем C2CKZT xe+5 → {"pandapay":"1.04"}
 XE_KZT_MARKUP_BY_MERCHANT = os.getenv(
     'XE_KZT_MARKUP_BY_MERCHANT',
-    '{"pandapay":"1.04","aggrepay":"1.04","aggrepay:c2c":"1.05"}',
+    '{"pandapay":"1.04","aggrepay":"1.04"}',
 )
 # Мерчанты, которым не выдаём грузинские банки (TBC / Bank of Georgia / BOG).
 # Повтор запроса к провайдеру — GEORGIAN_BANK_REQUISITE_RETRIES раз, затем следующий провайдер.

@@ -149,6 +149,7 @@ def quote_deal_margin(
         payment_system=payment_system,
         trader=trader,
         merchant=merchant,
+        solution=solution,
     )
     merchant_mdr = _d(effective_mdr_in(solution, amount))
     merchant_usd = _money(fx.merchant_usd)

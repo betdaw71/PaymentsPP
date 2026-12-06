@@ -67,7 +67,26 @@ def _merchant_username(merchant) -> str:
     return (getattr(user, "username", None) or "").strip()
 
 
-def merchant_fx_markup(payment_system, merchant=None) -> Decimal:
+def _solution_xe_markup(solution, payment_system) -> Decimal | None:
+    """Наценка с карточки решения. Имеет смысл только для KZT."""
+    if solution is None or not is_kzt_payment_system(payment_system):
+        return None
+    raw = getattr(solution, "xe_markup", None)
+    if raw is None or raw == "":
+        return None
+    try:
+        markup = _dec(raw)
+    except Exception:
+        return None
+    if markup <= 0:
+        return None
+    return markup
+
+
+def merchant_fx_markup(payment_system, merchant=None, solution=None) -> Decimal:
+    chosen = _solution_xe_markup(solution, payment_system)
+    if chosen is not None:
+        return chosen
     name = getattr(payment_system, "name", None) if payment_system is not None else None
     return xe_kzt_markup_for_merchant(_merchant_username(merchant), name)
 
@@ -129,11 +148,11 @@ def _bitzone_p2p_rate(trader) -> Decimal | None:
     return get_binance_kzt_kaspi_rate()
 
 
-def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None) -> DualFxQuote:
+def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None, solution=None) -> DualFxQuote:
     amount = _dec(amount)
     stored_rate = _dec(payment_system.get_rate())
     ps_markup = _ps_stored_markup(payment_system)
-    merchant_markup = merchant_fx_markup(payment_system, merchant=merchant)
+    merchant_markup = merchant_fx_markup(payment_system, merchant=merchant, solution=solution)
     # PS хранит курс уже с ps_markup (обычно xe+5). Per-merchant xe+N → пересчитать.
     if (
         stored_rate > 0
@@ -198,7 +217,13 @@ def apply_dual_fx_to_order(order, trader, *, amount=None, payment_system=None, m
         ps = getattr(solution, "payment_system", None) if solution is not None else None
     if merchant is None and solution is not None:
         merchant = getattr(solution, "merchant", None)
-    quote = quote_dual_fx(amount=amount, payment_system=ps, trader=trader, merchant=merchant)
+    quote = quote_dual_fx(
+        amount=amount,
+        payment_system=ps,
+        trader=trader,
+        merchant=merchant,
+        solution=solution,
+    )
     order.merchant_rate = quote.merchant_rate
     order.psp_rate = quote.psp_rate
     order.psp_usd_amount = quote.psp_usd

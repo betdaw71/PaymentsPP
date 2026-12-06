@@ -91,7 +91,7 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
     search_fields = "__all__"
     ordering_fields = "__all__"
     ordering = ['id']
-    http_method_names = ['get', 'post', 'delete']
+    http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_queryset(self):
         user = self.request.user
@@ -102,6 +102,33 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
             return MerchantSolution.objects.filter(merchant=user.merchant)
         else:
             return MerchantSolution.objects.none()
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        """Голова саппорта меняет только курс решения (xe+N)."""
+        extra = set(request.data.keys()) - {"xe_markup"}
+        if extra:
+            return Response(
+                {"error": "only xe_markup can be changed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        instance = self.get_object()
+        raw = request.data.get("xe_markup", None)
+        if raw in (None, "", "null"):
+            instance.xe_markup = None
+        else:
+            try:
+                value = Decimal(str(raw))
+            except (InvalidOperation, TypeError, ValueError):
+                return Response({"xe_markup": "must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+            if value < Decimal("0.5") or value > Decimal("2"):
+                return Response(
+                    {"xe_markup": "must be between 0.5 and 2"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            instance.xe_markup = value
+        instance.save(update_fields=["xe_markup"])
+        return Response(MerchantSolutionSerializer(instance).data)
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):

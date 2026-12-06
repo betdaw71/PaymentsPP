@@ -150,6 +150,7 @@ class InOrder(models.Model):
             payment_system=payment_system_obj,
             trader=chosen_detail.group.trader,
             merchant=solution.merchant,
+            solution=solution,
         )
         usd_amount = quote.merchant_usd
 

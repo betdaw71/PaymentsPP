@@ -96,6 +96,8 @@ class MerchantSolution(models.Model):
     min_limit_out = models.DecimalField(default=0, max_digits=32, decimal_places=2)
     max_limit_in = models.DecimalField(default=0, max_digits=32, decimal_places=2)
     max_limit_out = models.DecimalField(default=0, max_digits=32, decimal_places=2)
+    # 1.04 = xe+4. Пусто — наценка из XE_KZT_MARKUP_BY_MERCHANT / метода.
+    xe_markup = models.DecimalField(null=True, blank=True, max_digits=6, decimal_places=2)
 
 
 class SubMerchant(models.Model):

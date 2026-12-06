@@ -268,10 +268,10 @@ def _xe_kzt_markup_by_merchant_map() -> dict[str, Decimal]:
 
 
 def xe_kzt_markup_for_merchant(merchant_username: str | None, ps_name: str | None = None) -> Decimal:
-    """Per-merchant XE markup. Ключ ``merchant:ps`` (aggrepay:c2c) перекрывает общий.
+    """Per-merchant XE markup. Ключ ``merchant:ps`` перекрывает общий ключ мерчанта.
 
-    aggrepay на методе C2C — xe+5, даже если общий ключ aggrepay = xe+4 (C2CKZT).
-    Явный ``aggrepay:c2c`` в XE_KZT_MARKUP_BY_MERCHANT это перекрывает.
+    Aggrepay по договору — xe+4 на всех методах, включая C2C. Отдельный курс
+    на решении (MerchantSolution.xe_markup) важнее этой карты.
     """
     by_m = _xe_kzt_markup_by_merchant_map()
     key = (merchant_username or "").strip().lower()
@@ -280,8 +280,6 @@ def xe_kzt_markup_for_merchant(merchant_username: str | None, ps_name: str | Non
         specific = f"{key}:{ps.lower()}"
         if specific in by_m:
             return by_m[specific]
-    if key == "aggrepay" and ps.upper() == "C2C":
-        return Decimal("1.05")
     if key and key in by_m:
         return by_m[key]
     return xe_kzt_markup_for_ps(ps_name)

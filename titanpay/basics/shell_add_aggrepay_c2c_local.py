@@ -1,8 +1,7 @@
-"""Aggrepay: MerchantSolution C2C KZT, mdr_in=8.5, курс xe+5.
+"""Aggrepay: MerchantSolution C2C KZT, mdr_in=8.5, курс xe+4.
 
-C2CKZT не меняет (там остаётся прежний MDR и xe+4).
-Курс C2C для aggrepay зашит как xe+5, общий ключ aggrepay=1.04 на C2CKZT остаётся.
-Явный aggrepay:c2c в XE_KZT_MARKUP_BY_MERCHANT перекрывает.
+C2CKZT не меняет (там остаётся прежний MDR). Курс Aggrepay — xe+4 на C2C и на трансгране.
+Свой курс на решении (xe_markup) перекрывает общую настройку мерчанта.
 
   docker compose exec -T app python manage.py shell \\
     < titanpay/basics/shell_add_aggrepay_c2c_local.py
@@ -28,7 +27,7 @@ TRAFFIC_NAME = (os.environ.get("TRAFFIC") or "Standard").strip()
 
 def run() -> None:
     print(f"=== {USERNAME} {PS_NAME} KZT mdr_in={MDR_IN} APPLY={int(APPLY)} ===")
-    print(f"markup C2C={xe_kzt_markup_for_merchant(USERNAME, 'C2C')} (1.05 = xe+5)")
+    print(f"markup C2C={xe_kzt_markup_for_merchant(USERNAME, 'C2C')} (1.04 = xe+4)")
     print(f"markup C2CKZT={xe_kzt_markup_for_merchant(USERNAME, 'C2CKZT')} (1.04 = xe+4)")
 
     merchant = Merchant.objects.filter(user__username__iexact=USERNAME).select_related("user").first()

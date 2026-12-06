@@ -37,6 +37,7 @@ const feeBase = computed (
     return {
       mdr_in: 0,
       mdr_out: 0,
+      xe_markup: null,
       ftd: false,
       min_limit_in: 0,
       min_limit_out: 0,
@@ -167,6 +168,45 @@ const removePaymentSystem = index => {
   )
 }
 
+const xeMarkupItems = [
+  { title: 'По умолчанию', value: null },
+  { title: 'XE +0', value: '1.00' },
+  { title: 'XE +2', value: '1.02' },
+  { title: 'XE +3', value: '1.03' },
+  { title: 'XE +4', value: '1.04' },
+  { title: 'XE +5', value: '1.05' },
+  { title: 'XE +6', value: '1.06' },
+]
+
+const saveXeMarkup = index => {
+  const fee = data.value.fees[index]
+  if (!fee?.id)
+    return
+  fee.loading = true
+  merchantStore.updateMerchantFee({
+    xe_markup: fee.xe_markup || null,
+  }, fee.id).then(
+    response => {
+      if (response.error)
+        throw response.error
+      data.value.fees[index] = {
+        ...data.value.fees[index],
+        ...response.data,
+        loading: false,
+      }
+    },
+  ).catch(
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.detail || error?.xe_markup || error.message || error,
+      }
+      data.value.fees[index].loading = false
+    },
+  )
+}
+
 const savePaymentSystem = index => {
   data.value.fees[index].loading = true
   merchantStore.createMerchantFee ({
@@ -247,13 +287,12 @@ const savePaymentSystem = index => {
                     </VToolbarTitle>
                     <template #append>
                       <VBtn
-                        v-if="!fee.id"
                         size="30"
                         color="success"
                         variant="flat"
                         class="me-1"
                         icon
-                        @click="savePaymentSystem (index)"
+                        @click="fee.id ? saveXeMarkup(index) : savePaymentSystem(index)"
                       >
                         <VIcon
                           size="18"
@@ -420,6 +459,20 @@ const savePaymentSystem = index => {
                           v-model="fee.ftd"
                           :label="$t('ftd')"
                           :disabled="fee.id"
+                        />
+                      </VCol>
+                      <VCol cols="12">
+                        <VSelect
+                          v-model="fee.xe_markup"
+                          :items="xeMarkupItems"
+                          item-title="title"
+                          item-value="value"
+                          :label="$t('xe_markup')"
+                          hint="XE +4 = договор Aggrepay. Пусто — курс из общей настройки мерчанта."
+                          persistent-hint
+                          density="compact"
+                          clearable
+                          prepend-inner-icon="tabler-currency-dollar"
                         />
                       </VCol>
                     </VRow>
