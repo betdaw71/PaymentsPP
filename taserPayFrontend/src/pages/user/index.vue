@@ -38,11 +38,8 @@ import HeadSupportTransactions from "@/views/user/headsupport/HeadSupportTransac
 import HeadSupportTradersBalance from "@/views/user/headsupport/HeadSupportTradersBalance.vue"
 import HeadSupportMerchantsBalance from "@/views/user/headsupport/HeadSupportMerchantsBalance.vue"
 import HeadSupportAgents from "@/views/user/headsupport/HeadSupportAgents.vue"
-import HeadSupportCashRegister from "@/views/user/headsupport/HeadSupportCashRegister.vue"
-import HeadSupportDashboard from "@/views/user/headsupport/HeadSupportDashboard.vue"
+import HeadSupportStatistics from "@/views/user/headsupport/HeadSupportStatistics.vue"
 import HeadSupportWithdrawals from "@/views/user/headsupport/HeadSupportWithdrawals.vue"
-import HeadSupportCascades from "@/views/user/headsupport/HeadSupportCascades.vue"
-import HeadSupportCurrencyMap from "@/views/user/headsupport/HeadSupportCurrencyMap.vue"
 import AgentBalance from "@/views/user/agent/AgentBalance.vue"
 import MainAgentInfo from "@/views/user/agent/MainAgentInfo.vue"
 import AgentTransactions from "@/views/user/agent/AgentTransactions.vue"
@@ -144,29 +141,14 @@ const tabs = computed(
       title: t ('tabs.agents'),
     }
 
-    const opsDashboardTab = {
+    const statisticsTab = {
       icon: 'tabler-chart-bar',
-      title: t ('tabs.ops_dashboard'),
-    }
-
-    const cashRegisterTab = {
-      icon: 'tabler-report-money',
-      title: t ('tabs.cash_register'),
+      title: t ('tabs.statistics'),
     }
 
     const merchantsApiTab = {
       icon: 'tabler-api',
       title: t ('tabs.merchants_api'),
-    }
-
-    const cascadesTab = {
-      icon: 'tabler-arrows-sort',
-      title: t ('tabs.cascades'),
-    }
-
-    const currencyMapTab = {
-      icon: 'tabler-world',
-      title: t ('tabs.currency_map'),
     }
 
     if (authStore.is_senior_trader ())
@@ -219,16 +201,13 @@ const tabs = computed(
     if (authStore.is_head_of_support ()) {
       return [
         mainInfoTab,
-        opsDashboardTab,
-        cashRegisterTab,
+        statisticsTab,
         teamTab,
         transactionsTab,
         tradersBalanceTab,
         merchantsBalanceTab,
         agentsTab,
         withdrawalsTab,
-        cascadesTab,
-        currencyMapTab,
       ]
     }
     if (authStore.is_support ()) {
@@ -433,10 +412,7 @@ const getUser = (polling = true) => {
             <MainHeadSupportInfo />
           </VWindowItem>
           <VWindowItem>
-            <HeadSupportDashboard />
-          </VWindowItem>
-          <VWindowItem>
-            <HeadSupportCashRegister />
+            <HeadSupportStatistics />
           </VWindowItem>
           <VWindowItem>
             <HeadSupportTeam />
@@ -455,12 +431,6 @@ const getUser = (polling = true) => {
           </VWindowItem>
           <VWindowItem>
             <HeadSupportWithdrawals />
-          </VWindowItem>
-          <VWindowItem>
-            <HeadSupportCascades />
-          </VWindowItem>
-          <VWindowItem>
-            <HeadSupportCurrencyMap />
           </VWindowItem>
         </template>
         <template
