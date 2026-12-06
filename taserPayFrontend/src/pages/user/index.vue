@@ -38,7 +38,6 @@ import HeadSupportTransactions from "@/views/user/headsupport/HeadSupportTransac
 import HeadSupportTradersBalance from "@/views/user/headsupport/HeadSupportTradersBalance.vue"
 import HeadSupportMerchantsBalance from "@/views/user/headsupport/HeadSupportMerchantsBalance.vue"
 import HeadSupportAgents from "@/views/user/headsupport/HeadSupportAgents.vue"
-import HeadSupportStatistics from "@/views/user/headsupport/HeadSupportStatistics.vue"
 import HeadSupportWithdrawals from "@/views/user/headsupport/HeadSupportWithdrawals.vue"
 import AgentBalance from "@/views/user/agent/AgentBalance.vue"
 import MainAgentInfo from "@/views/user/agent/MainAgentInfo.vue"
@@ -141,11 +140,6 @@ const tabs = computed(
       title: t ('tabs.agents'),
     }
 
-    const statisticsTab = {
-      icon: 'tabler-chart-bar',
-      title: t ('tabs.statistics'),
-    }
-
     const merchantsApiTab = {
       icon: 'tabler-api',
       title: t ('tabs.merchants_api'),
@@ -201,7 +195,6 @@ const tabs = computed(
     if (authStore.is_head_of_support ()) {
       return [
         mainInfoTab,
-        statisticsTab,
         teamTab,
         transactionsTab,
         tradersBalanceTab,
@@ -410,9 +403,6 @@ const getUser = (polling = true) => {
         >
           <VWindowItem>
             <MainHeadSupportInfo />
-          </VWindowItem>
-          <VWindowItem>
-            <HeadSupportStatistics />
           </VWindowItem>
           <VWindowItem>
             <HeadSupportTeam />

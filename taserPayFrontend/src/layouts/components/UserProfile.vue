@@ -107,6 +107,20 @@ const logout = () => {
           </VListItem>
           <VListItem
             v-if="authStore.is_head_of_support()"
+            :to="{ name: 'user-statistics'}"
+          >
+            <template #prepend>
+              <VIcon
+                class="me-2"
+                icon="tabler-chart-bar"
+                size="22"
+              />
+            </template>
+
+            <VListItemTitle>{{ $t('tabs.statistics') }}</VListItemTitle>
+          </VListItem>
+          <VListItem
+            v-if="authStore.is_head_of_support()"
             :to="{ name: 'user-add'}"
           >
             <template #prepend>
