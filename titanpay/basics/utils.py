@@ -302,13 +302,77 @@ def get_xe_kzt_base_rate():
         data = response.json()
         rates = data.get("rates", {})
         kzt = rates.get("KZT")
+        usd = rates.get("USD")
         if kzt is None:
             logging.error("XE KZT rate: KZT not found in response keys=%s", list(rates.keys())[:10])
             return None
-        return Decimal(str(kzt))
+        # Ответ без from=USD иногда приходит не к доллару. Берём только шкалу, где USD = 1.
+        if usd is not None and Decimal(str(usd)) != Decimal("1"):
+            logging.error("XE KZT rate: unexpected USD base %s", usd)
+            return None
+        rate = Decimal(str(kzt))
+        if rate <= 0:
+            return None
+        return rate
     except Exception as exc:
         logging.error("XE KZT rate failed: %s", exc)
         return None
+
+
+def _backup_usd_kzt_mid():
+    """Второй mid-market, если xe.com с сервера не ответил."""
+    try:
+        response = requests.get(
+            "https://open.er-api.com/v6/latest/USD",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=15,
+        )
+        response.raise_for_status()
+        kzt = (response.json().get("rates") or {}).get("KZT")
+        if kzt is None:
+            logging.error("Backup USD/KZT: KZT missing")
+            return None
+        rate = Decimal(str(kzt))
+        return rate if rate > 0 else None
+    except Exception as exc:
+        logging.error("Backup USD/KZT mid failed: %s", exc)
+        return None
+
+
+def get_usd_kzt_mid_rate():
+    """USD/KZT без наценки: xe.com, иначе open.er-api. None — оба недоступны."""
+    base = get_xe_kzt_base_rate()
+    if base is not None:
+        logging.info("USD/KZT mid from XE: %s", base)
+        return base
+    backup = _backup_usd_kzt_mid()
+    if backup is not None:
+        logging.info("USD/KZT mid from open.er-api (XE unavailable): %s", backup)
+    return backup
+
+
+# Bybit P2P не подменяет mid, если ушёл дальше чем на 3% от уже записанного курса PS.
+BYBIT_KZT_MAX_GAP = Decimal("0.03")
+
+
+def kzt_rate_source(*, mid, bybit, current):
+    """Чем обновлять курс KZT.
+
+    mid — сырой USD/KZT. Его возвращаем как базу, наценку ставит вызывающий код.
+    bybit — уже готовая цена стакана. Берём её только если она рядом с текущим курсом PS.
+    Иначе оставляем записанный курс: короткий красный стакан (хвост 15–16 при 10 объявлениях)
+    даёт ~520 при xe+5 около 480.
+    """
+    if mid is not None and Decimal(str(mid)) > 0:
+        return Decimal(str(mid)), "mid"
+    candidate = Decimal(str(bybit)) if bybit is not None else None
+    stored = Decimal(str(current)) if current is not None else None
+    if candidate is None or candidate <= 0 or stored is None or stored <= 0:
+        return None, "keep"
+    gap = abs(candidate - stored) / stored
+    if gap > BYBIT_KZT_MAX_GAP:
+        return None, "keep"
+    return candidate, "bybit"
 
 
 def get_xe_kzt_rate(markup: Decimal | None = None, ps_name: str | None = None):
@@ -431,13 +495,19 @@ def get_bybit_kzt_rate_quote():
             used_rows.append(row)
 
     if not selected:
-        take = min(len(one_based), len(prices))
-        selected = prices[-take:]
-        used_rows = list(range(len(prices) - take + 1, len(prices) + 1))
+        # Хвост короткой книги — самые дорогие объявления, не «середина стакана».
+        # Медиана не подменяет xe, но и не задирает fallback до последнего ask.
+        mid_idx = len(prices) // 2
+        if len(prices) % 2 == 1:
+            selected = [prices[mid_idx]]
+            used_rows = [mid_idx + 1]
+        else:
+            selected = [prices[mid_idx - 1], prices[mid_idx]]
+            used_rows = [mid_idx, mid_idx + 1]
         logging.warning(
-            "Bybit KZT: book has %s Kaspi ads, using last %s as fallback rows=%s",
+            "Bybit KZT: book has %s Kaspi ads, rows %s missing, using median rows=%s",
             len(prices),
-            take,
+            one_based,
             used_rows,
         )
 

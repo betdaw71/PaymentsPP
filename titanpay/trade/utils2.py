@@ -7,7 +7,15 @@ from trade.models import InOrder, OutOrder, InOrderStatusChange, InOrderStatus, 
 from basics.models import PaymentSystem, PaymentDetails, PaymentDetailsGroup
 import logging
 from titanpay.settings import SYSTEM_INTERVAL_VALUE
-from basics.utils import get_balances, get_binance_kzt_halyk_rate, get_bybit_rate, get_bybit_kzt_rate, get_xe_kzt_base_rate, xe_kzt_markup_for_ps
+from basics.utils import (
+    get_balances,
+    get_binance_kzt_halyk_rate,
+    get_bybit_kzt_rate,
+    get_bybit_rate,
+    get_usd_kzt_mid_rate,
+    kzt_rate_source,
+    xe_kzt_markup_for_ps,
+)
 from trade.models import Address
 from django.utils import timezone
 from payments.models import PayOut, PayOutStatus
@@ -154,20 +162,22 @@ def update_ps():
 
     pss = PaymentSystem.objects.all()
     rub_rate = get_bybit_rate("Sber")
-    kzt_xe_base = get_xe_kzt_base_rate()
-    kzt_bybit_kaspi = get_bybit_kzt_rate() if kzt_xe_base is None else None
-    kzt_binance_halyk = get_binance_kzt_halyk_rate() if kzt_xe_base is None else None
+    kzt_mid = get_usd_kzt_mid_rate()
+    kzt_bybit_kaspi = get_bybit_kzt_rate() if kzt_mid is None else None
+    kzt_binance_halyk = get_binance_kzt_halyk_rate() if kzt_mid is None and kzt_bybit_kaspi is None else None
+    kzt_p2p = kzt_bybit_kaspi if kzt_bybit_kaspi is not None else kzt_binance_halyk
+    kzt_p2p_name = "Bybit/Kaspi" if kzt_bybit_kaspi is not None else "Binance/Halyk"
     playments_ps_name = getattr(settings, "PLAYMENTS_C2C_NAME", "C2CTRY")
     payoutkzt_name = payoutkzt_ps_name()
 
-    if kzt_xe_base is not None:
+    if kzt_mid is not None:
         try:
             markup = payoutkzt_xe_markup()
-            payout_rate = (kzt_xe_base * markup).quantize(Decimal("0.001"))
+            payout_rate = (kzt_mid * markup).quantize(Decimal("0.001"))
             store_payoutkzt_rate(payout_rate)
             logging.info(
-                "PAYOUTKZT XE.com rate: base=%s markup=%s result=%s",
-                kzt_xe_base,
+                "PAYOUTKZT mid-market rate: base=%s markup=%s result=%s",
+                kzt_mid,
                 markup,
                 payout_rate,
             )
@@ -182,19 +192,23 @@ def update_ps():
             if (ps.name or "").strip().upper() == payoutkzt_name.upper():
                 continue
             if currency == "KZT":
-                if kzt_xe_base is not None:
+                if kzt_mid is not None:
                     markup = xe_kzt_markup_for_ps(ps.name)
-                    kzt_rate = (kzt_xe_base * markup).quantize(Decimal("0.001"))
-                    source = f"XE.com+{(markup - 1) * 100}%"
-                elif kzt_bybit_kaspi is not None:
-                    kzt_rate = kzt_bybit_kaspi
-                    source = "Bybit/Kaspi (fallback)"
-                elif kzt_binance_halyk is not None:
-                    kzt_rate = kzt_binance_halyk
-                    source = "Binance/Halyk (fallback)"
+                    kzt_rate = (kzt_mid * markup).quantize(Decimal("0.001"))
+                    source = f"mid+{(markup - 1) * 100}%"
                 else:
-                    logging.warning("KZT rate skipped for %s (all sources returned None)", ps.name)
-                    continue
+                    chosen, why = kzt_rate_source(mid=None, bybit=kzt_p2p, current=ps.get_rate())
+                    if chosen is None:
+                        logging.warning(
+                            "KZT rate kept for %s (P2P fallback %s rejected, current=%s candidate=%s)",
+                            ps.name,
+                            why,
+                            ps.get_rate(),
+                            kzt_p2p,
+                        )
+                        continue
+                    kzt_rate = chosen
+                    source = f"{kzt_p2p_name} (near current)"
                 ps.update_rate(kzt_rate)
                 logging.info("KZT rate %s (%s): %s", ps.name, source, kzt_rate)
             elif currency == "RUB" and rub_rate is not None:

@@ -1098,13 +1098,31 @@ class InOrder(models.Model):
         InOrderStatusChange.create(order=self, status=completed)
 
     def recalculate(self, new_amount: Decimal):
-        new_usd_amount = new_amount / self.solution.payment_system.get_rate()
+        # Тот же dual FX, что при создании. Деление на голый курс PS оставляло
+        # psp_usd от старой суммы, и касса показывала курсовую прибыль из разрыва.
+        from payments.dual_fx import apply_dual_fx_to_order
         from merchant.tiered_mdr import merchant_payin_fee
+        from basics.models import TraderTeamRates
 
+        trader = self.payment_details.group.trader
+        quote = apply_dual_fx_to_order(
+            self,
+            trader,
+            amount=new_amount,
+            payment_system=self.solution.payment_system,
+        )
+        new_usd_amount = quote.merchant_usd
         new_merchant_fee = merchant_payin_fee(
             solution=self.solution, amount=new_amount, usd_amount=new_usd_amount
         )
-        new_trader_fee = self.payment_details.group.trader.team.rate_in * new_usd_amount / Decimal(100)
+        team_rate = TraderTeamRates.objects.filter(
+            team=trader.team,
+            payment_system=self.solution.payment_system,
+        ).first()
+        if team_rate is not None:
+            new_trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
+        else:
+            new_trader_fee = trader.team.rate_in * quote.psp_usd / Decimal(100)
 
         if self.creation_date.timestamp() // SYSTEM_INTERVAL_VALUE == int(timezone.now().timestamp()) // SYSTEM_INTERVAL_VALUE:
             self.payment_details.group.current_volume -= self.amount + new_amount
