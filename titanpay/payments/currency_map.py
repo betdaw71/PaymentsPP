@@ -1,6 +1,7 @@
-"""Статистика pay-in по валюте и методу для схематичной карты."""
+"""Статистика pay-in по валюте и методу для карты: итоги, статусы, мерчанты, провайдеры."""
 from __future__ import annotations
 
+from collections import Counter
 from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
@@ -8,6 +9,8 @@ from django.db.models import Count, Q, Sum
 from payments.cascade_board import scope_start
 
 SUCCESS = "Completed"
+TOP = 10
+NO_PROVIDER = "без реквизита"
 
 
 def _pct(success, total) -> str:
@@ -17,9 +20,72 @@ def _pct(success, total) -> str:
 
 
 def _money(value) -> str:
-    if value is None:
-        return "0.00"
-    return f"{Decimal(value):.2f}"
+    return f"{Decimal(value or 0):.2f}"
+
+
+class _Agg:
+    def __init__(self):
+        self.orders = 0
+        self.success = 0
+        self.volume = Decimal(0)
+        self.volume_usd = Decimal(0)
+        self.statuses = Counter()
+        self.merchants: dict[str, list] = {}
+        self.providers: dict[str, list] = {}
+
+    def add_status(self, status, orders, volume, volume_usd):
+        self.orders += orders
+        self.statuses[status or "—"] += orders
+        if status == SUCCESS:
+            self.success += orders
+            self.volume += volume
+            self.volume_usd += volume_usd
+
+    @staticmethod
+    def _merge(target: dict, name, orders, success, volume):
+        row = target.setdefault(name, [0, 0, Decimal(0)])
+        row[0] += orders
+        row[1] += success
+        row[2] += volume
+
+    def add_merchant(self, name, orders, success, volume):
+        self._merge(self.merchants, name, orders, success, volume)
+
+    def add_provider(self, name, orders, success, volume):
+        self._merge(self.providers, name, orders, success, volume)
+
+    @staticmethod
+    def _top(source: dict) -> list:
+        rows = [
+            {
+                "name": name,
+                "orders": orders,
+                "success": success,
+                "conversion": _pct(success, orders),
+                "volume": _money(volume),
+            }
+            for name, (orders, success, volume) in source.items()
+        ]
+        rows.sort(key=lambda row: (-Decimal(row["volume"]), -row["orders"], row["name"]))
+        return rows[:TOP]
+
+    def dump(self) -> dict:
+        failed = self.orders - self.success
+        return {
+            "orders": self.orders,
+            "success": self.success,
+            "failed": failed,
+            "conversion": _pct(self.success, self.orders),
+            "volume": _money(self.volume),
+            "volume_usd": _money(self.volume_usd),
+            "avg_check": _money(self.volume / self.success) if self.success else "0.00",
+            "statuses": [
+                {"name": name, "count": count}
+                for name, count in sorted(self.statuses.items(), key=lambda item: (-item[1], item[0]))
+            ],
+            "merchants": self._top(self.merchants),
+            "providers": self._top(self.providers),
+        }
 
 
 def snapshot(*, scope: str = "today") -> dict:
@@ -27,103 +93,79 @@ def snapshot(*, scope: str = "today") -> dict:
     from trade.models import InOrder
 
     scope_name, start = scope_start(scope)
-    rows = (
-        InOrder.objects.filter(
-            creation_date__gte=start,
-            solution__payment_system__currency__isnull=False,
-        )
-        .values(
-            "solution__payment_system__currency__symbol",
-            "solution__payment_system__currency__name",
-            "solution__payment_system__name",
-        )
-        .annotate(
-            orders=Count("id"),
-            success=Count("id", filter=Q(status__name=SUCCESS)),
-            volume=Sum("amount", filter=Q(status__name=SUCCESS)),
-            volume_usd=Sum("usd_amount", filter=Q(status__name=SUCCESS)),
-        )
+    base = InOrder.objects.filter(
+        creation_date__gte=start,
+        solution__payment_system__currency__isnull=False,
     )
+    sym = "solution__payment_system__currency__symbol"
+    cur_name = "solution__payment_system__currency__name"
+    ps_name = "solution__payment_system__name"
 
-    currencies: dict[str, dict] = {}
+    cells: dict[str, dict] = {}
 
-    def bucket(symbol: str, name: str) -> dict:
+    def cell(symbol: str, name: str) -> dict:
         key = (symbol or "").strip().upper()
-        row = currencies.get(key)
+        row = cells.get(key)
         if row is None:
-            row = {
-                "symbol": key,
-                "name": name or key,
-                "orders": 0,
-                "success": 0,
-                "volume": Decimal(0),
-                "volume_usd": Decimal(0),
-                "methods": {},
-            }
-            currencies[key] = row
-        elif name and row["name"] == row["symbol"]:
-            row["name"] = name
+            row = {"symbol": key, "name": name or key, "total": _Agg(), "methods": {}}
+            cells[key] = row
         return row
+
+    def method(symbol: str, name: str, ps: str) -> tuple[_Agg, _Agg]:
+        row = cell(symbol, name)
+        return row["total"], row["methods"].setdefault(ps or "—", _Agg())
 
     for system in PaymentSystem.objects.select_related("currency").exclude(currency__isnull=True):
         symbol = (system.currency.symbol or "").strip().upper()
-        if not symbol:
-            continue
-        cell = bucket(symbol, system.currency.name)
-        cell["methods"].setdefault(
-            system.name,
-            {"name": system.name, "orders": 0, "success": 0, "volume": Decimal(0), "volume_usd": Decimal(0)},
-        )
+        if symbol:
+            method(symbol, system.currency.name, system.name)
 
-    for row in rows:
-        symbol = (row["solution__payment_system__currency__symbol"] or "").strip().upper()
-        if not symbol:
-            continue
-        cell = bucket(symbol, row["solution__payment_system__currency__name"] or symbol)
-        method_name = row["solution__payment_system__name"] or "—"
-        method = cell["methods"].setdefault(
-            method_name,
-            {"name": method_name, "orders": 0, "success": 0, "volume": Decimal(0), "volume_usd": Decimal(0)},
-        )
-        orders = row["orders"] or 0
-        success = row["success"] or 0
-        volume = Decimal(row["volume"] or 0)
-        volume_usd = Decimal(row["volume_usd"] or 0)
-        method["orders"] += orders
-        method["success"] += success
-        method["volume"] += volume
-        method["volume_usd"] += volume_usd
-        cell["orders"] += orders
-        cell["success"] += success
-        cell["volume"] += volume
-        cell["volume_usd"] += volume_usd
+    for row in base.values(sym, cur_name, ps_name, "status__name").annotate(
+        orders=Count("id"),
+        volume=Sum("amount"),
+        volume_usd=Sum("usd_amount"),
+    ):
+        total, one = method(row[sym], row[cur_name], row[ps_name])
+        for agg in (total, one):
+            agg.add_status(
+                row["status__name"],
+                row["orders"] or 0,
+                Decimal(row["volume"] or 0),
+                Decimal(row["volume_usd"] or 0),
+            )
+
+    success_q = Q(status__name=SUCCESS)
+    for row in base.values(sym, cur_name, ps_name, "solution__merchant__user__username").annotate(
+        orders=Count("id"),
+        success=Count("id", filter=success_q),
+        volume=Sum("amount", filter=success_q),
+    ):
+        total, one = method(row[sym], row[cur_name], row[ps_name])
+        name = row["solution__merchant__user__username"] or "—"
+        for agg in (total, one):
+            agg.add_merchant(name, row["orders"] or 0, row["success"] or 0, Decimal(row["volume"] or 0))
+
+    provider = "payment_details__group__trader__user__username"
+    for row in base.values(sym, cur_name, ps_name, provider).annotate(
+        orders=Count("id"),
+        success=Count("id", filter=success_q),
+        volume=Sum("amount", filter=success_q),
+    ):
+        total, one = method(row[sym], row[cur_name], row[ps_name])
+        name = row[provider] or NO_PROVIDER
+        for agg in (total, one):
+            agg.add_provider(name, row["orders"] or 0, row["success"] or 0, Decimal(row["volume"] or 0))
 
     payload = []
-    for cell in currencies.values():
+    for item in cells.values():
         methods = []
-        for method in cell["methods"].values():
-            methods.append(
-                {
-                    "name": method["name"],
-                    "orders": method["orders"],
-                    "success": method["success"],
-                    "conversion": _pct(method["success"], method["orders"]),
-                    "volume": _money(method["volume"]),
-                    "volume_usd": _money(method["volume_usd"]),
-                }
-            )
-        methods.sort(key=lambda item: (-item["orders"], item["name"]))
-        payload.append(
-            {
-                "symbol": cell["symbol"],
-                "name": cell["name"],
-                "orders": cell["orders"],
-                "success": cell["success"],
-                "conversion": _pct(cell["success"], cell["orders"]),
-                "volume": _money(cell["volume"]),
-                "volume_usd": _money(cell["volume_usd"]),
-                "methods": methods,
-            }
-        )
-    payload.sort(key=lambda item: (-Decimal(item["volume_usd"]), -item["orders"], item["symbol"]))
+        for name, agg in item["methods"].items():
+            data = agg.dump()
+            data["name"] = name
+            methods.append(data)
+        methods.sort(key=lambda data: (-data["orders"], data["name"]))
+        data = item["total"].dump()
+        data.update({"symbol": item["symbol"], "name": item["name"], "methods": methods})
+        payload.append(data)
+    payload.sort(key=lambda data: (-Decimal(data["volume_usd"]), -data["orders"], data["symbol"]))
     return {"scope": scope_name, "currencies": payload}

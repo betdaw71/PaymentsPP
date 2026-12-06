@@ -12,7 +12,10 @@ const snackbar = ref({
 const loading = ref(false)
 const saving = ref(false)
 const scope = ref('today')
-const ps = ref('')
+const currency = ref('')
+const currencies = ref([])
+const psId = ref('')
+const psName = ref('')
 const merchant = ref('')
 const systems = ref([])
 const merchants = ref([])
@@ -52,12 +55,17 @@ const fail = error => {
 }
 
 const applyBoard = (data, keepOrder) => {
+  currencies.value = (data.currencies || []).map(row => ({
+    value: row.symbol,
+    title: row.symbol === row.name ? row.symbol : `${row.symbol} · ${row.name}`,
+  }))
   systems.value = data.payment_systems || []
   merchants.value = data.merchants || []
   source.value = data.source || 'rules'
   saved.value = !!data.saved
-  if (!ps.value)
-    ps.value = data.payment_system || ''
+  currency.value = data.currency || ''
+  psId.value = data.payment_system_id || ''
+  psName.value = data.payment_system || ''
   if (!keepOrder) {
     slots.value = (data.slots || []).map(row => ({ ...row }))
     pool.value = (data.pool || []).map(row => ({ ...row }))
@@ -75,24 +83,36 @@ const applyBoard = (data, keepOrder) => {
 const load = (keepOrder = false) => {
   loading.value = true
   baseStore.getCascade({
-    ps: ps.value || undefined,
+    currency: currency.value || undefined,
+    ps: psId.value || undefined,
     merchant: merchant.value || undefined,
     scope: scope.value,
   }).then(response => {
     if (response.error)
       throw response.error
     applyBoard(response.data, keepOrder)
-    if (!ps.value && response.data.payment_system)
-      ps.value = response.data.payment_system
   }).catch(fail).finally(() => {
     loading.value = false
   })
 }
 
-const selectPs = name => {
+const selectCurrency = symbol => {
+  if (symbol === currency.value)
+    return
+  if (dirty.value && !window.confirm('Есть несохранённый порядок. Сменить валюту?'))
+    return
+  currency.value = symbol
+  psId.value = ''
+  merchant.value = ''
+  load(false)
+}
+
+const selectPs = id => {
+  if (id === psId.value)
+    return
   if (dirty.value && !window.confirm('Есть несохранённый порядок. Сменить систему?'))
     return
-  ps.value = name
+  psId.value = id
   merchant.value = ''
   load(false)
 }
@@ -144,7 +164,7 @@ const save = () => {
   }
   saving.value = true
   baseStore.saveCascade({
-    payment_system: ps.value,
+    payment_system: psId.value,
     merchant: merchant.value,
     items: slots.value.map(row => ({ kind: row.kind, id: row.id })),
   }).then(response => {
@@ -170,7 +190,7 @@ const resetSaved = () => {
     return
   saving.value = true
   baseStore.resetCascade({
-    payment_system: ps.value,
+    payment_system: psId.value,
     merchant: merchant.value,
   }).then(response => {
     if (response.error)
@@ -191,10 +211,19 @@ onMounted(() => load(false))
   <div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
       <VSelect
-        :model-value="ps"
+        :model-value="currency"
+        :items="currencies"
+        label="Валюта"
+        density="compact"
+        style="max-width: 200px"
+        hide-details
+        @update:model-value="selectCurrency"
+      />
+      <VSelect
+        :model-value="psId"
         :items="systems"
         item-title="name"
-        item-value="name"
+        item-value="id"
         label="Платёжная система"
         density="compact"
         style="max-width: 240px"
@@ -251,7 +280,7 @@ onMounted(() => load(false))
           Стандарт
         </div>
         <div class="text-subtitle-1">
-          {{ ps || '—' }}
+          {{ psName ? `${psName} · ${currency}` : '—' }}
         </div>
         <div class="text-caption">
           Общий порядок
@@ -293,7 +322,7 @@ onMounted(() => load(false))
       >
         <VCard :loading="loading">
           <VCardTitle class="text-subtitle-1">
-            {{ merchant ? `Каскад ${merchant}` : `Стандарт ${ps}` }}
+            {{ merchant ? `Каскад ${merchant} · ${psName} ${currency}` : `Стандарт ${psName} ${currency}` }}
           </VCardTitle>
           <VCardText v-if="!slots.length && !loading">
             На этой системе нет провайдеров в порядке. Добавьте их справа и сохраните.
@@ -387,7 +416,7 @@ onMounted(() => load(false))
             Не в каскаде
           </VCardTitle>
           <VCardText v-if="!pool.length">
-            Все провайдеры с группами на {{ ps || 'этой системе' }} уже в порядке.
+            Все провайдеры с группами на {{ psName ? `${psName} ${currency}` : 'этой системе' }} уже в порядке.
           </VCardText>
           <VList
             v-else

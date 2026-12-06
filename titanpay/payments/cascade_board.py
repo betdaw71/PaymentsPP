@@ -43,13 +43,14 @@ def scope_start(scope: str):
     return "today", local
 
 
-def _payment_system(ps_name: str):
+def _payment_system(ps_ref):
+    """Платёжная система по id (uuid). Имя неоднозначно: C2C есть на каждой валюте."""
     from basics.models import PaymentSystem
 
-    name = (ps_name or "").strip()
-    if not name:
+    ps_id = _as_uuid(ps_ref)
+    if ps_id is None:
         return None
-    return PaymentSystem.objects.filter(name__iexact=name).first()
+    return PaymentSystem.objects.select_related("currency").filter(id=ps_id).first()
 
 
 def _merchant(username: str):
@@ -231,32 +232,68 @@ def _live_steps(payment_system, merchant):
     return steps
 
 
-def board(*, ps_name: str = "", merchant_username: str = "", scope: str = "today") -> dict:
+def board(
+    *,
+    ps_id: str = "",
+    currency: str = "",
+    merchant_username: str = "",
+    scope: str = "today",
+) -> dict:
     from basics.models import PaymentDetailsGroup, PaymentSystem, TraderTeamRates
     from merchant.models import MerchantSolution
     from payments.psp_payin import is_psp_trader
 
     scope_name, start = scope_start(scope)
-    systems = list(PaymentSystem.objects.filter(in_on=True).order_by("name").values("id", "name"))
+    systems = list(
+        PaymentSystem.objects.filter(in_on=True)
+        .select_related("currency")
+        .order_by("name")
+    )
     extra_ids = set(
         PaymentDetailsGroup.objects.exclude(payment_system_id__isnull=True)
         .values_list("payment_system_id", flat=True)
         .distinct()
     )
-    known = {row["id"] for row in systems}
+    known = {system.id for system in systems}
     if extra_ids - known:
-        for row in PaymentSystem.objects.filter(id__in=extra_ids - known).order_by("name").values("id", "name"):
-            systems.append(row)
-        systems.sort(key=lambda row: row["name"])
+        systems += list(
+            PaymentSystem.objects.filter(id__in=extra_ids - known)
+            .select_related("currency")
+            .order_by("name")
+        )
 
-    ps = _payment_system(ps_name) if ps_name else None
-    if ps is None and systems:
-        ps = PaymentSystem.objects.filter(id=systems[0]["id"]).first()
+    def symbol_of(system) -> str:
+        return ((system.currency.symbol if system.currency_id and system.currency else "") or "").strip().upper()
+
+    currency_rows = {}
+    for system in systems:
+        symbol = symbol_of(system)
+        if not symbol or symbol in currency_rows:
+            continue
+        currency_rows[symbol] = {"symbol": symbol, "name": system.currency.name or symbol}
+    currency_list = sorted(currency_rows.values(), key=lambda row: row["symbol"])
+
+    selected = _payment_system(ps_id) if ps_id else None
+    wanted = (currency or "").strip().upper()
+    if selected is not None and not wanted:
+        wanted = symbol_of(selected)
+    if not wanted and currency_list:
+        wanted = currency_list[0]["symbol"]
+    in_currency = sorted(
+        (system for system in systems if symbol_of(system) == wanted),
+        key=lambda system: system.name,
+    )
+    ps = selected if selected is not None and symbol_of(selected) == wanted else None
+    if ps is None and in_currency:
+        ps = in_currency[0]
 
     payload = {
         "scope": scope_name,
-        "payment_systems": [{"id": str(row["id"]), "name": row["name"]} for row in systems],
+        "currencies": currency_list,
+        "currency": wanted,
+        "payment_systems": [{"id": str(system.id), "name": system.name} for system in in_currency],
         "payment_system": ps.name if ps else "",
+        "payment_system_id": str(ps.id) if ps else "",
         "mode": "default",
         "source": "rules",
         "saved": False,
@@ -439,11 +476,11 @@ def board(*, ps_name: str = "", merchant_username: str = "", scope: str = "today
 
 
 @transaction.atomic
-def save_cascade(*, ps_name: str, merchant_username: str = "", items: list | None = None) -> dict:
+def save_cascade(*, ps_id: str, merchant_username: str = "", items: list | None = None) -> dict:
     from payments.models import RoutingCascade, RoutingCascadeSlot
     from basics.models import Trader, TraderTeam
 
-    ps = _payment_system(ps_name)
+    ps = _payment_system(ps_id)
     if ps is None:
         raise ValidationError({"payment_system": "Платёжная система не найдена"})
     merchant = None
@@ -492,10 +529,10 @@ def save_cascade(*, ps_name: str, merchant_username: str = "", items: list | Non
 
 
 @transaction.atomic
-def reset_cascade(*, ps_name: str, merchant_username: str = "") -> dict:
+def reset_cascade(*, ps_id: str, merchant_username: str = "") -> dict:
     from payments.models import RoutingCascade
 
-    ps = _payment_system(ps_name)
+    ps = _payment_system(ps_id)
     if ps is None:
         raise ValidationError({"payment_system": "Платёжная система не найдена"})
     merchant_username = (merchant_username or "").strip()

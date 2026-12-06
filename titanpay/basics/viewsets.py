@@ -329,7 +329,8 @@ class BalanceViewset(viewsets.ModelViewSet):
         from payments.cascade_board import board
 
         data = board(
-            ps_name=request.query_params.get("ps") or "",
+            ps_id=request.query_params.get("ps") or "",
+            currency=request.query_params.get("currency") or "",
             merchant_username=request.query_params.get("merchant") or "",
             scope=request.query_params.get("scope") or "today",
         )
@@ -347,7 +348,7 @@ class BalanceViewset(viewsets.ModelViewSet):
         from payments.cascade_board import save_cascade
 
         data = save_cascade(
-            ps_name=request.data.get("payment_system") or request.data.get("ps") or "",
+            ps_id=request.data.get("payment_system") or request.data.get("ps") or "",
             merchant_username=request.data.get("merchant") or "",
             items=request.data.get("items") or [],
         )
@@ -358,7 +359,7 @@ class BalanceViewset(viewsets.ModelViewSet):
         from payments.cascade_board import reset_cascade
 
         data = reset_cascade(
-            ps_name=request.data.get("payment_system") or request.data.get("ps") or "",
+            ps_id=request.data.get("payment_system") or request.data.get("ps") or "",
             merchant_username=request.data.get("merchant") or "",
         )
         return Response(status=status.HTTP_200_OK, data=data)
