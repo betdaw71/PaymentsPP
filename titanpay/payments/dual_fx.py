@@ -21,6 +21,7 @@ _PSP_USERNAME_SETTINGS = (
     ("VISIONX_TRADER_USERNAME", "visionx1"),
     ("LAYERONE_TRADER_USERNAME", "layerone1"),
     ("PROCHUB_TRADER_USERNAME", "prochub1"),
+    ("PROCHUB_LOCAL_TRADER_USERNAME", "patriot_local_kzt"),
     ("NEXUS_TRADER_USERNAME", "nexus1"),
     ("PLUTUS_TRADER_USERNAME", "plutus1"),
     ("BITZONE_TRADER_USERNAME", "bitzone1"),

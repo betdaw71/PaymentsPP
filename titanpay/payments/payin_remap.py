@@ -53,24 +53,27 @@ def local_kzt_cascade_for(merchant, payment_system) -> dict[str, int] | None:
     if merchant_sends_c2c_kzt_as_transgran(merchant):
         return None
     from payments.astrum_client import astrum_local_trader_username
-    from payments.prochub_client import prochub_trader_username
+    from payments.prochub_client import prochub_local_trader_username, prochub_trader_username
 
+    # Patriot local (8.5%) самый дорогой — по умолчанию последний; порядок меняется в «Каскадах».
     return {
         astrum_local_trader_username(): 1,
         prochub_trader_username(): 2,
+        prochub_local_trader_username(): 3,
     }
 
 
 def local_kzt_provider_groups(payment_system):
-    """Группы второго Astrum и Prochub ровно на PS заявки."""
+    """Группы второго Astrum, Prochub и Patriot local ровно на PS заявки."""
     from basics.models import PaymentDetailsGroup
     from payments.astrum_client import astrum_local_trader_username
-    from payments.prochub_client import prochub_trader_username
+    from payments.prochub_client import prochub_local_trader_username, prochub_trader_username
 
     qs = PaymentDetailsGroup.objects.filter(
         trader__user__username__in=[
             astrum_local_trader_username(),
             prochub_trader_username(),
+            prochub_local_trader_username(),
         ],
         status=1,
         in_active=True,

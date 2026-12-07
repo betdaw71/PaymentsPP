@@ -315,7 +315,8 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
     'PSP_XE_MARKUP_BY_TRADER',
     '{"payplat1":"1.05","patriot1":"1.03","gipay1":"1.04","visionx1":"1.03",'
     '"layerone1":"1.02","prochub1":"1.02","nexus1":"1.04","plutus1":"1.03",'
-    '"astrum_kzt":"1.03","astrum_local_kzt":"1.03","resdfe":"1.04","resdfe1":"1.04"}',
+    '"astrum_kzt":"1.03","astrum_local_kzt":"1.03","patriot_local_kzt":"1.05",'
+    '"resdfe":"1.04","resdfe1":"1.04"}',
 )
 
 PAYMENT_PAGE_URL = os.getenv('PAYMENT_PAGE_URL')
@@ -578,6 +579,14 @@ PROCHUB_BANK_CODE = os.getenv('PROCHUB_BANK_CODE', '')
 PROCHUB_INVOICE_LIFETIME_MINUTES = int(os.getenv('PROCHUB_INVOICE_LIFETIME_MINUTES', '15') or '15')
 PROCHUB_WEBHOOK_SKIP_VERIFY = os.getenv('PROCHUB_WEBHOOK_SKIP_VERIFY', 'false').lower() in ('true', '1', 'yes')
 PROCHUB_CALLBACK_URL = os.getenv('PROCHUB_CALLBACK_URL', '')
+# Второй кабинет Prochub — Patriot local KZT (8.5%, xe+5). Пустые значения берутся из PROCHUB_*.
+PROCHUB_LOCAL_TRADER_USERNAME = os.getenv('PROCHUB_LOCAL_TRADER_USERNAME', 'patriot_local_kzt')
+PROCHUB_LOCAL_API_BASE = os.getenv('PROCHUB_LOCAL_API_BASE', '').rstrip('/')
+PROCHUB_LOCAL_API_KEY = os.getenv('PROCHUB_LOCAL_API_KEY', '')
+PROCHUB_LOCAL_SECRET_KEY = os.getenv('PROCHUB_LOCAL_SECRET_KEY', '')
+PROCHUB_LOCAL_MERCHANT_ID = os.getenv('PROCHUB_LOCAL_MERCHANT_ID', '')
+PROCHUB_LOCAL_BANK_CODE = os.getenv('PROCHUB_LOCAL_BANK_CODE', '')
+PROCHUB_LOCAL_INVOICE_TYPE_MAP = os.getenv('PROCHUB_LOCAL_INVOICE_TYPE_MAP', '')
 
 # Nexus / Spyder merchant API (https://az26juuc.xyz, колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/nexus/)
 NEXUS_API_BASE = os.getenv('NEXUS_API_BASE', 'https://az26juuc.xyz').rstrip('/')

@@ -20,10 +20,34 @@ def prochub_trader_username() -> str:
     return getattr(settings, "PROCHUB_TRADER_USERNAME", "prochub1")
 
 
+def prochub_local_trader_username() -> str:
+    """Второй кабинет Prochub (Patriot, local KZT): свой трейдер, ставка и курс."""
+    return getattr(settings, "PROCHUB_LOCAL_TRADER_USERNAME", "") or "patriot_local_kzt"
+
+
+def is_prochub_local_trader(trader) -> bool:
+    if trader is None or not getattr(trader, "user", None):
+        return False
+    return trader.user.username == prochub_local_trader_username()
+
+
 def is_prochub_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
-    return trader.user.username == prochub_trader_username()
+    return trader.user.username in (prochub_trader_username(), prochub_local_trader_username())
+
+
+def _cabinet_of(trader) -> str:
+    return "local" if is_prochub_local_trader(trader) else "main"
+
+
+def _cabinet_setting(name: str, cabinet: str) -> str:
+    """PROCHUB_LOCAL_<NAME> для local-кабинета; пусто → общее PROCHUB_<NAME>."""
+    if cabinet == "local":
+        own = (getattr(settings, f"PROCHUB_LOCAL_{name}", None) or "").strip()
+        if own:
+            return own
+    return (getattr(settings, f"PROCHUB_{name}", None) or "").strip()
 
 
 def _parse_json_map(setting_name: str) -> dict[str, str]:
@@ -42,8 +66,12 @@ def _parse_json_map(setting_name: str) -> dict[str, str]:
     return {str(k): str(v) for k, v in data.items()}
 
 
-def prochub_invoice_type_for(payment_system_name: str | None) -> str:
+def prochub_invoice_type_for(payment_system_name: str | None, cabinet: str = "main") -> str:
     ps = (payment_system_name or "").strip()
+    if cabinet == "local":
+        own = _parse_json_map("PROCHUB_LOCAL_INVOICE_TYPE_MAP")
+        if ps and ps in own and own[ps].strip():
+            return own[ps].strip().upper()
     mapped = _parse_json_map("PROCHUB_INVOICE_TYPE_MAP")
     if ps and ps in mapped and mapped[ps].strip():
         return mapped[ps].strip().upper()
@@ -67,20 +95,20 @@ def prochub_callback_url() -> str:
     return f"{base}/api/v1/webhooks/psp/prochub/"
 
 
-def _api_key() -> str:
-    return (getattr(settings, "PROCHUB_API_KEY", None) or "").strip()
+def _api_key(cabinet: str = "main") -> str:
+    return _cabinet_setting("API_KEY", cabinet)
 
 
-def _secret_key() -> str:
-    return (getattr(settings, "PROCHUB_SECRET_KEY", None) or "").strip()
+def _secret_key(cabinet: str = "main") -> str:
+    return _cabinet_setting("SECRET_KEY", cabinet)
 
 
-def _merchant_id() -> str:
-    return (getattr(settings, "PROCHUB_MERCHANT_ID", None) or "").strip()
+def _merchant_id(cabinet: str = "main") -> str:
+    return _cabinet_setting("MERCHANT_ID", cabinet)
 
 
-def _api_base() -> str:
-    return (getattr(settings, "PROCHUB_API_BASE", "https://prochub.pro") or "").rstrip("/")
+def _api_base(cabinet: str = "main") -> str:
+    return (_cabinet_setting("API_BASE", cabinet) or "https://prochub.pro").rstrip("/")
 
 
 def _canonical_body(payload: dict) -> str:
@@ -92,18 +120,20 @@ def _amount_int(amount: Decimal) -> int:
     return int(d)
 
 
-def _sign_request(*, method: str, url: str, body: str = "") -> str:
+def _sign_request(*, method: str, url: str, body: str = "", cabinet: str = "main") -> str:
     string_to_sign = f"{method.upper()}{url}{body}"
-    digest = hmac.new(_secret_key().encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha256).digest()
+    digest = hmac.new(
+        _secret_key(cabinet).encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha256
+    ).digest()
     return base64.b64encode(digest).decode("ascii")
 
 
-def _headers(*, method: str, url: str, body: str = "") -> dict[str, str]:
+def _headers(*, method: str, url: str, body: str = "", cabinet: str = "main") -> dict[str, str]:
     return {
         "Accept": "application/json",
         "Content-Type": "application/json",
-        "x-api-key": _api_key(),
-        "x-signature": _sign_request(method=method, url=url, body=body),
+        "x-api-key": _api_key(cabinet),
+        "x-signature": _sign_request(method=method, url=url, body=body, cabinet=cabinet),
     }
 
 
@@ -139,14 +169,16 @@ def _request(
     send_json_body: bool = True,
     timeout: int = 60,
     pay_in=None,
+    cabinet: str = "main",
 ) -> tuple[bool, dict[str, Any] | str]:
-    if not _api_key():
-        return False, "PROCHUB_API_KEY is empty"
-    if not _secret_key():
-        return False, "PROCHUB_SECRET_KEY is empty"
-    base = _api_base()
+    prefix = "PROCHUB_LOCAL" if cabinet == "local" else "PROCHUB"
+    if not _api_key(cabinet):
+        return False, f"{prefix}_API_KEY is empty"
+    if not _secret_key(cabinet):
+        return False, f"{prefix}_SECRET_KEY is empty"
+    base = _api_base(cabinet)
     if not base:
-        return False, "PROCHUB_API_BASE is empty"
+        return False, f"{prefix}_API_BASE is empty"
 
     payload = json_payload or {}
     body = _canonical_body(payload) if method.upper() != "GET" and send_json_body and payload else ""
@@ -162,7 +194,7 @@ def _request(
         note="Prochub API",
     )
     try:
-        headers = _headers(method=method, url=url, body=body)
+        headers = _headers(method=method, url=url, body=body, cabinet=cabinet)
         if method.upper() == "GET" or not body:
             r = requests.request(method, url, headers=headers, timeout=timeout)
         else:
@@ -215,10 +247,11 @@ def prochub_create_invoice(
     invoice_type: str,
     bank_code: str | None = None,
     pay_in=None,
+    cabinet: str = "main",
 ) -> tuple[bool, dict[str, Any] | str]:
-    merchant_id = _merchant_id()
+    merchant_id = _merchant_id(cabinet)
     if not merchant_id:
-        return False, "PROCHUB_MERCHANT_ID is empty"
+        return False, f"PROCHUB{'_LOCAL' if cabinet == 'local' else ''}_MERCHANT_ID is empty"
     currency = "KZT"
     if pay_in is not None:
         symbol = getattr(getattr(pay_in, "currency", None), "symbol", None)
@@ -236,10 +269,12 @@ def prochub_create_invoice(
     }
     if bank_code:
         payload["bankCode"] = bank_code
-    return _request("POST", "/api/invoice-in", json_payload=payload, pay_in=pay_in)
+    return _request("POST", "/api/invoice-in", json_payload=payload, pay_in=pay_in, cabinet=cabinet)
 
 
-def prochub_cancel_invoice(*, invoice_id: str, pay_in=None) -> tuple[bool, dict[str, Any] | str]:
+def prochub_cancel_invoice(
+    *, invoice_id: str, pay_in=None, cabinet: str = "main"
+) -> tuple[bool, dict[str, Any] | str]:
     invoice_id = (invoice_id or "").strip()
     if not invoice_id:
         return False, "invoice_id is empty"
@@ -249,6 +284,7 @@ def prochub_cancel_invoice(*, invoice_id: str, pay_in=None) -> tuple[bool, dict[
         json_payload=None,
         send_json_body=False,
         pay_in=pay_in,
+        cabinet=cabinet,
     )
 
 
@@ -405,15 +441,17 @@ def try_attach_prochub_session(pay_in: Any) -> bool | None:
     session.external_id = external_id
     session.save(update_fields=["external_id", "notification_token", "updated_at"])
 
-    bank_code = (getattr(settings, "PROCHUB_BANK_CODE", None) or "").strip() or None
+    cabinet = _cabinet_of(trader)
+    bank_code = _cabinet_setting("BANK_CODE", cabinet) or None
     ok, data = prochub_create_invoice(
         amount=pay_in.amount,
         internal_id=external_id,
         callback_url=prochub_callback_url(),
         callback_key=session.notification_token,
-        invoice_type=prochub_invoice_type_for(ps_name),
+        invoice_type=prochub_invoice_type_for(ps_name, cabinet),
         bank_code=bank_code,
         pay_in=pay_in,
+        cabinet=cabinet,
     )
     if not ok:
         session.create_response = data if isinstance(data, dict) else {"error": str(data)}
@@ -446,6 +484,13 @@ def prochub_cancel_if_linked(pay_in: Any) -> None:
         return
     if not s.provider_invoice_id:
         return
-    ok, data = prochub_cancel_invoice(invoice_id=s.provider_invoice_id, pay_in=pay_in)
+    trader = None
+    try:
+        trader = pay_in.order.payment_details.group.trader
+    except AttributeError:
+        pass
+    ok, data = prochub_cancel_invoice(
+        invoice_id=s.provider_invoice_id, pay_in=pay_in, cabinet=_cabinet_of(trader)
+    )
     if not ok:
         logger.warning("Prochub cancel failed PayIn=%s invoice=%s: %s", pay_in.id, s.provider_invoice_id, data)

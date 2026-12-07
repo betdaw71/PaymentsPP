@@ -889,6 +889,7 @@ def psp_trader_usernames() -> frozenset[str]:
         loc.layerone_trader_username(),
         ppc2.patriotpay_trader_username(),
         prhc.prochub_trader_username(),
+        prhc.prochub_local_trader_username(),
         nxc.nexus_trader_username(),
         pric.prisma_trader_username(),
         "payplat1",
