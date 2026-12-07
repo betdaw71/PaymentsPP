@@ -316,6 +316,7 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
     '{"payplat1":"1.05","patriot1":"1.03","gipay1":"1.04","visionx1":"1.03",'
     '"layerone1":"1.02","prochub1":"1.02","nexus1":"1.04","plutus1":"1.03",'
     '"astrum_kzt":"1.03","astrum_local_kzt":"1.03","patriot_local_kzt":"1.05",'
+    '"nexus_local_kzt":"1.05",'
     '"resdfe":"1.04","resdfe1":"1.04"}',
 )
 
@@ -603,6 +604,17 @@ NEXUS_PAYMENT_CLIENT = os.getenv('NEXUS_PAYMENT_CLIENT', '')
 NEXUS_TIMEOUT_SECONDS = int(os.getenv('NEXUS_TIMEOUT_SECONDS', '900') or '900')
 NEXUS_WEBHOOK_SKIP_VERIFY = os.getenv('NEXUS_WEBHOOK_SKIP_VERIFY', 'false').lower() in ('true', '1', 'yes')
 NEXUS_CALLBACK_URL = os.getenv('NEXUS_CALLBACK_URL', '')
+# Второй кабинет Nexus — локальные C2C (card) и PHONEKZT (phone), ставка 8%, xe+5.
+# Токен не подменяется трансграновым. Колбек тот же URL; свой ключ подписи, если выдан.
+NEXUS_LOCAL_TRADER_USERNAME = os.getenv('NEXUS_LOCAL_TRADER_USERNAME', 'nexus_local_kzt')
+NEXUS_LOCAL_API_BASE = os.getenv('NEXUS_LOCAL_API_BASE', '').rstrip('/')
+NEXUS_LOCAL_API_TOKEN = os.getenv('NEXUS_LOCAL_API_TOKEN', '')
+NEXUS_LOCAL_CALLBACK_SECRET = os.getenv('NEXUS_LOCAL_CALLBACK_SECRET', '')
+NEXUS_LOCAL_PAYMENT_BANK = os.getenv('NEXUS_LOCAL_PAYMENT_BANK', '')
+NEXUS_LOCAL_PAYMENT_METHOD_MAP = os.getenv(
+    'NEXUS_LOCAL_PAYMENT_METHOD_MAP',
+    '{"C2C":"card","PHONEKZT":"phone"}',
+)
 
 # PrismaPay / Spyder (https://prismapay.software, колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/prisma/)
 # Local KGS: C2CKGS→card, PHONEKGS→phone, QRKGS→qr (baseCurrency=KGS).

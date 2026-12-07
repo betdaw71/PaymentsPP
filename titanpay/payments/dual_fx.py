@@ -23,6 +23,7 @@ _PSP_USERNAME_SETTINGS = (
     ("PROCHUB_TRADER_USERNAME", "prochub1"),
     ("PROCHUB_LOCAL_TRADER_USERNAME", "patriot_local_kzt"),
     ("NEXUS_TRADER_USERNAME", "nexus1"),
+    ("NEXUS_LOCAL_TRADER_USERNAME", "nexus_local_kzt"),
     ("PLUTUS_TRADER_USERNAME", "plutus1"),
     ("BITZONE_TRADER_USERNAME", "bitzone1"),
     ("ASTRUM_TRADER_USERNAME", "astrum_kzt"),

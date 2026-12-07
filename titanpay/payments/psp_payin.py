@@ -891,6 +891,7 @@ def psp_trader_usernames() -> frozenset[str]:
         prhc.prochub_trader_username(),
         prhc.prochub_local_trader_username(),
         nxc.nexus_trader_username(),
+        nxc.nexus_local_trader_username(),
         pric.prisma_trader_username(),
         "payplat1",
         "gipay1",

@@ -68,4 +68,4 @@ class LocalCascadeTests(SimpleTestCase):
         merchant = SimpleNamespace(user=SimpleNamespace(username="aggrepay"))
         cascade = local_kzt_cascade_for(merchant, ps)
         ordered = sorted(cascade, key=cascade.get)
-        self.assertEqual(ordered[-2:], ["prochub1", "patriot_local_kzt"])
+        self.assertEqual(ordered[-3:], ["prochub1", "nexus_local_kzt", "patriot_local_kzt"])

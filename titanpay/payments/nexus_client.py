@@ -23,10 +23,33 @@ def nexus_trader_username() -> str:
     return getattr(settings, "NEXUS_TRADER_USERNAME", "nexus1")
 
 
+def nexus_local_trader_username() -> str:
+    """Отдельный кабинет Nexus для локальных C2C и PHONEKZT. Свой курс и ставка."""
+    return (getattr(settings, "NEXUS_LOCAL_TRADER_USERNAME", None) or "").strip() or "nexus_local_kzt"
+
+
+def is_nexus_local_trader(trader) -> bool:
+    if trader is None or not getattr(trader, "user", None):
+        return False
+    return trader.user.username == nexus_local_trader_username()
+
+
 def is_nexus_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
-    return trader.user.username == nexus_trader_username()
+    return trader.user.username in (nexus_trader_username(), nexus_local_trader_username())
+
+
+def _cabinet_of(trader) -> str:
+    return "local" if is_nexus_local_trader(trader) else "main"
+
+
+def _cabinet_of_payin(pay_in) -> str:
+    try:
+        trader = pay_in.order.payment_details.group.trader
+    except AttributeError:
+        return "main"
+    return _cabinet_of(trader)
 
 
 def _parse_json_map(setting_name: str) -> dict[str, str]:
@@ -45,8 +68,12 @@ def _parse_json_map(setting_name: str) -> dict[str, str]:
     return {str(k): str(v) for k, v in data.items()}
 
 
-def nexus_payment_method_for(payment_system_name: str | None) -> str:
+def nexus_payment_method_for(payment_system_name: str | None, cabinet: str = "main") -> str:
     ps = (payment_system_name or "").strip()
+    if cabinet == "local":
+        own = _parse_json_map("NEXUS_LOCAL_PAYMENT_METHOD_MAP")
+        if ps and ps in own and own[ps].strip():
+            return own[ps].strip().lower()
     mapped = _parse_json_map("NEXUS_PAYMENT_METHOD_MAP")
     if ps and ps in mapped and mapped[ps].strip():
         return mapped[ps].strip().lower()
@@ -66,16 +93,33 @@ def nexus_callback_url() -> str:
     return f"{base}/api/v1/webhooks/psp/nexus/"
 
 
-def _api_token() -> str:
+def _api_token(cabinet: str = "main") -> str:
+    # Локальный токен не подменяется трансграновым: это другой мерчант.
+    if cabinet == "local":
+        return (getattr(settings, "NEXUS_LOCAL_API_TOKEN", None) or "").strip()
     return (getattr(settings, "NEXUS_API_TOKEN", None) or "").strip()
 
 
-def _callback_secret() -> str:
+def _callback_secret(cabinet: str = "main") -> str:
+    if cabinet == "local":
+        own = (getattr(settings, "NEXUS_LOCAL_CALLBACK_SECRET", None) or "").strip()
+        if own:
+            return own
     return (getattr(settings, "NEXUS_CALLBACK_SECRET", None) or "").strip()
 
 
-def _api_base() -> str:
+def _api_base(cabinet: str = "main") -> str:
+    if cabinet == "local":
+        own = (getattr(settings, "NEXUS_LOCAL_API_BASE", None) or "").strip()
+        if own:
+            return own.rstrip("/")
     return (getattr(settings, "NEXUS_API_BASE", "https://az26juuc.xyz") or "").rstrip("/")
+
+
+def _payment_bank(cabinet: str) -> str:
+    if cabinet == "local":
+        return (getattr(settings, "NEXUS_LOCAL_PAYMENT_BANK", None) or "").strip()
+    return (getattr(settings, "NEXUS_PAYMENT_BANK", None) or "").strip()
 
 
 def _timeout_seconds() -> int:
@@ -92,14 +136,18 @@ def _amount_number(amount: Decimal):
     return float(d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
-def verify_nexus_callback(*, raw_body: bytes, headers, secret: str | None = None) -> bool:
-    if getattr(settings, "NEXUS_WEBHOOK_SKIP_VERIFY", False):
-        logger.warning("Nexus webhook: NEXUS_WEBHOOK_SKIP_VERIFY is enabled")
-        return True
-    secret = (secret if secret is not None else _callback_secret()).strip()
-    if not secret:
-        logger.warning("Nexus webhook: NEXUS_CALLBACK_SECRET empty — accepting unsigned callback")
-        return True
+def _callback_secrets(secret: str | None) -> list[str]:
+    if secret is not None:
+        return [secret.strip()]
+    found = []
+    for cabinet in ("main", "local"):
+        value = _callback_secret(cabinet)
+        if value and value not in found:
+            found.append(value)
+    return found
+
+
+def _signature_matches(*, raw_body: bytes, headers, secret: str) -> bool:
 
     def _h(name: str) -> str:
         if hasattr(headers, "get"):
@@ -123,6 +171,17 @@ def verify_nexus_callback(*, raw_body: bytes, headers, secret: str | None = None
     return hmac.compare_digest(expected.lower(), actual.lower())
 
 
+def verify_nexus_callback(*, raw_body: bytes, headers, secret: str | None = None) -> bool:
+    if getattr(settings, "NEXUS_WEBHOOK_SKIP_VERIFY", False):
+        logger.warning("Nexus webhook: NEXUS_WEBHOOK_SKIP_VERIFY is enabled")
+        return True
+    secrets = _callback_secrets(secret)
+    if not any(secrets):
+        logger.warning("Nexus webhook: NEXUS_CALLBACK_SECRET empty — accepting unsigned callback")
+        return True
+    return any(_signature_matches(raw_body=raw_body, headers=headers, secret=value) for value in secrets if value)
+
+
 def _request(
     method: str,
     path: str,
@@ -130,11 +189,14 @@ def _request(
     json_payload: dict | None = None,
     timeout: int = 60,
     pay_in=None,
+    cabinet: str | None = None,
 ) -> tuple[bool, dict[str, Any] | str]:
-    token = _api_token()
+    cabinet = cabinet or (_cabinet_of_payin(pay_in) if pay_in is not None else "main")
+    token = _api_token(cabinet)
     if not token:
-        return False, "NEXUS_API_TOKEN is empty"
-    base = _api_base()
+        missing = "NEXUS_LOCAL_API_TOKEN" if cabinet == "local" else "NEXUS_API_TOKEN"
+        return False, f"{missing} is empty"
+    base = _api_base(cabinet)
     if not base:
         return False, "NEXUS_API_BASE is empty"
 
@@ -226,13 +288,14 @@ def nexus_create_sell(
         "orderId": order_id,
         "timeoutSeconds": int(timeout_seconds if timeout_seconds is not None else _timeout_seconds()),
     }
-    bank = (payment_bank or getattr(settings, "NEXUS_PAYMENT_BANK", None) or "").strip()
+    cabinet = _cabinet_of_payin(pay_in) if pay_in is not None else "main"
+    bank = (payment_bank if payment_bank is not None else _payment_bank(cabinet)).strip()
     if bank:
         payload["paymentBank"] = bank
     client = (payment_client or getattr(settings, "NEXUS_PAYMENT_CLIENT", None) or "").strip()
     if client:
         payload["paymentClient"] = client[:255]
-    return _request("POST", "/api/orders", json_payload=payload, pay_in=pay_in)
+    return _request("POST", "/api/orders", json_payload=payload, pay_in=pay_in, cabinet=cabinet)
 
 
 def nexus_cancel_order(*, provider_id: str, pay_in=None) -> tuple[bool, dict[str, Any] | str]:
@@ -400,7 +463,7 @@ def try_attach_nexus_session(pay_in: Any) -> bool | None:
         amount=pay_in.amount,
         order_id=external_id,
         currency=currency or "KZT",
-        payment_method=nexus_payment_method_for(ps_name),
+        payment_method=nexus_payment_method_for(ps_name, _cabinet_of(trader)),
         pay_in=pay_in,
     )
     if not ok:
