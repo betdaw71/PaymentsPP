@@ -1,10 +1,11 @@
 """Patriot local KZT через PatriotPay API: трейдер patriot_local_kzt, C2C → TO_CARD, PHONEKZT → TO_PHONE_NUMBER.
 
-Хост api.patriotpay.club, те же PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY.
-Трансгран patriot1 остаётся CROSS_BORDER. В Prochub этот трейдер не ходит.
+Хост api.patriotpay.club, отдельный магазин: PATRIOTPAY_LOCAL_API_KEY и PATRIOTPAY_LOCAL_SECRET_KEY.
+Трансгран patriot1 остаётся на своих PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY. В Prochub этот трейдер не ходит.
 
 .env:
-  PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY — ключи api.patriotpay.club
+  PATRIOTPAY_LOCAL_API_KEY=...        # X-Identity локального магазина
+  PATRIOTPAY_LOCAL_SECRET_KEY=...     # secret из настроек того же магазина
   PATRIOTPAY_LOCAL_TRADER_USERNAME=patriot_local_kzt
   PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP={"C2C":"TO_CARD","PHONEKZT":"TO_PHONE_NUMBER"}
   PSP_XE_MARKUP_BY_TRADER: добавить "patriot_local_kzt":"1.05" (если переменная задана в .env)
@@ -144,9 +145,10 @@ def _margin_report(systems: list[PaymentSystem], trader: Trader | None) -> None:
 
 
 def run() -> None:
-    api_key = (getattr(settings, "PATRIOTPAY_API_KEY", None) or "").strip()
-    secret = (getattr(settings, "PATRIOTPAY_SECRET_KEY", None) or "").strip()
-    base = (getattr(settings, "PATRIOTPAY_API_BASE", None) or "https://api.patriotpay.club").rstrip("/")
+    api_key = (getattr(settings, "PATRIOTPAY_LOCAL_API_KEY", None) or "").strip()
+    secret = (getattr(settings, "PATRIOTPAY_LOCAL_SECRET_KEY", None) or "").strip()
+    base = (getattr(settings, "PATRIOTPAY_LOCAL_API_BASE", None) or "").strip().rstrip("/")
+    base = base or (getattr(settings, "PATRIOTPAY_API_BASE", None) or "https://api.patriotpay.club").rstrip("/")
     keys_ok = bool(api_key and secret)
     print(f"=== patriot local KZT {USERNAME} APPLY={int(APPLY)} keys_ok={int(keys_ok)} mdr_in={MDR_IN}% ===")
     print(f"api_key={int(bool(api_key))} secret={int(bool(secret))} base={base}")
@@ -228,7 +230,7 @@ def run() -> None:
     trader = Trader.objects.select_related("team").get(pk=trader.pk)
     _margin_report(systems, trader)
     if not keys_ok:
-        print("\npay-in выключен: нет PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY")
+        print("\npay-in выключен: нет PATRIOTPAY_LOCAL_API_KEY / PATRIOTPAY_LOCAL_SECRET_KEY")
     print(
         "\nКаскад local KZT: astrum_local_kzt → prochub1 → nexus_local_kzt → "
         f"{USERNAME}. Заявки идут на {base}/api/merchant/invoices"

@@ -7,6 +7,8 @@ from django.test import SimpleTestCase, override_settings
 from types import SimpleNamespace
 
 from payments.patriotpay_client import (
+    _api_key,
+    _secret_key,
     _sign_request,
     patriotpay_callback_url,
     patriotpay_create_invoice,
@@ -35,6 +37,30 @@ class PatriotpayPayinHelpersTest(SimpleTestCase):
         self.assertEqual(patriotpay_payment_option_for("C2C", local), "TO_CARD")
         self.assertEqual(patriotpay_payment_option_for("PHONEKZT", local), "TO_PHONE_NUMBER")
         self.assertEqual(patriotpay_payment_option_for("C2CKZT", local), "TO_CARD")
+
+    @override_settings(
+        PATRIOTPAY_API_KEY="transgran-key",
+        PATRIOTPAY_SECRET_KEY="transgran-secret",
+        PATRIOTPAY_LOCAL_API_KEY="local-key",
+        PATRIOTPAY_LOCAL_SECRET_KEY="local-secret",
+    )
+    def test_local_shop_keeps_its_own_keys(self):
+        self.assertEqual(_api_key("local"), "local-key")
+        self.assertEqual(_secret_key("local"), "local-secret")
+        self.assertEqual(_api_key("main"), "transgran-key")
+        local_sign = _sign_request(method="POST", url="https://api.patriotpay.club/x", body="{}", cabinet="local")
+        main_sign = _sign_request(method="POST", url="https://api.patriotpay.club/x", body="{}", cabinet="main")
+        self.assertNotEqual(local_sign, main_sign)
+
+    @override_settings(
+        PATRIOTPAY_API_KEY="transgran-key",
+        PATRIOTPAY_SECRET_KEY="transgran-secret",
+        PATRIOTPAY_LOCAL_API_KEY="",
+        PATRIOTPAY_LOCAL_SECRET_KEY="",
+    )
+    def test_local_shop_does_not_borrow_transgran_keys(self):
+        self.assertEqual(_api_key("local"), "")
+        self.assertEqual(_secret_key("local"), "")
 
     def test_paid_is_success(self):
         self.assertEqual(patriotpay_webhook_outcome({"status": "paid"}), "success")

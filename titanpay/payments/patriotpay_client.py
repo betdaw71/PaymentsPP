@@ -21,7 +21,7 @@ def patriotpay_trader_username() -> str:
 
 
 def patriotpay_local_trader_username() -> str:
-    """Локальные C2C и PHONEKZT. Тот же PatriotPay, не Prochub."""
+    """Локальные C2C и PHONEKZT. Отдельный магазин PatriotPay, не трансгран и не Prochub."""
     return (getattr(settings, "PATRIOTPAY_LOCAL_TRADER_USERNAME", None) or "").strip() or "patriot_local_kzt"
 
 
@@ -35,6 +35,10 @@ def is_patriotpay_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
     return trader.user.username in (patriotpay_trader_username(), patriotpay_local_trader_username())
+
+
+def _cabinet_of(trader) -> str:
+    return "local" if is_patriotpay_local_trader(trader) else "main"
 
 
 def _parse_json_map(setting_name: str) -> dict[str, str]:
@@ -122,15 +126,24 @@ def patriotpay_callback_url() -> str:
     return f"{base}/api/v1/webhooks/psp/patriotpay/"
 
 
-def _api_key() -> str:
+def _api_key(cabinet: str = "main") -> str:
+    # Локальный ключ не подменяется трансграновым: это другой магазин.
+    if cabinet == "local":
+        return (getattr(settings, "PATRIOTPAY_LOCAL_API_KEY", None) or "").strip()
     return (getattr(settings, "PATRIOTPAY_API_KEY", None) or "").strip()
 
 
-def _secret_key() -> str:
+def _secret_key(cabinet: str = "main") -> str:
+    if cabinet == "local":
+        return (getattr(settings, "PATRIOTPAY_LOCAL_SECRET_KEY", None) or "").strip()
     return (getattr(settings, "PATRIOTPAY_SECRET_KEY", None) or "").strip()
 
 
-def _api_base() -> str:
+def _api_base(cabinet: str = "main") -> str:
+    if cabinet == "local":
+        own = (getattr(settings, "PATRIOTPAY_LOCAL_API_BASE", None) or "").strip()
+        if own:
+            return own.rstrip("/")
     return (getattr(settings, "PATRIOTPAY_API_BASE", "https://api.patriotpay.club") or "").rstrip("/")
 
 
@@ -145,18 +158,20 @@ def _format_amount(amount: Decimal) -> str:
     return f"{d:.2f}"
 
 
-def _sign_request(*, method: str, url: str, body: str = "") -> str:
+def _sign_request(*, method: str, url: str, body: str = "", cabinet: str = "main") -> str:
     string_to_sign = f"{method.upper()}{url}{body}"
-    digest = hmac.new(_secret_key().encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha1).digest()
+    digest = hmac.new(
+        _secret_key(cabinet).encode("utf-8"), string_to_sign.encode("utf-8"), hashlib.sha1
+    ).digest()
     return base64.b64encode(digest).decode("ascii")
 
 
-def _headers(*, method: str, url: str, body: str = "") -> dict[str, str]:
+def _headers(*, method: str, url: str, body: str = "", cabinet: str = "main") -> dict[str, str]:
     return {
         "Accept": "application/json",
         "Content-Type": "application/json",
-        "X-Identity": _api_key(),
-        "X-Signature": _sign_request(method=method, url=url, body=body),
+        "X-Identity": _api_key(cabinet),
+        "X-Signature": _sign_request(method=method, url=url, body=body, cabinet=cabinet),
     }
 
 
@@ -187,12 +202,15 @@ def _request(
     send_json_body: bool = True,
     timeout: int = 60,
     pay_in=None,
+    cabinet: str = "main",
 ) -> tuple[bool, dict[str, Any] | str]:
-    if not _api_key():
-        return False, "PATRIOTPAY_API_KEY is empty"
-    if not _secret_key():
-        return False, "PATRIOTPAY_SECRET_KEY is empty"
-    base = _api_base()
+    key_name = "PATRIOTPAY_LOCAL_API_KEY" if cabinet == "local" else "PATRIOTPAY_API_KEY"
+    secret_name = "PATRIOTPAY_LOCAL_SECRET_KEY" if cabinet == "local" else "PATRIOTPAY_SECRET_KEY"
+    if not _api_key(cabinet):
+        return False, f"{key_name} is empty"
+    if not _secret_key(cabinet):
+        return False, f"{secret_name} is empty"
+    base = _api_base(cabinet)
     if not base:
         return False, "PATRIOTPAY_API_BASE is empty"
 
@@ -210,7 +228,7 @@ def _request(
         note="PatriotPay API",
     )
     try:
-        headers = _headers(method=method, url=url, body=body)
+        headers = _headers(method=method, url=url, body=body, cabinet=cabinet)
         if method.upper() == "GET" or not body:
             r = requests.request(method, url, headers=headers, timeout=timeout)
         else:
@@ -267,6 +285,7 @@ def patriotpay_create_invoice(
     success_url: str | None = None,
     cancel_url: str | None = None,
     pay_in=None,
+    cabinet: str = "main",
 ) -> tuple[bool, dict[str, Any] | str]:
     payload: dict[str, Any] = {
         "type": "in",
@@ -288,10 +307,10 @@ def patriotpay_create_invoice(
         payload["successUrl"] = success_url
     if cancel_url:
         payload["cancelUrl"] = cancel_url
-    return _request("POST", "/api/merchant/invoices", json_payload=payload, pay_in=pay_in)
+    return _request("POST", "/api/merchant/invoices", json_payload=payload, pay_in=pay_in, cabinet=cabinet)
 
 
-def patriotpay_cancel_invoice(*, invoice_id: str, pay_in=None) -> tuple[bool, dict[str, Any] | str]:
+def patriotpay_cancel_invoice(*, invoice_id: str, pay_in=None, cabinet: str = "main") -> tuple[bool, dict[str, Any] | str]:
     invoice_id = (invoice_id or "").strip()
     if not invoice_id:
         return False, "invoice_id is empty"
@@ -301,12 +320,13 @@ def patriotpay_cancel_invoice(*, invoice_id: str, pay_in=None) -> tuple[bool, di
         json_payload=None,
         send_json_body=False,
         pay_in=pay_in,
+        cabinet=cabinet,
     )
 
 
-def patriotpay_get_payment_methods(*, currency: str = "KZT") -> tuple[bool, dict[str, Any] | str]:
+def patriotpay_get_payment_methods(*, currency: str = "KZT", cabinet: str = "main") -> tuple[bool, dict[str, Any] | str]:
     cur = (currency or "KZT").strip().upper()
-    return _request("GET", f"/api/merchant/payment-methods?currency={cur}", pay_in=None)
+    return _request("GET", f"/api/merchant/payment-methods?currency={cur}", pay_in=None, cabinet=cabinet)
 
 
 def _norm_status(raw: str | None) -> str:
@@ -646,6 +666,7 @@ def try_attach_patriotpay_session(pay_in: Any) -> bool | None:
     trader = pay_in.order.payment_details.group.trader
     if not is_patriotpay_trader(trader):
         return None
+    cabinet = _cabinet_of(trader)
     if not payin_routed_group_matches_ps(pay_in):
         return False
 
@@ -686,6 +707,7 @@ def try_attach_patriotpay_session(pay_in: Any) -> bool | None:
         success_url=(getattr(pay_in, "success_url", None) or None),
         cancel_url=(getattr(pay_in, "failed_url", None) or None),
         pay_in=pay_in,
+        cabinet=cabinet,
     )
     if not ok:
         session.create_response = data if isinstance(data, dict) else {"error": str(data)}
@@ -733,7 +755,12 @@ def patriotpay_cancel_if_linked(pay_in: Any) -> None:
         return
     if not s.provider_invoice_id:
         return
-    ok, data = patriotpay_cancel_invoice(invoice_id=s.provider_invoice_id, pay_in=pay_in)
+    cabinet = "main"
+    try:
+        cabinet = _cabinet_of(pay_in.order.payment_details.group.trader)
+    except AttributeError:
+        pass
+    ok, data = patriotpay_cancel_invoice(invoice_id=s.provider_invoice_id, pay_in=pay_in, cabinet=cabinet)
     if not ok:
         logger.warning(
             "PatriotPay cancel failed PayIn=%s invoice=%s: %s",
