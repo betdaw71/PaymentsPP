@@ -4,6 +4,8 @@ import inspect
 
 from django.test import SimpleTestCase, override_settings
 
+from types import SimpleNamespace
+
 from payments.patriotpay_client import (
     _sign_request,
     patriotpay_callback_url,
@@ -27,6 +29,12 @@ class PatriotpayPayinHelpersTest(SimpleTestCase):
     def test_option_is_cross_border_for_c2ckzt(self):
         self.assertEqual(patriotpay_payment_option_for("C2CKZT"), "CROSS_BORDER")
         self.assertEqual(patriotpay_payment_option_for("C2C"), "CROSS_BORDER")
+
+    def test_local_trader_uses_card_and_phone_on_patriot(self):
+        local = SimpleNamespace(user=SimpleNamespace(username="patriot_local_kzt"))
+        self.assertEqual(patriotpay_payment_option_for("C2C", local), "TO_CARD")
+        self.assertEqual(patriotpay_payment_option_for("PHONEKZT", local), "TO_PHONE_NUMBER")
+        self.assertEqual(patriotpay_payment_option_for("C2CKZT", local), "TO_CARD")
 
     def test_paid_is_success(self):
         self.assertEqual(patriotpay_webhook_outcome({"status": "paid"}), "success")

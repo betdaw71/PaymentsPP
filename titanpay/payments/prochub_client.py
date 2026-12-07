@@ -21,8 +21,13 @@ def prochub_trader_username() -> str:
 
 
 def prochub_local_trader_username() -> str:
-    """Второй кабинет Prochub (Patriot, local KZT): свой трейдер, ставка и курс."""
-    return getattr(settings, "PROCHUB_LOCAL_TRADER_USERNAME", "") or "patriot_local_kzt"
+    """Второй кабинет Prochub. patriot_local_kzt сюда не входит: он ходит в PatriotPay."""
+    raw = (getattr(settings, "PROCHUB_LOCAL_TRADER_USERNAME", None) or "").strip()
+    from payments.patriotpay_client import patriotpay_local_trader_username
+
+    if not raw or raw == patriotpay_local_trader_username():
+        return ""
+    return raw
 
 
 def is_prochub_local_trader(trader) -> bool:

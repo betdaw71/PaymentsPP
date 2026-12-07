@@ -564,6 +564,12 @@ PATRIOTPAY_CROSS_BORDER_REQUISITE_TYPE_MAP = os.getenv('PATRIOTPAY_CROSS_BORDER_
 PATRIOTPAY_PAYER_USER_ID_FROM_CLIENT = os.getenv('PATRIOTPAY_PAYER_USER_ID_FROM_CLIENT', 'false').lower() in ('true', '1', 'yes')
 PATRIOTPAY_WEBHOOK_SKIP_VERIFY = os.getenv('PATRIOTPAY_WEBHOOK_SKIP_VERIFY', 'false').lower() in ('true', '1', 'yes')
 PATRIOTPAY_CALLBACK_URL = os.getenv('PATRIOTPAY_CALLBACK_URL', '')
+# Локальный KZT PatriotPay (не Prochub): C2C → TO_CARD, PHONEKZT → TO_PHONE_NUMBER.
+PATRIOTPAY_LOCAL_TRADER_USERNAME = os.getenv('PATRIOTPAY_LOCAL_TRADER_USERNAME', 'patriot_local_kzt')
+PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP = os.getenv(
+    'PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP',
+    '{"C2C":"TO_CARD","PHONEKZT":"TO_PHONE_NUMBER"}',
+)
 
 # Prochub PSP (https://prochub.pro, колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/prochub/)
 PROCHUB_API_BASE = os.getenv('PROCHUB_API_BASE', 'https://prochub.pro').rstrip('/')
@@ -580,8 +586,8 @@ PROCHUB_BANK_CODE = os.getenv('PROCHUB_BANK_CODE', '')
 PROCHUB_INVOICE_LIFETIME_MINUTES = int(os.getenv('PROCHUB_INVOICE_LIFETIME_MINUTES', '15') or '15')
 PROCHUB_WEBHOOK_SKIP_VERIFY = os.getenv('PROCHUB_WEBHOOK_SKIP_VERIFY', 'false').lower() in ('true', '1', 'yes')
 PROCHUB_CALLBACK_URL = os.getenv('PROCHUB_CALLBACK_URL', '')
-# Второй кабинет Prochub — Patriot local KZT (8.5%, xe+5). Пустые значения берутся из PROCHUB_*.
-PROCHUB_LOCAL_TRADER_USERNAME = os.getenv('PROCHUB_LOCAL_TRADER_USERNAME', 'patriot_local_kzt')
+# Второй кабинет Prochub. Пустое имя не используется. patriot_local_kzt сюда не ставить.
+PROCHUB_LOCAL_TRADER_USERNAME = os.getenv('PROCHUB_LOCAL_TRADER_USERNAME', '')
 PROCHUB_LOCAL_API_BASE = os.getenv('PROCHUB_LOCAL_API_BASE', '').rstrip('/')
 PROCHUB_LOCAL_API_KEY = os.getenv('PROCHUB_LOCAL_API_KEY', '')
 PROCHUB_LOCAL_SECRET_KEY = os.getenv('PROCHUB_LOCAL_SECRET_KEY', '')

@@ -20,10 +20,21 @@ def patriotpay_trader_username() -> str:
     return getattr(settings, "PATRIOTPAY_TRADER_USERNAME", "patriot1")
 
 
+def patriotpay_local_trader_username() -> str:
+    """Локальные C2C и PHONEKZT. Тот же PatriotPay, не Prochub."""
+    return (getattr(settings, "PATRIOTPAY_LOCAL_TRADER_USERNAME", None) or "").strip() or "patriot_local_kzt"
+
+
+def is_patriotpay_local_trader(trader) -> bool:
+    if trader is None or not getattr(trader, "user", None):
+        return False
+    return trader.user.username == patriotpay_local_trader_username()
+
+
 def is_patriotpay_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
-    return trader.user.username == patriotpay_trader_username()
+    return trader.user.username in (patriotpay_trader_username(), patriotpay_local_trader_username())
 
 
 def _parse_json_map(setting_name: str) -> dict[str, str]:
@@ -61,7 +72,19 @@ def patriotpay_payment_method_for(payment_system_name: str | None) -> str | None
     return _setting_for_ps("PATRIOTPAY_PAYIN_METHOD_MAP", "PATRIOTPAY_PAYIN_METHOD", payment_system_name)
 
 
-def patriotpay_payment_option_for(payment_system_name: str | None) -> str | None:
+def patriotpay_payment_option_for(payment_system_name: str | None, trader=None) -> str | None:
+    # Локальный кабинет: карта и телефон. Трансгран C2C/C2CKZT остаётся CROSS_BORDER.
+    if is_patriotpay_local_trader(trader):
+        ps = (payment_system_name or "").strip()
+        own = _parse_json_map("PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP")
+        if not own:
+            own = {"C2C": "TO_CARD", "PHONEKZT": "TO_PHONE_NUMBER"}
+        if ps and ps in own and str(own[ps]).strip():
+            return str(own[ps]).strip()
+        upper = ps.upper()
+        if upper == "PHONEKZT":
+            return "TO_PHONE_NUMBER"
+        return "TO_CARD"
     return _setting_for_ps("PATRIOTPAY_PAYIN_OPTION_MAP", "PATRIOTPAY_PAYIN_OPTION", payment_system_name)
 
 
@@ -657,7 +680,7 @@ def try_attach_patriotpay_session(pay_in: Any) -> bool | None:
         notification_token=session.notification_token,
         user_id=payer_user_id,
         payment_method=patriotpay_payment_method_for(ps_name),
-        payment_option=patriotpay_payment_option_for(ps_name),
+        payment_option=patriotpay_payment_option_for(ps_name, trader),
         cross_border_currency=patriotpay_cross_border_currency_for(ps_name, currency_sym),
         cross_border_requisite_type=patriotpay_cross_border_requisite_type_for(ps_name),
         success_url=(getattr(pay_in, "success_url", None) or None),

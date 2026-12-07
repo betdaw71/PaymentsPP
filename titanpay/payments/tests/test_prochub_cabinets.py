@@ -12,7 +12,7 @@ def _trader(username):
 
 @override_settings(
     PROCHUB_TRADER_USERNAME="prochub1",
-    PROCHUB_LOCAL_TRADER_USERNAME="patriot_local_kzt",
+    PROCHUB_LOCAL_TRADER_USERNAME="prochub_local",
     PROCHUB_API_KEY="main-key",
     PROCHUB_SECRET_KEY="main-secret",
     PROCHUB_MERCHANT_ID="main-merchant",
@@ -23,12 +23,18 @@ def _trader(username):
 class ProchubCabinetTests(SimpleTestCase):
     def test_both_traders_are_prochub(self):
         self.assertTrue(prh.is_prochub_trader(_trader("prochub1")))
-        self.assertTrue(prh.is_prochub_trader(_trader("patriot_local_kzt")))
+        self.assertTrue(prh.is_prochub_trader(_trader("prochub_local")))
         self.assertFalse(prh.is_prochub_trader(_trader("patriot1")))
+        self.assertFalse(prh.is_prochub_trader(_trader("patriot_local_kzt")))
 
     def test_cabinet_by_trader(self):
         self.assertEqual(prh._cabinet_of(_trader("prochub1")), "main")
-        self.assertEqual(prh._cabinet_of(_trader("patriot_local_kzt")), "local")
+        self.assertEqual(prh._cabinet_of(_trader("prochub_local")), "local")
+
+    @override_settings(PROCHUB_LOCAL_TRADER_USERNAME="patriot_local_kzt")
+    def test_patriot_local_is_not_a_prochub_cabinet(self):
+        self.assertEqual(prh.prochub_local_trader_username(), "")
+        self.assertFalse(prh.is_prochub_trader(_trader("patriot_local_kzt")))
 
     def test_local_falls_back_to_main_keys_but_keeps_own_merchant(self):
         self.assertEqual(prh._api_key("local"), "main-key")

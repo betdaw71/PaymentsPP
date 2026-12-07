@@ -1,17 +1,14 @@
-"""Patriot local KZT через Prochub API: отдельный трейдер patriot_local_kzt, C2C KZT + PHONEKZT.
+"""Patriot local KZT через PatriotPay API: трейдер patriot_local_kzt, C2C → TO_CARD, PHONEKZT → TO_PHONE_NUMBER.
 
-Зачем отдельный трейдер, а не метод на patriot1 / prochub1:
-  - xe-наценка PSP (PSP_XE_MARKUP_BY_TRADER) задаётся на трейдера, не на метод: local xe+5, трансгран xe+3;
-  - patriot1 ходит в PatriotPay API (трансгран), local идёт в Prochub-формат (/api/invoice-in);
-  - свой баланс/сверка, свой слот в каскаде «Каскады» и своя статистика.
+Хост api.patriotpay.club, те же PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY.
+Трансгран patriot1 остаётся CROSS_BORDER. В Prochub этот трейдер не ходит.
 
-.env (пустые значения берутся из PROCHUB_*, то есть общий кабинет):
-  PROCHUB_LOCAL_TRADER_USERNAME=patriot_local_kzt
-  PROCHUB_LOCAL_API_KEY=...        # если у local-кабинета свои ключи
-  PROCHUB_LOCAL_SECRET_KEY=...
-  PROCHUB_LOCAL_MERCHANT_ID=130455c9-51f7-4438-925f-7204eb85b8b3
-  PROCHUB_LOCAL_INVOICE_TYPE_MAP={"C2C":"CARD","PHONEKZT":"SBP"}   # по умолчанию берётся из PROCHUB_INVOICE_TYPE_MAP
+.env:
+  PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY — ключи api.patriotpay.club
+  PATRIOTPAY_LOCAL_TRADER_USERNAME=patriot_local_kzt
+  PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP={"C2C":"TO_CARD","PHONEKZT":"TO_PHONE_NUMBER"}
   PSP_XE_MARKUP_BY_TRADER: добавить "patriot_local_kzt":"1.05" (если переменная задана в .env)
+  PROCHUB_LOCAL_TRADER_USERNAME не должен быть patriot_local_kzt
 
 Dry-run (без записи, считает маржу по текущим local-мерчантам):
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_patriot_local_kzt.py
@@ -43,10 +40,10 @@ from basics.models import (
     TrafficType,
 )
 from merchant.models import Merchant
-from payments import prochub_client as prh
+from payments.patriotpay_client import patriotpay_local_trader_username
 
 APPLY = (os.environ.get("APPLY") or "").strip().lower() in {"1", "true", "yes"}
-USERNAME = prh.prochub_local_trader_username()
+USERNAME = patriotpay_local_trader_username()
 MDR_IN = Decimal(str(os.environ.get("MDR") or "8.50"))
 PSP_FLOAT = Decimal(os.environ.get("FLOAT_USDT") or "50000")
 AMOUNT = Decimal(os.environ.get("AMOUNT") or "11000")
@@ -147,12 +144,12 @@ def _margin_report(systems: list[PaymentSystem], trader: Trader | None) -> None:
 
 
 def run() -> None:
-    keys_ok = bool(prh._api_key("local") and prh._secret_key("local") and prh._merchant_id("local"))
+    api_key = (getattr(settings, "PATRIOTPAY_API_KEY", None) or "").strip()
+    secret = (getattr(settings, "PATRIOTPAY_SECRET_KEY", None) or "").strip()
+    base = (getattr(settings, "PATRIOTPAY_API_BASE", None) or "https://api.patriotpay.club").rstrip("/")
+    keys_ok = bool(api_key and secret)
     print(f"=== patriot local KZT {USERNAME} APPLY={int(APPLY)} keys_ok={int(keys_ok)} mdr_in={MDR_IN}% ===")
-    print(
-        f"api_key={int(bool(prh._api_key('local')))} secret={int(bool(prh._secret_key('local')))} "
-        f"merchant_id={prh._merchant_id('local') or '-'} base={prh._api_base('local')}"
-    )
+    print(f"api_key={int(bool(api_key))} secret={int(bool(secret))} base={base}")
     print(f"PSP_XE_MARKUP_BY_TRADER={getattr(settings, 'PSP_XE_MARKUP_BY_TRADER', '')}")
 
     kzt = Currency.objects.filter(symbol="KZT").first()
@@ -231,10 +228,10 @@ def run() -> None:
     trader = Trader.objects.select_related("team").get(pk=trader.pk)
     _margin_report(systems, trader)
     if not keys_ok:
-        print("\npay-in выключен: нет PROCHUB_LOCAL_* (или общих PROCHUB_*) кредов")
+        print("\npay-in выключен: нет PATRIOTPAY_API_KEY / PATRIOTPAY_SECRET_KEY")
     print(
-        "\nКаскад local KZT по умолчанию: astrum_local_kzt → prochub1 → "
-        f"{USERNAME}. Порядок меняется в Статистика → Каскады."
+        "\nКаскад local KZT: astrum_local_kzt → prochub1 → nexus_local_kzt → "
+        f"{USERNAME}. Заявки идут на {base}/api/merchant/invoices"
     )
     print("DONE")
 

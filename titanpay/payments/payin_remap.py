@@ -54,14 +54,15 @@ def local_kzt_cascade_for(merchant, payment_system) -> dict[str, int] | None:
         return None
     from payments.astrum_client import astrum_local_trader_username
     from payments.nexus_client import nexus_local_trader_username
-    from payments.prochub_client import prochub_local_trader_username, prochub_trader_username
+    from payments.patriotpay_client import patriotpay_local_trader_username
+    from payments.prochub_client import prochub_trader_username
 
     # Patriot local (8.5%) самый дорогой — по умолчанию последний. Nexus local (8%) перед ним.
     return {
         astrum_local_trader_username(): 1,
         prochub_trader_username(): 2,
         nexus_local_trader_username(): 3,
-        prochub_local_trader_username(): 4,
+        patriotpay_local_trader_username(): 4,
     }
 
 
@@ -70,15 +71,18 @@ def local_kzt_provider_groups(payment_system):
     from basics.models import PaymentDetailsGroup
     from payments.astrum_client import astrum_local_trader_username
     from payments.nexus_client import nexus_local_trader_username
+    from payments.patriotpay_client import patriotpay_local_trader_username
     from payments.prochub_client import prochub_local_trader_username, prochub_trader_username
 
+    names = [
+        astrum_local_trader_username(),
+        prochub_trader_username(),
+        nexus_local_trader_username(),
+        patriotpay_local_trader_username(),
+        prochub_local_trader_username(),
+    ]
     qs = PaymentDetailsGroup.objects.filter(
-        trader__user__username__in=[
-            astrum_local_trader_username(),
-            prochub_trader_username(),
-            nexus_local_trader_username(),
-            prochub_local_trader_username(),
-        ],
+        trader__user__username__in=[name for name in names if name],
         status=1,
         in_active=True,
         work_type="by_card",
