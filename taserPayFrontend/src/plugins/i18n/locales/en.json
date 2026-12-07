@@ -203,6 +203,7 @@
   "from_user": "From User",
   "frozen_balance": "Frozen Balance",
   "ftd": "FTD",
+  "solution_repeat": "repeat",
   "fz_block": "FZ Block",
   "general": {
     "about": "About"
@@ -672,6 +673,7 @@
     },
     "required": "The field is required",
     "unique": "{name} must be unique",
+    "solution_pair": "An active solution for this payment system and FTD already exists",
     "url": "URL is invalid"
   },
   "volume": "Volume",

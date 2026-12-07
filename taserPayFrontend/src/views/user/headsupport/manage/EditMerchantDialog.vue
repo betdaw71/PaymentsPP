@@ -2,7 +2,7 @@
 import { useTradeStore } from "@/stores/useTradeStore"
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
-import { requiredValidator, uniqueValidator } from "@validators"
+import { requiredValidator } from "@validators"
 import { paymentSystemLabel } from "@core/utils/formatters"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 
@@ -135,13 +135,66 @@ onMounted (
   },
 )
 
+const pairTaken = (paymentSystemId, ftd, exceptIndex = -1) => {
+  return data.value.fees.some ((fee, index) => {
+    return index !== exceptIndex
+      && fee.payment_system === paymentSystemId
+      && Boolean (fee.ftd) === Boolean (ftd)
+  })
+}
+
 const availablePaymentSystems = computed (() => {
   return paymentSystems.value.filter (item => {
-    return data.value.fees.filter (fee => {
-      return fee.payment_system === item.id
-    }).length === 0
+    return !(pairTaken (item.id, false) && pairTaken (item.id, true))
   })
 })
+
+const paymentSystemChoices = fee => {
+  if (fee.id)
+    return paymentSystems.value
+  const current = paymentSystems.value.filter (item => item.id === fee.payment_system)
+  const rest = availablePaymentSystems.value.filter (item => item.id !== fee.payment_system)
+
+  return [...current, ...rest]
+}
+
+const solutionPairValidator = index => {
+  const fee = data.value.fees[index]
+  if (!fee?.payment_system)
+    return true
+  if (!pairTaken (fee.payment_system, fee.ftd, index))
+    return true
+
+  return t ('validation.solution_pair')
+}
+
+const onPaymentSystemChange = (index, paymentSystemId) => {
+  const fee = data.value.fees[index]
+  if (!fee || fee.id || !paymentSystemId)
+    return
+  if (pairTaken (paymentSystemId, fee.ftd, index))
+    fee.ftd = !fee.ftd
+}
+
+const feeCardTitle = fee => {
+  const label = paymentSystemLabel (paymentSystems.value.find (item => item.id === fee.payment_system))
+  if (!label)
+    return ''
+
+  return `${label} · ${fee.ftd ? t ('ftd') : t ('solution_repeat')}`
+}
+
+const describeFeeError = error => {
+  if (typeof error === 'string')
+    return error
+  const raw = error?.error || error?.ftd || error?.detail || error?.message
+  if (Array.isArray (raw))
+    return raw.join (' ')
+  if (raw)
+    return String (raw)
+
+  return t ('validation.solution_pair')
+}
 
 const addPaymentSystem = () => {
   data.value.fees.push (structuredClone (toRaw (feeBase.value)))
@@ -209,6 +262,16 @@ const saveXeMarkup = index => {
 }
 
 const savePaymentSystem = index => {
+  const clash = solutionPairValidator (index)
+  if (clash !== true) {
+    snackbar.value = {
+      enabled: true,
+      type: 'error',
+      message: clash,
+    }
+
+    return
+  }
   data.value.fees[index].loading = true
   merchantStore.createMerchantFee ({
     ...data.value.fees[index],
@@ -225,7 +288,7 @@ const savePaymentSystem = index => {
       snackbar.value = {
         enabled: true,
         type: 'error',
-        message: error.message,
+        message: describeFeeError (error),
       }
       data.value.fees[index].loading = false
     },
@@ -284,7 +347,7 @@ const savePaymentSystem = index => {
                     flat
                   >
                     <VToolbarTitle>
-                      {{ paymentSystemLabel(paymentSystems.find(item => item.id === fee.payment_system)) || ($t('payment_system') + ` ${index + 1}`) }}
+                      {{ feeCardTitle(fee) || ($t('payment_system') + ` ${index + 1}`) }}
                     </VToolbarTitle>
                     <template #append>
                       <VBtn
@@ -414,9 +477,7 @@ const savePaymentSystem = index => {
                       >
                         <VSelect
                           v-model="fee.payment_system"
-                          :items="!fee.id ?
-                            [...availablePaymentSystems, ...paymentSystems.filter(item => item.id === fee.payment_system)]
-                            : paymentSystems"
+                          :items="paymentSystemChoices(fee)"
                           :item-title="paymentSystemLabel"
                           item-value="id"
                           :loading="paymentSystems.length === 0"
@@ -425,11 +486,12 @@ const savePaymentSystem = index => {
                           outlined
                           dense
                           :rules="[
-                            uniqueValidator (data.fees, index, 'payment_system', $t ('payment_system')),
+                            () => solutionPairValidator(index),
                             requiredValidator
                           ]"
                           scroll-strategy="close"
                           :disabled="fee.id"
+                          @update:model-value="onPaymentSystemChange(index, $event)"
                         />
                       </VCol>
                       <VCol
