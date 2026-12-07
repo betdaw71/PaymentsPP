@@ -3,6 +3,7 @@ import { useTradeStore } from "@/stores/useTradeStore"
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import { requiredValidator, uniqueValidator } from "@validators"
+import { paymentSystemLabel } from "@core/utils/formatters"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 
 const props = defineProps ({
@@ -283,7 +284,7 @@ const savePaymentSystem = index => {
                     flat
                   >
                     <VToolbarTitle>
-                      {{ $t ('payment_system') + ` ${index + 1}` }}
+                      {{ paymentSystemLabel(paymentSystems.find(item => item.id === fee.payment_system)) || ($t('payment_system') + ` ${index + 1}`) }}
                     </VToolbarTitle>
                     <template #append>
                       <VBtn
@@ -416,7 +417,7 @@ const savePaymentSystem = index => {
                           :items="!fee.id ?
                             [...availablePaymentSystems, ...paymentSystems.filter(item => item.id === fee.payment_system)]
                             : paymentSystems"
-                          item-title="name"
+                          :item-title="paymentSystemLabel"
                           item-value="id"
                           :loading="paymentSystems.length === 0"
                           :label="t ('payment_systems')"

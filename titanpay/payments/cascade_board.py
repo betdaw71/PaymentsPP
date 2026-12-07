@@ -291,7 +291,14 @@ def board(
         "scope": scope_name,
         "currencies": currency_list,
         "currency": wanted,
-        "payment_systems": [{"id": str(system.id), "name": system.name} for system in in_currency],
+        "payment_systems": [
+            {
+                "id": str(system.id),
+                "name": system.name,
+                "currency_symbol": symbol_of(system),
+            }
+            for system in in_currency
+        ],
         "payment_system": ps.name if ps else "",
         "payment_system_id": str(ps.id) if ps else "",
         "mode": "default",

@@ -1,5 +1,6 @@
 <script setup>
 import { useBaseStore } from '@/stores/useBaseStore'
+import { paymentSystemLabel } from '@core/utils/formatters'
 
 const baseStore = useBaseStore()
 
@@ -222,7 +223,7 @@ onMounted(() => load(false))
       <VSelect
         :model-value="psId"
         :items="systems"
-        item-title="name"
+        :item-title="paymentSystemLabel"
         item-value="id"
         label="Платёжная система"
         density="compact"

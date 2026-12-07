@@ -272,7 +272,7 @@ def get_pdgroup_creation_data(request, *args, **kwargs):
     )
     payment_systems = PaymentSystem.objects.filter(
         Q(sbp_compatible=True) | Q(name__in=bank_names)
-    ).distinct()
+    ).select_related("currency").distinct()
     traffic_types = TrafficType.objects.all()
 
     data = dict()

@@ -66,10 +66,11 @@ class PaymentSystemViewSet(viewsets.ModelViewSet):
     http_method_names = ['get']
 
     def get_queryset(self):
+        systems = PaymentSystem.objects.select_related("currency")
         if hasattr(self.request.user, 'trader'):
-            return PaymentSystem.objects.filter(currency=self.request.user.trader.currency)
+            return systems.filter(currency=self.request.user.trader.currency)
 
-        return PaymentSystem.objects.all()
+        return systems
 
 class TrafficTypeViewset(viewsets.ModelViewSet):
     lookup_field = 'id'

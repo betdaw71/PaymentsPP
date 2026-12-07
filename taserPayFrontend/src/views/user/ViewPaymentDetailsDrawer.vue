@@ -6,6 +6,7 @@ import {
 import { useTradeStore } from "@/stores/useTradeStore"
 import {
   capitalize, formatTimeDelta, formatTimeDeltaSeconds,
+  paymentSystemLabel,
   resolvePaymentDetailsStatusVariantAndIcon,
 } from "@core/utils/formatters"
 import { useAuthStore } from "@/stores/useAuthStore"
@@ -689,7 +690,7 @@ const switchSelection = (values, name, key) => {
                     v-model="itemData.payment_system"
                     :label="$t('payment_system')"
                     :items="options.payment_systems"
-                    item-title="name"
+                    :item-title="paymentSystemLabel"
                     item-value="id"
                     disabled
                     :rules="[

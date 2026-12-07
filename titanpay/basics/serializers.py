@@ -32,9 +32,15 @@ class TrafficTypeSerializer(serializers.ModelSerializer):
 
 
 class PaymentSystemSerializer(serializers.ModelSerializer):
+    currency_symbol = serializers.SerializerMethodField()
+
     class Meta:
         model = PaymentSystem
-        fields = ['id', 'name', 'currency', 'in_on', 'out_on']
+        fields = ['id', 'name', 'currency', 'currency_symbol', 'in_on', 'out_on']
+
+    def get_currency_symbol(self, obj):
+        currency = getattr(obj, "currency", None)
+        return getattr(currency, "symbol", None) or ""
 
 
 class BalanceSerializer(serializers.ModelSerializer):
