@@ -603,8 +603,8 @@ headers = {
           <li><code>Sber</code>, <code>C2C</code>, <code>C2CKZT</code> — <code>card_number</code>, <code>owner</code>, <code>bank</code></li>
           <li><code>SBP</code>, <code>SberPay</code> — <code>phone</code>, <code>owner</code>, <code>bank</code></li>
           <li><code>SberDep</code> — <code>deposit_number</code>, <code>bic</code>, <code>owner</code></li>
-          <li><code>OZONRUB</code> — <code>phone</code>, <code>owner</code>, <code>bank</code>. Валюта <code>RUB</code>. H2H: в ответе только реквизиты перевода, платёжная ссылка не отдаётся. Ориентир суммы 5&nbsp;000–150&nbsp;000.</li>
-          <li><code>QRKZTIP</code> — <code>qr_payload</code> (ссылка на QR), <code>owner</code>, <code>bank</code>. Валюта <code>KZT</code>. Ориентир суммы 4&nbsp;000–2&nbsp;000&nbsp;000. Мерчант передаёт один метод; выдача идёт с первого доступного пула.</li>
+          <li><code>OZONRUB</code> — <code>phone</code>, <code>owner</code>, <code>bank</code>. Валюта <code>RUB</code>. В ответе только реквизиты для перевода. Платёжная ссылка не передаётся. Сумма обычно от 5&nbsp;000 до 150&nbsp;000.</li>
+          <li><code>QRKZTIP</code> — <code>qr_payload</code>, <code>owner</code>, <code>bank</code>. Валюта <code>KZT</code>. <code>qr_payload</code> — ссылка на QR, её показывает плательщику. Сумма обычно от 4&nbsp;000 до 2&nbsp;000&nbsp;000.</li>
         </ul>
 
         <div class="alert alert-info">

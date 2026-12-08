@@ -333,8 +333,8 @@ headers = {
     add_bullet(doc, "Sber, C2C, C2CKZT — card_number, owner, bank")
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
-    add_bullet(doc, "OZONRUB — phone, owner, bank. Валюта RUB. Только реквизиты H2H, без платёжной ссылки. Сумма примерно 5000–150000.")
-    add_bullet(doc, "QRKZTIP — qr_payload (ссылка на QR), owner, bank. Валюта KZT. Сумма примерно 4000–2000000. Один метод в запросе, выдаётся первый доступный QR.")
+    add_bullet(doc, "OZONRUB — phone, owner, bank. Валюта RUB. Только реквизиты для перевода, без платёжной ссылки. Сумма обычно 5000–150000.")
+    add_bullet(doc, "QRKZTIP — qr_payload, owner, bank. Валюта KZT. qr_payload — ссылка на QR для плательщика. Сумма обычно 4000–2000000.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)
     add_para(
