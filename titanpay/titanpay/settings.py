@@ -294,7 +294,7 @@ KZT_C2C_BANK_PS_NAMES = os.getenv(
 )
 # Глобальная наценка XE USD/KZT (пусто = +5%). Пер-PS перекрывает: XE_KZT_MARKUP_BY_PS.
 XE_KZT_MARKUP = os.getenv('XE_KZT_MARKUP', '')
-XE_KZT_MARKUP_BY_PS = os.getenv('XE_KZT_MARKUP_BY_PS', '{"Vietcombank":"1.04"}')
+XE_KZT_MARKUP_BY_PS = os.getenv('XE_KZT_MARKUP_BY_PS', '{"Vietcombank":"1.04","QRKZTIP":"1.04"}')
 # JSON: username мерчанта → своя XE-наценка (не трогает глобальный курс PS).
 # Пример: pandapay xe+4 при общем C2CKZT xe+5 → {"pandapay":"1.04"}
 XE_KZT_MARKUP_BY_MERCHANT = os.getenv(
@@ -317,6 +317,7 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
     '"layerone1":"1.02","prochub1":"1.02","nexus1":"1.04","plutus1":"1.03",'
     '"astrum_kzt":"1.03","astrum_local_kzt":"1.03","patriot_local_kzt":"1.05",'
     '"nexus_local_kzt":"1.05",'
+    '"grx_kzt_qr":"1.04",'
     '"resdfe":"1.04","resdfe1":"1.04"}',
 )
 
@@ -840,6 +841,28 @@ SYNDICATE_TRADER_USERNAME = os.getenv('SYNDICATE_TRADER_USERNAME', 'syndicate1')
 SYNDICATE_BANK_MAP = os.getenv('SYNDICATE_BANK_MAP', '')
 SYNDICATE_DEFAULT_BANK = os.getenv('SYNDICATE_DEFAULT_BANK', 'any-bank')
 SYNDICATE_WEBHOOK_SKIP_VERIFY = os.getenv('SYNDICATE_WEBHOOK_SKIP_VERIFY', 'false').lower() in ('true', '1', 'yes')
+
+# GRX / haxc7hbi. Two shops. Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/grx/
+# Payment method strings are not in the public PDF — override when GRX confirms them.
+GRX_API_BASE = os.getenv('GRX_API_BASE', 'https://q5jt.haxc7hbi.com/api').rstrip('/')
+GRX_SSO_BASE = os.getenv('GRX_SSO_BASE', 'https://sso.haxc7hbi.com').rstrip('/')
+GRX_RAPIRA_RATES_URL = os.getenv('GRX_RAPIRA_RATES_URL', 'https://api.rapira.net/open/market/rates')
+GRX_WEBHOOK_IP_CHECK = os.getenv('GRX_WEBHOOK_IP_CHECK', '1')
+GRX_WEBHOOK_IPS = os.getenv('GRX_WEBHOOK_IPS', '')
+GRX_OZON_PS_NAME = os.getenv('GRX_OZON_PS_NAME', 'OZONRUB')
+GRX_OZON_TRADER_USERNAME = os.getenv('GRX_OZON_TRADER_USERNAME', 'grx_ozon')
+GRX_OZON_PAYMENT_METHOD = os.getenv('GRX_OZON_PAYMENT_METHOD', 'Ozon')
+GRX_OZON_TOKEN_ACCESS = os.getenv('GRX_OZON_TOKEN_ACCESS', '')
+GRX_OZON_LOGIN = os.getenv('GRX_OZON_LOGIN', '')
+GRX_OZON_OTP = os.getenv('GRX_OZON_OTP', '')
+GRX_OZON_SIGN_KEY = os.getenv('GRX_OZON_SIGN_KEY', '')
+GRX_KZT_QR_PS_NAME = os.getenv('GRX_KZT_QR_PS_NAME', 'QRKZTIP')
+GRX_KZT_QR_TRADER_USERNAME = os.getenv('GRX_KZT_QR_TRADER_USERNAME', 'grx_kzt_qr')
+GRX_KZT_QR_PAYMENT_METHOD = os.getenv('GRX_KZT_QR_PAYMENT_METHOD', 'QR_KZT_IP')
+GRX_KZT_QR_TOKEN_ACCESS = os.getenv('GRX_KZT_QR_TOKEN_ACCESS', '')
+GRX_KZT_QR_LOGIN = os.getenv('GRX_KZT_QR_LOGIN', '')
+GRX_KZT_QR_OTP = os.getenv('GRX_KZT_QR_OTP', '')
+GRX_KZT_QR_SIGN_KEY = os.getenv('GRX_KZT_QR_SIGN_KEY', '')
 
 # Melbet KZT ledger: usernames with C2CKZT settlement (prod + melbet_test sandbox)
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')

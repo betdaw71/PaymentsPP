@@ -64,6 +64,7 @@ def is_psp_trader(trader) -> bool:
     from payments import prochub_client as prhc
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
+    from payments import grx_client as grxc
 
     return (
         fc.is_fairpay_trader(trader)
@@ -83,6 +84,7 @@ def is_psp_trader(trader) -> bool:
         or prhc.is_prochub_trader(trader)
         or nxc.is_nexus_trader(trader)
         or pric.is_prisma_trader(trader)
+        or grxc.is_grx_trader(trader)
     )
 
 
@@ -1019,6 +1021,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
     from payments import prochub_client as prhc
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
+    from payments import grx_client as grxc
 
     for getter in (
         fc.fairpay_requisite_for_payin,
@@ -1038,6 +1041,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
         prhc.prochub_requisite_for_payin,
         pric.prisma_requisite_for_payin,
         nxc.nexus_requisite_for_payin,
+        grxc.grx_requisite_for_payin,
     ):
         req = getter(pay_in)
         if requisite_payload_has_fields(req):
@@ -1063,6 +1067,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     from payments import prochub_client as prhc
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
+    from payments import grx_client as grxc
 
     representation = fc.enrich_payin_payment_details(representation, pay_in)
     representation = ec.enrich_payin_payment_details(representation, pay_in)
@@ -1073,7 +1078,8 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     representation = pltc.enrich_payin_payment_details(representation, pay_in)
     representation = asc.enrich_payin_payment_details(representation, pay_in)
     representation = syc.enrich_payin_payment_details(representation, pay_in)
-    return nxc.enrich_payin_payment_details(
+    return grxc.enrich_payin_payment_details(
+        nxc.enrich_payin_payment_details(
         pric.enrich_payin_payment_details(
             prhc.enrich_payin_payment_details(
                 ppc2.enrich_payin_payment_details(
@@ -1093,6 +1099,8 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
             ),
             pay_in,
         ),
+        pay_in,
+    ),
         pay_in,
     )
 
@@ -1174,6 +1182,7 @@ def _psp_provider_for_trader(trader):
     from payments import prochub_client as prhc
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
+    from payments import grx_client as grxc
 
     if pc.is_protocol_trader(trader):
         return "protocol", pc.try_attach_protocol_session
@@ -1201,6 +1210,8 @@ def _psp_provider_for_trader(trader):
         return "plutus", pltc.try_attach_plutus_session
     if asc.is_astrum_trader(trader):
         return "astrum", asc.try_attach_astrum_session
+    if grxc.is_grx_trader(trader):
+        return "grx", grxc.try_attach_grx_session
     if syc.is_syndicate_trader(trader):
         return "syndicate", syc.try_attach_syndicate_session
     if fc.is_fairpay_trader(trader):
@@ -1765,6 +1776,7 @@ def cancel_psp_if_linked(pay_in: Any) -> None:
     from payments import prochub_client as prhc
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
+    from payments import grx_client as grxc
 
     fc.fairpay_cancel_if_linked(pay_in)
     ec.expayone_cancel_if_linked(pay_in)
@@ -1783,6 +1795,7 @@ def cancel_psp_if_linked(pay_in: Any) -> None:
     prhc.prochub_cancel_if_linked(pay_in)
     nxc.nexus_cancel_if_linked(pay_in)
     pric.prisma_cancel_if_linked(pay_in)
+    grxc.grx_cancel_if_linked(pay_in)
 
 
 def _norm_webhook_status(raw) -> str:

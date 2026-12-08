@@ -1,0 +1,508 @@
+"""GRX / haxc7hbi H2H: POST /trades/make, header token_access.
+
+Two shops:
+  ozon   — RUB Ozon H2H, trader MDR 10.5%, USDT/RUB from Rapira sell
+  kzt_qr — KZT QR ИП, trader MDR 9%, XE +4
+
+The public method list does not name a local Ozon RUB method or a KZT QR-IP
+method. Defaults are GRX_OZON_PAYMENT_METHOD=Ozon and
+GRX_KZT_QR_PAYMENT_METHOD=QR_KZT_IP and must be replaced with the strings
+the shop actually accepts.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import struct
+import time
+from decimal import Decimal
+from typing import Any
+
+import requests
+from django.conf import settings
+from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
+
+CABINET_OZON = "ozon"
+CABINET_KZT_QR = "kzt_qr"
+
+_SUCCESS_STATUSES = {"closed"}
+_FAIL_STATUSES = {
+    "cancelled user",
+    "cancelled timeout",
+    "cancelled duplicate",
+    "cancelled trader",
+    "cancelled merchant",
+}
+_WEBHOOK_IPS = {
+    "157.180.127.109",
+    "89.167.33.180",
+    "65.21.185.227",
+    "37.27.25.21",
+    "65.108.62.88",
+    "37.27.32.128",
+}
+
+
+def _norm_status(raw) -> str:
+    return " ".join(str(raw or "").strip().lower().replace("_", " ").split())
+
+
+def grx_api_base() -> str:
+    return (getattr(settings, "GRX_API_BASE", None) or "https://q5jt.haxc7hbi.com/api").rstrip("/")
+
+
+def grx_sso_base() -> str:
+    return (getattr(settings, "GRX_SSO_BASE", None) or "https://sso.haxc7hbi.com").rstrip("/")
+
+
+def grx_callback_url() -> str:
+    base = (getattr(settings, "PUBLIC_API_URL", None) or "https://api.avapay.net").rstrip("/")
+    return f"{base}/api/v1/webhooks/psp/grx/"
+
+
+def _cabinet_spec(cabinet: str) -> dict[str, str]:
+    key = (cabinet or CABINET_OZON).strip().lower()
+    if key in {CABINET_KZT_QR, "kzt", "qr"}:
+        return {
+            "id": CABINET_KZT_QR,
+            "token_setting": "GRX_KZT_QR_TOKEN_ACCESS",
+            "login_setting": "GRX_KZT_QR_LOGIN",
+            "otp_setting": "GRX_KZT_QR_OTP",
+            "sign_setting": "GRX_KZT_QR_SIGN_KEY",
+            "method_setting": "GRX_KZT_QR_PAYMENT_METHOD",
+            "method_default": "QR_KZT_IP",
+            "username_setting": "GRX_KZT_QR_TRADER_USERNAME",
+            "username_default": "grx_kzt_qr",
+            "currency": "KZT",
+        }
+    return {
+        "id": CABINET_OZON,
+        "token_setting": "GRX_OZON_TOKEN_ACCESS",
+        "login_setting": "GRX_OZON_LOGIN",
+        "otp_setting": "GRX_OZON_OTP",
+        "sign_setting": "GRX_OZON_SIGN_KEY",
+        "method_setting": "GRX_OZON_PAYMENT_METHOD",
+        "method_default": "Ozon",
+        "username_setting": "GRX_OZON_TRADER_USERNAME",
+        "username_default": "grx_ozon",
+        "currency": "RUB",
+    }
+
+
+def grx_trader_username(cabinet: str = CABINET_OZON) -> str:
+    spec = _cabinet_spec(cabinet)
+    return (getattr(settings, spec["username_setting"], None) or spec["username_default"]).strip()
+
+
+def grx_trader_usernames() -> set[str]:
+    return {grx_trader_username(CABINET_OZON), grx_trader_username(CABINET_KZT_QR)}
+
+
+def is_grx_trader(trader) -> bool:
+    if trader is None:
+        return False
+    user = getattr(trader, "user", None)
+    name = (getattr(user, "username", None) or "").strip()
+    return name in grx_trader_usernames()
+
+
+def grx_cabinet_for_trader(trader) -> str | None:
+    user = getattr(trader, "user", None)
+    name = (getattr(user, "username", None) or "").strip()
+    if name == grx_trader_username(CABINET_OZON):
+        return CABINET_OZON
+    if name == grx_trader_username(CABINET_KZT_QR):
+        return CABINET_KZT_QR
+    return None
+
+
+def grx_payment_method(cabinet: str) -> str:
+    spec = _cabinet_spec(cabinet)
+    return (getattr(settings, spec["method_setting"], None) or spec["method_default"]).strip()
+
+
+def _setting(name: str) -> str:
+    return (getattr(settings, name, None) or "").strip()
+
+
+def totp_code(secret: str, *, now: int | None = None, digits: int = 6, period: int = 30) -> str:
+    raw = (secret or "").strip().replace(" ", "").upper()
+    pad = "=" * ((8 - len(raw) % 8) % 8)
+    key = base64.b32decode(raw + pad, casefold=True)
+    counter = int((now if now is not None else time.time()) // period)
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return str(code % (10**digits)).zfill(digits)
+
+
+def _otp_value(raw: str) -> str:
+    value = (raw or "").strip()
+    if value.isdigit() and len(value) in {6, 8}:
+        return value
+    if not value:
+        return ""
+    return totp_code(value)
+
+
+def _pick(data: dict, *keys: str) -> str:
+    for key in keys:
+        val = data.get(key)
+        if val:
+            return str(val).strip()
+    return ""
+
+
+def grx_login(cabinet: str) -> tuple[str, str]:
+    """SSO POST /login. Returns (token_access, sign_key). Empty strings if not configured."""
+    spec = _cabinet_spec(cabinet)
+    login = _setting(spec["login_setting"])
+    otp_raw = _setting(spec["otp_setting"])
+    if not login or not otp_raw:
+        return "", ""
+    body = {"login": login, "otp": _otp_value(otp_raw)}
+    url = f"{grx_sso_base()}/login"
+    try:
+        response = requests.post(url, json=body, timeout=20)
+    except requests.RequestException as exc:
+        logger.warning("GRX SSO login failed cabinet=%s: %s", cabinet, exc)
+        return "", ""
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict) or response.status_code >= 400:
+        logger.warning("GRX SSO login HTTP %s cabinet=%s", response.status_code, cabinet)
+        return "", ""
+    token = _pick(data, "token_access", "tokenAccess", "access_token", "token")
+    sign = _pick(data, "sign_key", "signKey", "sign")
+    return token, sign
+
+
+def grx_token_access(cabinet: str) -> str:
+    spec = _cabinet_spec(cabinet)
+    static = _setting(spec["token_setting"])
+    cache_key = f"grx:token:{spec['id']}"
+    cached = cache.get(cache_key)
+    if isinstance(cached, str) and cached:
+        return cached
+    if static:
+        cache.set(cache_key, static, 60 * 60 * 17)
+        return static
+    token, sign = grx_login(cabinet)
+    if token:
+        cache.set(cache_key, token, 60 * 60 * 17)
+        if sign:
+            cache.set(f"grx:sign:{spec['id']}", sign, 60 * 60 * 17)
+        return token
+    return ""
+
+
+def _headers(cabinet: str) -> dict[str, str]:
+    token = grx_token_access(cabinet)
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if token:
+        headers["token_access"] = token
+    return headers
+
+
+def _trace(pay_in, direction: str, body: dict, *, url: str = "", note: str = "") -> None:
+    if pay_in is None:
+        return
+    try:
+        from payments.payin_trace import trace_log
+
+        trace_log(pay_in=pay_in, direction=direction, body=body, http_method="POST", url=url, note=note)
+    except Exception:
+        logger.debug("GRX trace skipped", exc_info=True)
+
+
+def grx_create_trade(
+    *,
+    cabinet: str,
+    amount,
+    merchant_payment_id: str,
+    customer_id: str,
+    currency: str,
+    sub_merchant_id: str = "",
+    pay_in: Any = None,
+) -> tuple[bool, dict]:
+    token = grx_token_access(cabinet)
+    if not token:
+        return False, {"error": "grx_token_missing", "cabinet": cabinet}
+    method = grx_payment_method(cabinet)
+    dec = Decimal(str(amount))
+    amount_out: int | float = int(dec) if dec == dec.to_integral_value() else float(dec)
+    payload = {
+        "amount": amount_out,
+        "currency_code": (currency or _cabinet_spec(cabinet)["currency"]).upper(),
+        "crypto_currency_code": "USDT",
+        "payment_method": method,
+        "customer_id": customer_id,
+        "merchant_payment_id": merchant_payment_id,
+    }
+    if sub_merchant_id:
+        payload["sub_merchant_id"] = sub_merchant_id
+    url = f"{grx_api_base()}/trades/make"
+    from payments.payin_trace import Direction
+
+    _trace(pay_in, Direction.GRX_OUT_REQUEST, payload, url=url, note=cabinet)
+    try:
+        response = requests.post(url, json=payload, headers=_headers(cabinet), timeout=25)
+    except requests.RequestException as exc:
+        err = {"error": "grx_request_failed", "detail": str(exc)}
+        _trace(pay_in, Direction.GRX_OUT_RESPONSE, err, url=url, note=cabinet)
+        return False, err
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"raw": (response.text or "")[:2000]}
+    if not isinstance(data, dict):
+        data = {"payload": data}
+    _trace(pay_in, Direction.GRX_OUT_RESPONSE, data, url=url, note=f"http={response.status_code}")
+    if response.status_code >= 400 or data.get("error"):
+        return False, data
+    status = _norm_status(data.get("status"))
+    if status and status != "opened":
+        return False, data
+    return True, data
+
+
+def grx_cancel_trade(*, cabinet: str, provider_id: str, pay_in: Any = None) -> tuple[bool, dict]:
+    if not provider_id or not grx_token_access(cabinet):
+        return False, {"error": "grx_cancel_skipped"}
+    url = f"{grx_api_base()}/trades/{provider_id}/cancel"
+    try:
+        response = requests.post(url, headers=_headers(cabinet), timeout=20)
+    except requests.RequestException as exc:
+        return False, {"error": str(exc)}
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"raw": (response.text or "")[:500]}
+    if not isinstance(data, dict):
+        data = {"payload": data}
+    return response.status_code < 400 and not data.get("error"), data
+
+
+def grx_webhook_outcome(body: dict | None) -> str | None:
+    if not isinstance(body, dict):
+        return None
+    kind = _norm_status(body.get("type") or body.get("callback_type"))
+    if kind == "correction":
+        return None
+    status = _norm_status(body.get("status"))
+    if status in _SUCCESS_STATUSES:
+        return "success"
+    if status in _FAIL_STATUSES or status.startswith("cancelled"):
+        return "fail"
+    return None
+
+
+def grx_webhook_ip_allowed(remote_addr: str | None) -> bool:
+    flag = str(getattr(settings, "GRX_WEBHOOK_IP_CHECK", "1")).strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return True
+    ip = (remote_addr or "").strip()
+    if "," in ip:
+        ip = ip.split(",")[0].strip()
+    extra = str(getattr(settings, "GRX_WEBHOOK_IPS", "") or "")
+    allowed = set(_WEBHOOK_IPS)
+    allowed.update(part.strip() for part in extra.split(",") if part.strip())
+    return ip in allowed
+
+
+def _digits(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def grx_map_requisite(body: dict | None) -> dict:
+    if not isinstance(body, dict):
+        return {}
+    pan = str(body.get("pan") or "").strip()
+    phone = str(body.get("phone") or "").strip()
+    owner = str(body.get("seller_name") or body.get("name_holder") or body.get("owner") or "").strip() or "—"
+    banks = body.get("support_banks") or body.get("support_bank") or body.get("bank")
+    if isinstance(banks, list):
+        bank = ", ".join(str(item) for item in banks if item) or "Ozon"
+    else:
+        bank = str(banks or "").strip() or "—"
+    qr_link = str(body.get("qr_link") or body.get("deep_link") or "").strip()
+    qr_data = str(body.get("qr_data") or body.get("emv_co_qr") or "").strip()
+    digits = _digits(pan)
+    out: dict[str, str] = {"owner": owner, "bank": bank}
+    if qr_data:
+        out["qr_payload"] = qr_data
+    if qr_link:
+        out["payment_form_url"] = qr_link
+        if not qr_data and (qr_link.startswith("http") or "nspk" in qr_link.lower()):
+            out["qr_payload"] = qr_link
+    if phone and not digits:
+        formatted = phone if phone.startswith("+") else f"+{ _digits(phone)}"
+        out["phone"] = formatted
+        return out
+    if len(digits) >= 16:
+        out["card_number"] = digits[:19]
+        return out
+    if 10 <= len(digits) <= 15:
+        out["phone"] = f"+{digits}"
+        return out
+    if pan.startswith("http") or "nspk" in pan.lower():
+        out["payment_form_url"] = pan
+        out["qr_payload"] = pan
+        return out
+    if qr_data or qr_link:
+        return out
+    return {}
+
+
+def grx_requisite_for_payin(pay_in: Any) -> dict | None:
+    from payments.models import GrxPayInSession
+    from payments.psp_payin import requisite_payload_has_fields
+
+    session = GrxPayInSession.objects.filter(pay_in_id=pay_in.pk).first()
+    if session is None:
+        return None
+    req = grx_map_requisite(session.create_response or {})
+    return req if requisite_payload_has_fields(req) else None
+
+
+def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
+    req = grx_requisite_for_payin(pay_in)
+    if req:
+        representation["payment_details"] = req
+    return representation
+
+
+def try_attach_grx_session(pay_in: Any) -> bool | None:
+    from payments.models import GrxPayInSession
+    from payments.psp_payin import payin_routed_group_matches_ps, requisite_payload_has_fields
+
+    if pay_in.order is None or pay_in.order.payment_details is None:
+        return None
+    trader = pay_in.order.payment_details.group.trader
+    cabinet = grx_cabinet_for_trader(trader)
+    if cabinet is None:
+        return None
+    if not payin_routed_group_matches_ps(pay_in):
+        return False
+
+    external_id = str(pay_in.id)
+    currency = ""
+    if pay_in.currency:
+        currency = (pay_in.currency.symbol or "").strip().upper()
+    merchant_name = ""
+    solution = getattr(pay_in.order, "solution", None)
+    merchant = getattr(solution, "merchant", None) if solution is not None else None
+    user = getattr(merchant, "user", None) if merchant is not None else None
+    merchant_name = (getattr(user, "username", None) or "").strip()
+    customer = ""
+    client = getattr(pay_in, "client", None)
+    if client is not None:
+        customer = str(getattr(client, "client_id", None) or getattr(client, "id", None) or "")
+    if not customer:
+        customer = f"cust-{external_id}"
+
+    session, _ = GrxPayInSession.objects.get_or_create(
+        pay_in=pay_in,
+        defaults={"external_id": external_id, "cabinet": cabinet, "create_response": {}, "last_webhook_payload": {}},
+    )
+    session.external_id = external_id
+    session.cabinet = cabinet
+    session.save(update_fields=["external_id", "cabinet", "updated_at"])
+
+    ok, data = grx_create_trade(
+        cabinet=cabinet,
+        amount=pay_in.amount,
+        merchant_payment_id=external_id,
+        customer_id=customer[:128],
+        currency=currency,
+        sub_merchant_id=merchant_name,
+        pay_in=pay_in,
+    )
+    session.create_response = data if isinstance(data, dict) else {"payload": data}
+    session.provider_trade_id = str((session.create_response or {}).get("id") or "")
+    session.save(update_fields=["create_response", "provider_trade_id", "updated_at"])
+    if not ok:
+        logger.error("GRX create trade failed PayIn=%s cabinet=%s", pay_in.id, cabinet)
+        return False
+    req = grx_map_requisite(session.create_response)
+    if not requisite_payload_has_fields(req):
+        session.create_response = {"error": "no_payment_detail_in_response", "upstream": session.create_response}
+        session.save(update_fields=["create_response", "updated_at"])
+        logger.error("GRX: no requisite PayIn=%s", pay_in.id)
+        return False
+    return True
+
+
+def grx_cancel_if_linked(pay_in: Any) -> None:
+    from payments.models import GrxPayInSession
+
+    try:
+        session = GrxPayInSession.objects.get(pay_in=pay_in)
+    except GrxPayInSession.DoesNotExist:
+        return
+    if not session.provider_trade_id:
+        return
+    ok, data = grx_cancel_trade(cabinet=session.cabinet or CABINET_OZON, provider_id=session.provider_trade_id, pay_in=pay_in)
+    if not ok:
+        logger.warning("GRX cancel failed PayIn=%s: %s", pay_in.id, data)
+
+
+def resolve_grx_webhook_session(*, merchant_payment_id: str | None, provider_id: str | None):
+    from payments.models import GrxPayInSession
+
+    if merchant_payment_id:
+        session = GrxPayInSession.objects.filter(external_id=str(merchant_payment_id)).select_related("pay_in").first()
+        if session is not None:
+            return session
+    if provider_id:
+        return GrxPayInSession.objects.filter(provider_trade_id=str(provider_id)).select_related("pay_in").first()
+    return None
+
+
+def fetch_rapira_usdt_rub() -> Decimal | None:
+    import urllib.request
+
+    url = (getattr(settings, "GRX_RAPIRA_RATES_URL", None) or "https://api.rapira.net/open/market/rates").strip()
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        return parse_rapira_usdt_rub(payload)
+    except Exception:
+        logger.warning("Rapira USDT/RUB fetch failed", exc_info=True)
+        return None
+
+
+def parse_rapira_usdt_rub(payload) -> Decimal | None:
+    rows = payload
+    if isinstance(payload, dict):
+        rows = payload.get("data") or payload.get("result") or payload.get("rates") or []
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("symbol") or row.get("pair") or row.get("name") or "").upper().replace("-", "/")
+        if symbol not in {"USDT/RUB", "USDTRUB"} and "USDT" not in symbol:
+            continue
+        if "RUB" not in symbol and symbol not in {"USDT/RUB", "USDTRUB"}:
+            continue
+        for key in ("askPrice", "ask", "sell", "close", "price", "rate"):
+            raw = row.get(key)
+            if raw in (None, ""):
+                continue
+            try:
+                rate = Decimal(str(raw))
+            except Exception:
+                continue
+            if rate > 0:
+                return rate.quantize(Decimal("0.001"))
+    return None

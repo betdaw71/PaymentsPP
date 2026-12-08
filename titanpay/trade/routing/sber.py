@@ -204,7 +204,7 @@ class SberRouting:
             )
             if ps_name in {"PHONEKGS", "PHONEKZT"}:
                 available_details = details_base.exclude(phone__isnull=True).exclude(phone="")
-            elif ps_name == "QRKGS":
+            elif ps_name in {"QRKGS", "QRKZTIP"}:
                 # Живые ELQR: qr_payload и/или телефон; PSP — карта-заглушка.
                 available_details = details_base.filter(
                     Q(qr_payload__isnull=False) & ~Q(qr_payload="")

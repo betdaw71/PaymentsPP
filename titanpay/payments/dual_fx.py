@@ -28,6 +28,7 @@ _PSP_USERNAME_SETTINGS = (
     ("BITZONE_TRADER_USERNAME", "bitzone1"),
     ("ASTRUM_TRADER_USERNAME", "astrum_kzt"),
     ("ASTRUM_LOCAL_TRADER_USERNAME", "astrum_local_kzt"),
+    ("GRX_KZT_QR_TRADER_USERNAME", "grx_kzt_qr"),
 )
 
 

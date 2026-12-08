@@ -312,6 +312,9 @@ class Direction:
     PAYPLAT_OUT_REQUEST = "payplat_out_request"
     PAYPLAT_OUT_RESPONSE = "payplat_out_response"
     PAYPLAT_WEBHOOK = "payplat_webhook"
+    GRX_OUT_REQUEST = "grx_out_request"
+    GRX_OUT_RESPONSE = "grx_out_response"
+    GRX_WEBHOOK = "grx_webhook"
     MERCHANT_CALLBACK = "merchant_callback"
 
 

@@ -139,6 +139,8 @@ def _psp_trader_usernames() -> list[str]:
         "PROCHUB_LOCAL_TRADER_USERNAME",
         "NEXUS_TRADER_USERNAME",
         "NEXUS_LOCAL_TRADER_USERNAME",
+        "GRX_OZON_TRADER_USERNAME",
+        "GRX_KZT_QR_TRADER_USERNAME",
     ):
         val = (getattr(settings, key, None) or "").strip()
         if val:
@@ -218,6 +220,16 @@ def update_ps():
                     source = f"{kzt_p2p_name} (near current)"
                 ps.update_rate(kzt_rate)
                 logging.info("KZT rate %s (%s): %s", ps.name, source, kzt_rate)
+            elif currency == "RUB" and (ps.name or "").strip().upper() == "OZONRUB":
+                from payments.grx_client import fetch_rapira_usdt_rub
+
+                rapira = fetch_rapira_usdt_rub()
+                if rapira is not None:
+                    ps.update_rate(rapira)
+                    logging.info("OZONRUB Rapira rate: %s", rapira)
+                elif rub_rate is not None:
+                    logging.warning("OZONRUB Rapira unavailable, keeping Bybit rate %s", rub_rate)
+                    ps.update_rate(rub_rate)
             elif currency == "RUB" and rub_rate is not None:
                 ps.update_rate(rub_rate)
         except Exception:

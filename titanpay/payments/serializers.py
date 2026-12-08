@@ -47,7 +47,7 @@ def merchant_payin_payment_details(pay_in) -> dict:
 def get_in_ps_serializer(payment_system_name):
     name = (payment_system_name or "").strip().upper()
     # Melbet local KGS: QR (ELQR payload), phone, card.
-    if name == "QRKGS":
+    if name in {"QRKGS", "QRKZTIP"}:
         return PaymentDetailsQrKgsSerializer
     if name in {"PHONEKGS", "PHONEKZT"}:
         return PaymentDetailsSberPaySerializer

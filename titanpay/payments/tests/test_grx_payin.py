@@ -1,0 +1,63 @@
+from decimal import Decimal
+
+from django.test import SimpleTestCase, override_settings
+
+from payments.grx_client import (
+    grx_map_requisite,
+    grx_payment_method,
+    grx_webhook_ip_allowed,
+    grx_webhook_outcome,
+    parse_rapira_usdt_rub,
+    totp_code,
+)
+
+
+class GrxMappingTests(SimpleTestCase):
+    def test_card_pan(self):
+        req = grx_map_requisite(
+            {"status": "opened", "pan": "2200123412341234", "seller_name": "Ivan", "support_banks": ["Ozon"]}
+        )
+        self.assertEqual(req["card_number"], "2200123412341234")
+        self.assertEqual(req["owner"], "Ivan")
+        self.assertEqual(req["bank"], "Ozon")
+
+    def test_phone_pan(self):
+        req = grx_map_requisite({"pan": "+79991234567", "seller_name": "Petr"})
+        self.assertEqual(req["phone"], "+79991234567")
+
+    def test_qr_link(self):
+        req = grx_map_requisite({"qr_link": "https://pay.example/qr", "qr_data": "000201", "seller_name": "IP"})
+        self.assertEqual(req["qr_payload"], "000201")
+        self.assertEqual(req["payment_form_url"], "https://pay.example/qr")
+
+    def test_closed_is_success_paid_is_pending(self):
+        self.assertEqual(grx_webhook_outcome({"status": "closed"}), "success")
+        self.assertIsNone(grx_webhook_outcome({"status": "paid"}))
+        self.assertIsNone(grx_webhook_outcome({"status": "opened"}))
+        self.assertEqual(grx_webhook_outcome({"status": "cancelled timeout"}), "fail")
+        self.assertIsNone(grx_webhook_outcome({"type": "correction", "status": "closed"}))
+
+    def test_webhook_ip(self):
+        self.assertTrue(grx_webhook_ip_allowed("157.180.127.109"))
+        self.assertFalse(grx_webhook_ip_allowed("1.2.3.4"))
+
+    @override_settings(GRX_WEBHOOK_IP_CHECK="0")
+    def test_webhook_ip_can_be_disabled(self):
+        self.assertTrue(grx_webhook_ip_allowed("1.2.3.4"))
+
+    def test_rapira_ask(self):
+        rate = parse_rapira_usdt_rub(
+            {"data": [{"symbol": "USDT/RUB", "askPrice": "92.150", "bidPrice": "91.900", "close": "92.000"}]}
+        )
+        self.assertEqual(rate, Decimal("92.150"))
+
+    def test_totp_stable(self):
+        code = totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000)
+        self.assertEqual(len(code), 6)
+        self.assertTrue(code.isdigit())
+        self.assertEqual(code, totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000))
+
+    @override_settings(GRX_OZON_PAYMENT_METHOD="Ozon_H2H", GRX_KZT_QR_PAYMENT_METHOD="QR_IP")
+    def test_methods_from_settings(self):
+        self.assertEqual(grx_payment_method("ozon"), "Ozon_H2H")
+        self.assertEqual(grx_payment_method("kzt_qr"), "QR_IP")
