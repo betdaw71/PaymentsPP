@@ -290,7 +290,7 @@ headers = {
         [
             ["amount", "да", "Сумма в валюте операции"],
             ["currency", "да", "Код валюты: KZT, RUB и др."],
-            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT и др."],
+            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT, OZONRUB, QRKZTIP и др."],
             ["merchant_order_id", "да", "Уникальный ID заказа в вашей системе"],
             ["callback_url", "да", "URL для webhook статусов"],
             ["success_url", "нет", "Редирект при успехе (invoice-режим)"],
@@ -333,6 +333,8 @@ headers = {
     add_bullet(doc, "Sber, C2C, C2CKZT — card_number, owner, bank")
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
+    add_bullet(doc, "OZONRUB — phone, owner, bank. Валюта RUB. Только реквизиты H2H, без платёжной ссылки. Сумма примерно 5000–150000.")
+    add_bullet(doc, "QRKZTIP — qr_payload (ссылка на QR), owner, bank. Валюта KZT. Сумма примерно 4000–2000000. Один метод в запросе, выдаётся первый доступный QR.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)
     add_para(

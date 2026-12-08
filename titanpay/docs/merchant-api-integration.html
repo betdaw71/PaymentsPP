@@ -561,7 +561,7 @@ headers = {
           <tr><th>Поле</th><th>Обяз.</th><th>Описание</th></tr>
           <tr><td><code>amount</code></td><td>да</td><td>Сумма в валюте операции (строка или число)</td></tr>
           <tr><td><code>currency</code></td><td>да</td><td>Код валюты, напр. <code>KZT</code>, <code>RUB</code></td></tr>
-          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из справочника / договора (напр. <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>)</td></tr>
+          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из справочника / договора (напр. <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>, <code>OZONRUB</code>, <code>QRKZTIP</code>)</td></tr>
           <tr><td><code>merchant_order_id</code></td><td>да</td><td>Уникальный ID заказа в вашей системе</td></tr>
           <tr><td><code>callback_url</code></td><td>да</td><td>URL для webhook статусов</td></tr>
           <tr><td><code>success_url</code></td><td>нет</td><td>Редирект при успехе (invoice-режим)</td></tr>
@@ -603,6 +603,8 @@ headers = {
           <li><code>Sber</code>, <code>C2C</code>, <code>C2CKZT</code> — <code>card_number</code>, <code>owner</code>, <code>bank</code></li>
           <li><code>SBP</code>, <code>SberPay</code> — <code>phone</code>, <code>owner</code>, <code>bank</code></li>
           <li><code>SberDep</code> — <code>deposit_number</code>, <code>bic</code>, <code>owner</code></li>
+          <li><code>OZONRUB</code> — <code>phone</code>, <code>owner</code>, <code>bank</code>. Валюта <code>RUB</code>. H2H: в ответе только реквизиты перевода, платёжная ссылка не отдаётся. Ориентир суммы 5&nbsp;000–150&nbsp;000.</li>
+          <li><code>QRKZTIP</code> — <code>qr_payload</code> (ссылка на QR), <code>owner</code>, <code>bank</code>. Валюта <code>KZT</code>. Ориентир суммы 4&nbsp;000–2&nbsp;000&nbsp;000. Мерчант передаёт один метод; выдача идёт с первого доступного пула.</li>
         </ul>
 
         <div class="alert alert-info">

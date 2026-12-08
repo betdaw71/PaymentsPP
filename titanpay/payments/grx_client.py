@@ -361,7 +361,26 @@ def _digits(value: str) -> str:
     return "".join(ch for ch in value if ch.isdigit())
 
 
-def grx_map_requisite(body: dict | None) -> dict:
+def _is_url(value: str) -> bool:
+    return value.lower().startswith("http://") or value.lower().startswith("https://")
+
+
+def _target_bank(url: str) -> str:
+    marker = "targetbank="
+    lower = url.lower()
+    pos = lower.find(marker)
+    if pos < 0:
+        return ""
+    raw = url[pos + len(marker) :]
+    return raw.split("&", 1)[0].strip()
+
+
+def grx_map_requisite(body: dict | None, *, include_links: bool = True) -> dict:
+    """Merchant requisites.
+
+    Ozon RUB (include_links=False) is phone + holder only. The provider link is dropped.
+    A URL in pan (Kaspi QR) is a QR payload, not a card number.
+    """
     if not isinstance(body, dict):
         return {}
     pan = str(body.get("pan") or "").strip()
@@ -369,36 +388,32 @@ def grx_map_requisite(body: dict | None) -> dict:
     owner = str(body.get("seller_name") or body.get("name_holder") or body.get("owner") or "").strip() or "—"
     banks = body.get("support_banks") or body.get("support_bank") or body.get("bank")
     if isinstance(banks, list):
-        bank = ", ".join(str(item) for item in banks if item) or "Ozon"
+        bank = ", ".join(str(item) for item in banks if item)
     else:
-        bank = str(banks or "").strip() or "—"
+        bank = str(banks or "").strip()
     qr_link = str(body.get("qr_link") or body.get("deep_link") or "").strip()
     qr_data = str(body.get("qr_data") or body.get("emv_co_qr") or "").strip()
-    digits = _digits(pan)
+    pan_is_url = _is_url(pan)
+    if pan_is_url and not qr_link:
+        qr_link = pan
+    if not bank:
+        bank = _target_bank(qr_link) or ("Kaspi" if "kaspi" in (pan + qr_link).lower() else "Ozon")
+    digits = "" if pan_is_url else _digits(pan)
     out: dict[str, str] = {"owner": owner, "bank": bank}
-    if qr_data:
+    if include_links and qr_data:
         out["qr_payload"] = qr_data
-    if qr_link:
+    if include_links and qr_link:
         out["payment_form_url"] = qr_link
-        if not qr_data and (qr_link.startswith("http") or "nspk" in qr_link.lower()):
+        if not qr_data:
             out["qr_payload"] = qr_link
     if phone and not digits:
-        formatted = phone if phone.startswith("+") else f"+{ _digits(phone)}"
+        formatted = phone if phone.startswith("+") else f"+{_digits(phone)}"
         out["phone"] = formatted
-        return out
-    if len(digits) >= 16:
+    elif len(digits) >= 16:
         out["card_number"] = digits[:19]
-        return out
-    if 10 <= len(digits) <= 15:
+    elif 10 <= len(digits) <= 15:
         out["phone"] = f"+{digits}"
-        return out
-    if pan.startswith("http") or "nspk" in pan.lower():
-        out["payment_form_url"] = pan
-        out["qr_payload"] = pan
-        return out
-    if qr_data or qr_link:
-        return out
-    return {}
+    return out
 
 
 def grx_requisite_for_payin(pay_in: Any) -> dict | None:
@@ -408,7 +423,8 @@ def grx_requisite_for_payin(pay_in: Any) -> dict | None:
     session = GrxPayInSession.objects.filter(pay_in_id=pay_in.pk).first()
     if session is None:
         return None
-    req = grx_map_requisite(session.create_response or {})
+    include_links = (session.cabinet or "") != CABINET_OZON
+    req = grx_map_requisite(session.create_response or {}, include_links=include_links)
     return req if requisite_payload_has_fields(req) else None
 
 

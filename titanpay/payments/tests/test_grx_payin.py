@@ -27,6 +27,28 @@ class GrxMappingTests(SimpleTestCase):
         req = grx_map_requisite({"pan": "+79991234567", "seller_name": "Petr"})
         self.assertEqual(req["phone"], "+79991234567")
 
+    def test_ozon_h2h_drops_link(self):
+        req = grx_map_requisite(
+            {
+                "pan": "998420000001",
+                "qr_link": "https://link-route.ru?bank=ozon_international&to=998420000001&targetBank=Octobank",
+                "seller_name": "Holder",
+            },
+            include_links=False,
+        )
+        self.assertEqual(req["phone"], "+998420000001")
+        self.assertEqual(req["owner"], "Holder")
+        self.assertEqual(req["bank"], "Octobank")
+        self.assertNotIn("payment_form_url", req)
+        self.assertNotIn("qr_payload", req)
+
+    def test_kaspi_url_pan_is_qr(self):
+        url = "https://qr.kaspi.kz/13186175143342395281731707661574358417922"
+        req = grx_map_requisite({"pan": url, "seller_name": "Company"})
+        self.assertEqual(req["qr_payload"], url)
+        self.assertNotIn("card_number", req)
+        self.assertEqual(req["bank"], "Kaspi")
+
     def test_qr_link(self):
         req = grx_map_requisite({"qr_link": "https://pay.example/qr", "qr_data": "000201", "seller_name": "IP"})
         self.assertEqual(req["qr_payload"], "000201")

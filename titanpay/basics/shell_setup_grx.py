@@ -245,12 +245,9 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, ps: Pa
         username=spec["username"],
         defaults={"email": f"{spec['username']}@merchant.local", "first_name": spec["username"]},
     )
-    if created:
-        user.set_password(spec["password"])
-        user.save()
-        print(f"  + merchant user {spec['username']} password={spec['password']}")
-    else:
-        print(f"  ~ merchant user {spec['username']}")
+    user.set_password(spec["password"])
+    user.save(update_fields=["password"])
+    print(f"  {'+' if created else '~'} merchant user {spec['username']}")
     if hasattr(user, "merchant"):
         merchant = user.merchant
         print(f"  ~ merchant {merchant.id}")
@@ -292,12 +289,23 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, ps: Pa
             xe_markup=spec["xe_markup"]
         )
         print(f"  ~ xe_markup {spec['xe_markup']} on {spec['username']} {ps.name}")
-    if created:
+    api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first() if hasattr(merchant, "api_keys") else None
+    if api_key is None:
         api_key = APIKeys.create(merchant=merchant)
         Token.objects.filter(user=user).delete()
         token = Token.objects.create(user=user)
-        print(f"  API token {spec['username']}: {token.key}")
-        print(f"  private key {spec['username']}: {api_key.private_key}")
+    else:
+        token, _ = Token.objects.get_or_create(user=user)
+    rate = "Rapira" if spec["xe_markup"] is None else f"xe+{int((spec['xe_markup'] - 1) * 100)}"
+    print(f"  --- {spec['username']} ---")
+    print(f"  login:           {spec['username']}")
+    print(f"  password:        {spec['password']}")
+    print(f"  API token:       {token.key}")
+    print(f"  private key:     {api_key.private_key}")
+    print(f"  payment_system:  {ps.name}")
+    print(f"  currency:        {spec['currency']}")
+    print(f"  mdr:             {spec['mdr']}%")
+    print(f"  rate:            {rate}")
 
 
 def run() -> None:
