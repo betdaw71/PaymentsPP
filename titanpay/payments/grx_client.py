@@ -185,27 +185,57 @@ def grx_login(cabinet: str) -> tuple[str, str]:
         logger.warning("GRX SSO login HTTP %s cabinet=%s", response.status_code, cabinet)
         return "", ""
     token = _pick(data, "token_access", "tokenAccess", "access_token", "token")
-    sign = _pick(data, "sign_key", "signKey", "sign")
+    sign = _pick(data, "sign_key", "signKey", "sing_key", "sign")
     return token, sign
+
+
+def grx_refresh_token(long_token: str, sign_key: str) -> str:
+    """GET /refresh. The acquiring API wants this 20-minute token in the token_access header."""
+    if not long_token or not sign_key:
+        return ""
+    url = f"{grx_sso_base()}/refresh"
+    headers = {"token_access": long_token, "sign_key": sign_key, "Accept": "application/json"}
+    try:
+        response = requests.get(url, headers=headers, timeout=20)
+    except requests.RequestException as exc:
+        logger.warning("GRX SSO refresh failed: %s", exc)
+        return ""
+    try:
+        data = response.json()
+    except ValueError:
+        text = (response.text or "").strip()
+        return text if response.status_code < 400 and text else ""
+    if response.status_code >= 400 or not isinstance(data, dict):
+        logger.warning("GRX SSO refresh HTTP %s", response.status_code)
+        return ""
+    return _pick(data, "refresh_token", "refreshToken", "token_access", "tokenAccess", "access_token", "token")
 
 
 def grx_token_access(cabinet: str) -> str:
     spec = _cabinet_spec(cabinet)
     static = _setting(spec["token_setting"])
-    cache_key = f"grx:token:{spec['id']}"
+    cache_key = f"grx:api-token:{spec['id']}"
     cached = cache.get(cache_key)
     if isinstance(cached, str) and cached:
         return cached
     if static:
-        cache.set(cache_key, static, 60 * 60 * 17)
+        cache.set(cache_key, static, 60 * 15)
         return static
-    token, sign = grx_login(cabinet)
-    if token:
-        cache.set(cache_key, token, 60 * 60 * 17)
+    long_key = f"grx:token:{spec['id']}"
+    sign_key = f"grx:sign:{spec['id']}"
+    long_token = cache.get(long_key)
+    sign = cache.get(sign_key)
+    if not (isinstance(long_token, str) and long_token and isinstance(sign, str) and sign):
+        long_token, sign = grx_login(cabinet)
+        if long_token:
+            cache.set(long_key, long_token, 60 * 60 * 17)
         if sign:
-            cache.set(f"grx:sign:{spec['id']}", sign, 60 * 60 * 17)
-        return token
-    return ""
+            cache.set(sign_key, sign, 60 * 60 * 17)
+    refreshed = grx_refresh_token(long_token or "", sign or "")
+    token = refreshed or (long_token or "")
+    if token:
+        cache.set(cache_key, token, 60 * 15 if refreshed else 60 * 5)
+    return token
 
 
 def _headers(cabinet: str) -> dict[str, str]:
@@ -272,6 +302,10 @@ def grx_create_trade(
         data = {"payload": data}
     _trace(pay_in, Direction.GRX_OUT_RESPONSE, data, url=url, note=f"http={response.status_code}")
     if response.status_code >= 400 or data.get("error"):
+        data = dict(data)
+        data["http_status"] = response.status_code
+        if not data.get("error") and not data.get("message") and not data.get("detail"):
+            data["error"] = f"http_{response.status_code}"
         return False, data
     status = _norm_status(data.get("status"))
     if status and status != "opened":

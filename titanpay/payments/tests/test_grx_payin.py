@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.test import SimpleTestCase, override_settings
 
 from payments.grx_client import (
+    _pick,
     grx_map_requisite,
     grx_payment_method,
     grx_payment_methods,
@@ -62,3 +63,8 @@ class GrxMappingTests(SimpleTestCase):
     def test_methods_from_settings(self):
         self.assertEqual(grx_payment_method("ozon"), "SBP_Ozon_Trans")
         self.assertEqual(grx_payment_methods("kzt_qr"), ["QR_KZT", "QR_KZT_1", "QR_KZT_2"])
+
+    def test_refresh_token_preferred_over_long_token(self):
+        body = {"token_access": "long", "refresh_token": "short", "sign_key": "sig", "sing_key": "typo"}
+        self.assertEqual(_pick(body, "refresh_token", "token_access"), "short")
+        self.assertEqual(_pick(body, "sign_key", "sing_key"), "sig")
