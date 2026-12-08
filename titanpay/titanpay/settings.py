@@ -847,6 +847,9 @@ MELBET_KZT_PS_NAMES = os.getenv('MELBET_KZT_PS_NAMES', 'C2CKZT,PHONEKZT')
 MELBET_KGS_PS_NAMES = os.getenv('MELBET_KGS_PS_NAMES', 'QRKGS,C2CKGS,PHONEKGS')
 # Staging: force C2CKZT pay-in routing to this trader (non-PSP local test)
 MELBET_KZT_TEST_TRADER_USERNAME = os.getenv('MELBET_KZT_TEST_TRADER_USERNAME', '')
+# Локальный KGS: тестовые реквизиты только для melbet/melbet_test, после отказа PSP.
+# Пустая строка выключает. Трейдера создаёт shell_setup_melbet_kgs_test_requisites.py.
+MELBET_KGS_TEST_TRADER_USERNAME = os.getenv('MELBET_KGS_TEST_TRADER_USERNAME', 'melbet_kgs_test')
 # Melbet redirect: probe nearby amounts when routing/PSP cascade fails (KZT step e.g. ±20)
 MELBET_AMOUNT_PROBE_ENABLED = os.getenv('MELBET_AMOUNT_PROBE_ENABLED', 'false').lower() in ('1', 'true', 'yes')
 MELBET_AMOUNT_PROBE_DELTAS = os.getenv('MELBET_AMOUNT_PROBE_DELTAS', '20,-20,50,-50,100,-100')

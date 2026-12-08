@@ -226,6 +226,26 @@ def melbet_kzt_test_trader_username(merchant: Merchant | None) -> str | None:
     return name or None
 
 
+def melbet_kgs_test_trader_username() -> str:
+    """Имя тестового трейдера локального KGS. Пусто — выключен."""
+    return (getattr(settings, "MELBET_KGS_TEST_TRADER_USERNAME", None) or "").strip()
+
+
+def is_melbet_kgs_test_trader_username(username: str | None) -> bool:
+    name = melbet_kgs_test_trader_username()
+    return bool(name) and (username or "").strip() == name
+
+
+def uses_melbet_kgs_test_requisites(merchant: Merchant | None, payment_system) -> bool:
+    """Тестовые реквизиты KGS только у melbet и melbet_test и только на локальных методах."""
+    if not melbet_kgs_test_trader_username() or not is_melbet_merchant(merchant):
+        return False
+    if payment_system is None:
+        return False
+    ps_name = (getattr(payment_system, "name", None) or "").strip().upper()
+    return ps_name in melbet_kgs_ps_names()
+
+
 def get_melbet_merchant(username: str | None = None) -> Merchant | None:
     if username:
         user = User.objects.filter(username=username).first()

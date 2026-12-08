@@ -158,6 +158,9 @@ def _liveness_exempt_trader_usernames() -> set[str]:
     test_trader = (getattr(settings, "MELBET_KZT_TEST_TRADER_USERNAME", None) or "").strip()
     if test_trader:
         names.add(test_trader)
+    kgs_test = (getattr(settings, "MELBET_KGS_TEST_TRADER_USERNAME", None) or "").strip()
+    if kgs_test:
+        names.add(kgs_test)
     return names
 
 def update_ps():

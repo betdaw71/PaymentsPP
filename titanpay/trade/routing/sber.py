@@ -78,7 +78,10 @@ class SberRouting:
             is_psp_trader,
             sort_groups_for_routing,
         )
-        from merchant.kzt_settlement import melbet_kzt_test_trader_username
+        from merchant.kzt_settlement import (
+            is_melbet_kgs_test_trader_username,
+            melbet_kzt_test_trader_username,
+        )
 
         chosen_group = apply_preferred_psp_order(
             sort_groups_for_routing(
@@ -128,6 +131,15 @@ class SberRouting:
 
         for idx, group in enumerate(chosen_group):
             uname = group.trader.user.username if group.trader and group.trader.user else "?"
+            # Тестовые реквизиты KGS не перебивают prisma/payplat/patriot.
+            # Их отдаёт human fallback, когда провайдеры не выдали реквизит.
+            if is_melbet_kgs_test_trader_username(uname):
+                skipped.append({
+                    "trader": uname,
+                    "group_id": str(group.id),
+                    "skip": "melbet_kgs_test_after_psp",
+                })
+                continue
             if not astrum_trader_allowed_for_merchant(
                 group.trader, merchant, payment_system=payment_system
             ):

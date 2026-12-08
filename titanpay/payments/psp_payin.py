@@ -1465,7 +1465,10 @@ def try_psp_provider_fallback(pay_in: Any, *, failed_provider: str) -> bool:
 
 
 def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool = False) -> bool:
-    """psp_first: PSP отказал → живая команда. mostbet после Patriot, aggrepay после Astrum."""
+    """psp_first: PSP отказал → живая команда. mostbet после Patriot, aggrepay после Astrum.
+
+    Локальный KGS у melbet/melbet_test: после отказа провайдеров — только тестовый трейдер.
+    """
     from basics.models import PaymentDetails
     from payments.deal_margin import margin_ok_for_group
     from payments.payin_trace import Direction, trace_log
@@ -1480,11 +1483,20 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
     merchant = getattr(order.solution, "merchant", None)
     ps = pay_in.payment_system
     from payments.payin_remap import local_kzt_cascade_for
+    from merchant.kzt_settlement import (
+        is_melbet_kgs_test_trader_username,
+        melbet_kgs_test_trader_username,
+        uses_melbet_kgs_test_requisites,
+    )
 
+    kgs_test = uses_melbet_kgs_test_requisites(merchant, ps)
     if not force and local_kzt_cascade_for(merchant, ps) is not None:
         return False
-    if not force and not merchant_wants_psp_first(merchant, payment_system=ps):
+    psp_first = merchant_wants_psp_first(merchant, payment_system=ps)
+    if not force and not psp_first and not kgs_test:
         return False
+    # На локальном KGS у Melbet живые команды не подмешиваем: только тестовый трейдер.
+    test_only = bool(kgs_test and not psp_first and not force)
 
     amount = pay_in.amount
     traffic = order.solution.traffic
@@ -1523,8 +1535,14 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
     active_details = PaymentDetails.objects.filter(inorders__in=active_orders)
 
     skipped = []
+    test_name = melbet_kgs_test_trader_username()
     for group in human_groups:
         uname = _group_username(group)
+        if test_only and uname != test_name:
+            continue
+        if is_melbet_kgs_test_trader_username(uname) and not kgs_test:
+            skipped.append({"trader": uname, "skip": "melbet_kgs_test_other_merchant"})
+            continue
         spacing_skip = group_skip_reason_for_deal_spacing(group, amount)
         if spacing_skip:
             skipped.append({"trader": uname, "skip": spacing_skip})
@@ -1535,13 +1553,19 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
         if not margin_ok:
             skipped.append({"trader": uname, "skip": margin_skip or "margin_low"})
             continue
-        available = PaymentDetails.objects.filter(
+        details_base = PaymentDetails.objects.filter(
             group=group,
             status=1,
             sberpay_enabled=False,
             sbp_enabled=False,
-            card_number__isnull=False,
         ).exclude(id__in=active_details)
+        ps_name = (getattr(ps, "name", None) or "").strip().upper()
+        if ps_name == "PHONEKGS":
+            available = details_base.exclude(phone__isnull=True).exclude(phone="")
+        elif ps_name == "QRKGS":
+            available = details_base.exclude(qr_payload__isnull=True).exclude(qr_payload="")
+        else:
+            available = details_base.filter(card_number__isnull=False)
         from payments.georgian_banks import exclude_georgian_human_details
 
         available, georgian_blocked = exclude_georgian_human_details(available, merchant)
