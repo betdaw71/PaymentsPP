@@ -25,20 +25,39 @@ def patriotpay_local_trader_username() -> str:
     return (getattr(settings, "PATRIOTPAY_LOCAL_TRADER_USERNAME", None) or "").strip() or "patriot_local_kzt"
 
 
+def patriotpay_kgs_trader_username() -> str:
+    """Локальные C2CKGS, PHONEKGS и QRKGS. Отдельный магазин, не KZT и не трансгран."""
+    return (getattr(settings, "PATRIOTPAY_KGS_TRADER_USERNAME", None) or "").strip() or "patriot_local_kgs"
+
+
 def is_patriotpay_local_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
     return trader.user.username == patriotpay_local_trader_username()
 
 
+def is_patriotpay_kgs_trader(trader) -> bool:
+    if trader is None or not getattr(trader, "user", None):
+        return False
+    return trader.user.username == patriotpay_kgs_trader_username()
+
+
 def is_patriotpay_trader(trader) -> bool:
     if trader is None or not getattr(trader, "user", None):
         return False
-    return trader.user.username in (patriotpay_trader_username(), patriotpay_local_trader_username())
+    return trader.user.username in (
+        patriotpay_trader_username(),
+        patriotpay_local_trader_username(),
+        patriotpay_kgs_trader_username(),
+    )
 
 
 def _cabinet_of(trader) -> str:
-    return "local" if is_patriotpay_local_trader(trader) else "main"
+    if is_patriotpay_kgs_trader(trader):
+        return "kgs"
+    if is_patriotpay_local_trader(trader):
+        return "local"
+    return "main"
 
 
 def _parse_json_map(setting_name: str) -> dict[str, str]:
@@ -78,6 +97,19 @@ def patriotpay_payment_method_for(payment_system_name: str | None) -> str | None
 
 def patriotpay_payment_option_for(payment_system_name: str | None, trader=None) -> str | None:
     # Локальный кабинет: карта и телефон. Трансгран C2C/C2CKZT остаётся CROSS_BORDER.
+    if is_patriotpay_kgs_trader(trader):
+        ps = (payment_system_name or "").strip()
+        own = _parse_json_map("PATRIOTPAY_KGS_PAYIN_OPTION_MAP")
+        if not own:
+            own = {"C2CKGS": "TO_CARD", "PHONEKGS": "TO_PHONE_NUMBER", "QRKGS": "QR"}
+        if ps and ps in own and str(own[ps]).strip():
+            return str(own[ps]).strip()
+        upper = ps.upper()
+        if upper == "PHONEKGS":
+            return "TO_PHONE_NUMBER"
+        if upper == "QRKGS":
+            return "QR"
+        return "TO_CARD"
     if is_patriotpay_local_trader(trader):
         ps = (payment_system_name or "").strip()
         own = _parse_json_map("PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP")
@@ -127,21 +159,29 @@ def patriotpay_callback_url() -> str:
 
 
 def _api_key(cabinet: str = "main") -> str:
-    # Локальный ключ не подменяется трансграновым: это другой магазин.
+    # Ключи магазинов не подменяются чужими.
     if cabinet == "local":
         return (getattr(settings, "PATRIOTPAY_LOCAL_API_KEY", None) or "").strip()
+    if cabinet == "kgs":
+        return (getattr(settings, "PATRIOTPAY_KGS_API_KEY", None) or "").strip()
     return (getattr(settings, "PATRIOTPAY_API_KEY", None) or "").strip()
 
 
 def _secret_key(cabinet: str = "main") -> str:
     if cabinet == "local":
         return (getattr(settings, "PATRIOTPAY_LOCAL_SECRET_KEY", None) or "").strip()
+    if cabinet == "kgs":
+        return (getattr(settings, "PATRIOTPAY_KGS_SECRET_KEY", None) or "").strip()
     return (getattr(settings, "PATRIOTPAY_SECRET_KEY", None) or "").strip()
 
 
 def _api_base(cabinet: str = "main") -> str:
     if cabinet == "local":
         own = (getattr(settings, "PATRIOTPAY_LOCAL_API_BASE", None) or "").strip()
+        if own:
+            return own.rstrip("/")
+    if cabinet == "kgs":
+        own = (getattr(settings, "PATRIOTPAY_KGS_API_BASE", None) or "").strip()
         if own:
             return own.rstrip("/")
     return (getattr(settings, "PATRIOTPAY_API_BASE", "https://api.patriotpay.club") or "").rstrip("/")
@@ -204,8 +244,14 @@ def _request(
     pay_in=None,
     cabinet: str = "main",
 ) -> tuple[bool, dict[str, Any] | str]:
-    key_name = "PATRIOTPAY_LOCAL_API_KEY" if cabinet == "local" else "PATRIOTPAY_API_KEY"
-    secret_name = "PATRIOTPAY_LOCAL_SECRET_KEY" if cabinet == "local" else "PATRIOTPAY_SECRET_KEY"
+    key_name = {
+        "local": "PATRIOTPAY_LOCAL_API_KEY",
+        "kgs": "PATRIOTPAY_KGS_API_KEY",
+    }.get(cabinet, "PATRIOTPAY_API_KEY")
+    secret_name = {
+        "local": "PATRIOTPAY_LOCAL_SECRET_KEY",
+        "kgs": "PATRIOTPAY_KGS_SECRET_KEY",
+    }.get(cabinet, "PATRIOTPAY_SECRET_KEY")
     if not _api_key(cabinet):
         return False, f"{key_name} is empty"
     if not _secret_key(cabinet):

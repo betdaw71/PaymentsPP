@@ -38,6 +38,12 @@ class PatriotpayPayinHelpersTest(SimpleTestCase):
         self.assertEqual(patriotpay_payment_option_for("PHONEKZT", local), "TO_PHONE_NUMBER")
         self.assertEqual(patriotpay_payment_option_for("C2CKZT", local), "TO_CARD")
 
+    def test_kgs_trader_uses_card_phone_and_qr(self):
+        kgs = SimpleNamespace(user=SimpleNamespace(username="patriot_local_kgs"))
+        self.assertEqual(patriotpay_payment_option_for("C2CKGS", kgs), "TO_CARD")
+        self.assertEqual(patriotpay_payment_option_for("PHONEKGS", kgs), "TO_PHONE_NUMBER")
+        self.assertEqual(patriotpay_payment_option_for("QRKGS", kgs), "QR")
+
     @override_settings(
         PATRIOTPAY_API_KEY="transgran-key",
         PATRIOTPAY_SECRET_KEY="transgran-secret",
@@ -61,6 +67,19 @@ class PatriotpayPayinHelpersTest(SimpleTestCase):
     def test_local_shop_does_not_borrow_transgran_keys(self):
         self.assertEqual(_api_key("local"), "")
         self.assertEqual(_secret_key("local"), "")
+
+    @override_settings(
+        PATRIOTPAY_API_KEY="transgran-key",
+        PATRIOTPAY_LOCAL_API_KEY="kzt-key",
+        PATRIOTPAY_LOCAL_SECRET_KEY="kzt-secret",
+        PATRIOTPAY_KGS_API_KEY="kgs-key",
+        PATRIOTPAY_KGS_SECRET_KEY="kgs-secret",
+    )
+    def test_kgs_shop_does_not_borrow_other_keys(self):
+        self.assertEqual(_api_key("kgs"), "kgs-key")
+        self.assertEqual(_secret_key("kgs"), "kgs-secret")
+        self.assertEqual(_api_key("local"), "kzt-key")
+        self.assertEqual(_api_key("main"), "transgran-key")
 
     def test_paid_is_success(self):
         self.assertEqual(patriotpay_webhook_outcome({"status": "paid"}), "success")

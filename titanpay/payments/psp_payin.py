@@ -334,6 +334,10 @@ def _psp_routing_priority_map() -> dict[str, int]:
     # Melbet local KGS: Prisma ahead of PayPlat (payplat default=1).
     out.setdefault(prisma_trader_username(), 0)
     out.setdefault("prisma1", 0)
+    from payments.patriotpay_client import patriotpay_kgs_trader_username
+
+    # Local KGS: после Prisma, PayPlat и Gipay.
+    out.setdefault(patriotpay_kgs_trader_username(), 5)
     return out
 
 
@@ -785,6 +789,7 @@ def preferred_payin_psp_usernames() -> tuple[str, ...]:
     """prisma (KGS) / payplat / gipay всегда в каскаде, даже если .env переименовал username."""
     from payments.gipay_client import gipay_trader_username
     from payments.payplat_client import payplat_trader_username
+    from payments.patriotpay_client import patriotpay_kgs_trader_username
     from payments.prisma_client import prisma_trader_username
 
     names: list[str] = []
@@ -796,6 +801,7 @@ def preferred_payin_psp_usernames() -> tuple[str, ...]:
         "payplat1",
         gipay_trader_username(),
         "gipay1",
+        patriotpay_kgs_trader_username(),
     ):
         name = (raw or "").strip()
         if name and name not in names:
@@ -889,6 +895,7 @@ def psp_trader_usernames() -> frozenset[str]:
         loc.layerone_trader_username(),
         ppc2.patriotpay_trader_username(),
         ppc2.patriotpay_local_trader_username(),
+        ppc2.patriotpay_kgs_trader_username(),
         prhc.prochub_trader_username(),
         prhc.prochub_local_trader_username(),
         nxc.nexus_trader_username(),

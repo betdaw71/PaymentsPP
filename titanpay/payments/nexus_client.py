@@ -278,6 +278,7 @@ def nexus_create_sell(
     payment_client: str | None = None,
     timeout_seconds: int | None = None,
     pay_in=None,
+    cabinet: str | None = None,
 ) -> tuple[bool, dict[str, Any] | str]:
     payload: dict[str, Any] = {
         "type": "sell",
@@ -288,7 +289,7 @@ def nexus_create_sell(
         "orderId": order_id,
         "timeoutSeconds": int(timeout_seconds if timeout_seconds is not None else _timeout_seconds()),
     }
-    cabinet = _cabinet_of_payin(pay_in) if pay_in is not None else "main"
+    cabinet = cabinet or (_cabinet_of_payin(pay_in) if pay_in is not None else "main")
     bank = (payment_bank if payment_bank is not None else _payment_bank(cabinet)).strip()
     if bank:
         payload["paymentBank"] = bank

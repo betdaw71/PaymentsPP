@@ -573,6 +573,15 @@ PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP = os.getenv(
     'PATRIOTPAY_LOCAL_PAYIN_OPTION_MAP',
     '{"C2C":"TO_CARD","PHONEKZT":"TO_PHONE_NUMBER"}',
 )
+# Локальный магазин PatriotPay для KGS. Ключ и секрет не берутся из KZT и трансграна.
+PATRIOTPAY_KGS_API_BASE = os.getenv('PATRIOTPAY_KGS_API_BASE', '').rstrip('/')
+PATRIOTPAY_KGS_API_KEY = os.getenv('PATRIOTPAY_KGS_API_KEY', '')
+PATRIOTPAY_KGS_SECRET_KEY = os.getenv('PATRIOTPAY_KGS_SECRET_KEY', '')
+PATRIOTPAY_KGS_TRADER_USERNAME = os.getenv('PATRIOTPAY_KGS_TRADER_USERNAME', 'patriot_local_kgs')
+PATRIOTPAY_KGS_PAYIN_OPTION_MAP = os.getenv(
+    'PATRIOTPAY_KGS_PAYIN_OPTION_MAP',
+    '{"C2CKGS":"TO_CARD","PHONEKGS":"TO_PHONE_NUMBER","QRKGS":"QR"}',
+)
 
 # Prochub PSP (https://prochub.pro, колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/prochub/)
 PROCHUB_API_BASE = os.getenv('PROCHUB_API_BASE', 'https://prochub.pro').rstrip('/')
