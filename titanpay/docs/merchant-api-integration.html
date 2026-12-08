@@ -256,10 +256,6 @@
     .pp-btn-primary { background: #3b82f6; color: #fff; }
     .pp-btn-secondary { background: #0ea5e9; color: #fff; }
     .pp-btn-ghost { background: transparent; border: 1px solid #2d3a4f; color: #8b9cb3; }
-    .deploy-files { font-size: 0.85rem; }
-    .deploy-files code { font-size: 0.82rem; }
-    .deploy-files tr td:first-child { white-space: nowrap; font-family: ui-monospace, monospace; }
-
     .alert {
       border-radius: 10px;
       padding: 14px 16px;
@@ -348,7 +344,6 @@
       <a href="#payin-invoice">Invoice (редирект)</a>
       <a href="#payin-invoice-ui">Окно оплаты (UI)</a>
       <a href="#payin-invoice-api">Публичное API страницы</a>
-      <a href="#payin-invoice-deploy">Развёртывание</a>
       <a href="#payin-statuses">Статусы</a>
       <a href="#payin-actions">Доп. действия</a>
 
@@ -737,44 +732,6 @@ headers = {
         </table>
         <p>Query-параметр <code>?lang=kk</code> или <code>?lang=ru</code> на <code>obtain</code>.</p>
         <p>Страница: <code>GET https://pay.avapay.net/{pay_in_id}/</code></p>
-      </section>
-
-      <section id="payin-invoice-deploy">
-        <h2>Развёртывание (для администратора)</h2>
-        <p class="lead">Файлы, которые нужно обновить на сервере для hosted checkout + invoice API.</p>
-        <table class="deploy-files">
-          <tr><th>Файл</th><th>Назначение</th></tr>
-          <tr><td><code>titanpay/templates/payment_page/pay.html</code></td><td>UI страницы оплаты</td></tr>
-          <tr><td><code>titanpay/payments/payment_page.py</code></td><td>Django view страницы</td></tr>
-          <tr><td><code>titanpay/payments/payment_page_enrich.py</code></td><td>locale, bank_actions для obtain</td></tr>
-          <tr><td><code>titanpay/payments/bank_deeplinks.py</code></td><td>Kaspi / Homebank кнопки</td></tr>
-          <tr><td><code>titanpay/payments/invoice_obtain.py</code></td><td>obtain по статусу</td></tr>
-          <tr><td><code>titanpay/payments/viewsets.py</code></td><td>obtain, complete</td></tr>
-          <tr><td><code>titanpay/payments/serializers.py</code></td><td>waiting_confirmation</td></tr>
-          <tr><td><code>titanpay/titanpay/urls.py</code></td><td><code>/{uuid}/</code> маршрут страницы</td></tr>
-          <tr><td><code>titanpay/trade/utils2.py</code></td><td>expire: не сбрасывать «Money sent by user»</td></tr>
-        </table>
-        <h3>docker-compose (Traefik)</h3>
-        <pre><code># app.environment
-PAYMENT_PAGE_URL=avapay.net
-PUBLIC_API_URL=https://api.avapay.net
-
-# app.labels — router pay.avapay.net → app:8080
-# DNS A: pay.avapay.net, payment.avapay.net, payments.avapay.net</code></pre>
-        <pre><code>docker compose build app && docker compose up -d app traefik</code></pre>
-
-        <h3>HTTPS и favicon на pay.avapay.net</h3>
-        <div class="alert alert-danger">
-          «Небезопасное соединение» = нет валидного Let's Encrypt сертификата для <code>pay.avapay.net</code>.
-          Проверьте DNS, Traefik labels и логи ACME.
-        </div>
-        <ol>
-          <li><code>dig +short pay.avapay.net</code> — A-запись на IP сервера</li>
-          <li>Traefik router с <code>tls.certresolver=letsencrypt</code> для <code>pay.avapay.net</code></li>
-          <li><code>docker compose logs traefik 2>&1 | grep -i acme</code></li>
-          <li>После выпуска cert — предупреждение браузера исчезнет</li>
-        </ol>
-        <p>Favicon задаётся в <code>pay.html</code> (inline SVG логотип AvaPay). Обновите образ <code>app</code> после деплоя шаблона.</p>
       </section>
 
       <section id="payin-statuses">

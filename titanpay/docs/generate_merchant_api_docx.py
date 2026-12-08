@@ -384,11 +384,6 @@ headers = {
         "Автоподстановка карты и суммы внутри Kaspi без merchant API Kaspi Pay невозможна — "
         "клиент вставляет данные вручную (Перевод → на карту другого банка).",
     )
-    add_heading(doc, "8.3. Развёртывание (администратор)", level=2)
-    add_para(doc, "Файлы: templates/payment_page/pay.html, payments/payment_page.py, payment_page_enrich.py, bank_deeplinks.py, invoice_obtain.py, viewsets.py, urls.py, trade/utils2.py")
-    add_para(doc, "Traefik: pay.avapay.net → app:8080, PAYMENT_PAGE_URL=avapay.net, DNS A для pay/payment/payments")
-    add_para(doc, "HTTPS: Let's Encrypt через Traefik certresolver. Favicon — inline SVG в pay.html")
-
     # 9. Статусы
     add_heading(doc, "9. Статусы pay-in")
     add_table(
