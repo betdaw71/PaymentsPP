@@ -4,10 +4,9 @@ Two shops:
   ozon   — RUB Ozon H2H, trader MDR 10.5%, USDT/RUB from Rapira sell
   kzt_qr — KZT QR ИП, trader MDR 9%, XE +4
 
-The public method list does not name a local Ozon RUB method or a KZT QR-IP
-method. Defaults are GRX_OZON_PAYMENT_METHOD=Ozon and
-GRX_KZT_QR_PAYMENT_METHOD=QR_KZT_IP and must be replaced with the strings
-the shop actually accepts.
+Shop cards: Ozon RUB method SBP_Ozon_Trans. KZT QR tries QR_KZT, then
+QR_KZT_1, then QR_KZT_2. Override with GRX_OZON_PAYMENT_METHOD and
+GRX_KZT_QR_PAYMENT_METHOD (comma-separated).
 """
 from __future__ import annotations
 
@@ -75,7 +74,7 @@ def _cabinet_spec(cabinet: str) -> dict[str, str]:
             "otp_setting": "GRX_KZT_QR_OTP",
             "sign_setting": "GRX_KZT_QR_SIGN_KEY",
             "method_setting": "GRX_KZT_QR_PAYMENT_METHOD",
-            "method_default": "QR_KZT_IP",
+            "method_default": "QR_KZT,QR_KZT_1,QR_KZT_2",
             "username_setting": "GRX_KZT_QR_TRADER_USERNAME",
             "username_default": "grx_kzt_qr",
             "currency": "KZT",
@@ -87,7 +86,7 @@ def _cabinet_spec(cabinet: str) -> dict[str, str]:
         "otp_setting": "GRX_OZON_OTP",
         "sign_setting": "GRX_OZON_SIGN_KEY",
         "method_setting": "GRX_OZON_PAYMENT_METHOD",
-        "method_default": "Ozon",
+        "method_default": "SBP_Ozon_Trans",
         "username_setting": "GRX_OZON_TRADER_USERNAME",
         "username_default": "grx_ozon",
         "currency": "RUB",
@@ -121,9 +120,15 @@ def grx_cabinet_for_trader(trader) -> str | None:
     return None
 
 
-def grx_payment_method(cabinet: str) -> str:
+def grx_payment_methods(cabinet: str) -> list[str]:
     spec = _cabinet_spec(cabinet)
-    return (getattr(settings, spec["method_setting"], None) or spec["method_default"]).strip()
+    raw = (getattr(settings, spec["method_setting"], None) or spec["method_default"]).strip()
+    methods = [part.strip() for part in raw.split(",") if part.strip()]
+    return methods or [spec["method_default"]]
+
+
+def grx_payment_method(cabinet: str) -> str:
+    return grx_payment_methods(cabinet)[0]
 
 
 def _setting(name: str) -> str:
@@ -230,12 +235,13 @@ def grx_create_trade(
     customer_id: str,
     currency: str,
     sub_merchant_id: str = "",
+    payment_method: str = "",
     pay_in: Any = None,
 ) -> tuple[bool, dict]:
     token = grx_token_access(cabinet)
     if not token:
         return False, {"error": "grx_token_missing", "cabinet": cabinet}
-    method = grx_payment_method(cabinet)
+    method = (payment_method or grx_payment_method(cabinet)).strip()
     dec = Decimal(str(amount))
     amount_out: int | float = int(dec) if dec == dec.to_integral_value() else float(dec)
     payload = {
@@ -412,32 +418,41 @@ def try_attach_grx_session(pay_in: Any) -> bool | None:
         pay_in=pay_in,
         defaults={"external_id": external_id, "cabinet": cabinet, "create_response": {}, "last_webhook_payload": {}},
     )
-    session.external_id = external_id
     session.cabinet = cabinet
-    session.save(update_fields=["external_id", "cabinet", "updated_at"])
+    session.save(update_fields=["cabinet", "updated_at"])
 
-    ok, data = grx_create_trade(
-        cabinet=cabinet,
-        amount=pay_in.amount,
-        merchant_payment_id=external_id,
-        customer_id=customer[:128],
-        currency=currency,
-        sub_merchant_id=merchant_name,
-        pay_in=pay_in,
-    )
-    session.create_response = data if isinstance(data, dict) else {"payload": data}
-    session.provider_trade_id = str((session.create_response or {}).get("id") or "")
-    session.save(update_fields=["create_response", "provider_trade_id", "updated_at"])
-    if not ok:
-        logger.error("GRX create trade failed PayIn=%s cabinet=%s", pay_in.id, cabinet)
-        return False
-    req = grx_map_requisite(session.create_response)
-    if not requisite_payload_has_fields(req):
-        session.create_response = {"error": "no_payment_detail_in_response", "upstream": session.create_response}
-        session.save(update_fields=["create_response", "updated_at"])
-        logger.error("GRX: no requisite PayIn=%s", pay_in.id)
-        return False
-    return True
+    methods = grx_payment_methods(cabinet)
+    last: dict = {}
+    for index, method in enumerate(methods):
+        merchant_payment_id = external_id if index == 0 else f"{external_id}-{index}"
+        ok, data = grx_create_trade(
+            cabinet=cabinet,
+            amount=pay_in.amount,
+            merchant_payment_id=merchant_payment_id,
+            customer_id=customer[:128],
+            currency=currency,
+            sub_merchant_id=merchant_name,
+            payment_method=method,
+            pay_in=pay_in,
+        )
+        last = data if isinstance(data, dict) else {"payload": data}
+        provider_id = str(last.get("id") or "")
+        req = grx_map_requisite(last) if ok else {}
+        if ok and requisite_payload_has_fields(req):
+            session.external_id = merchant_payment_id
+            session.create_response = last
+            session.provider_trade_id = provider_id
+            session.save(update_fields=["external_id", "create_response", "provider_trade_id", "updated_at"])
+            return True
+        if provider_id:
+            grx_cancel_trade(cabinet=cabinet, provider_id=provider_id, pay_in=pay_in)
+        logger.warning("GRX method %s gave no requisite PayIn=%s", method, pay_in.id)
+    session.external_id = external_id
+    session.create_response = last or {"error": "no_payment_detail_in_response"}
+    session.provider_trade_id = ""
+    session.save(update_fields=["external_id", "create_response", "provider_trade_id", "updated_at"])
+    logger.error("GRX create trade failed PayIn=%s cabinet=%s", pay_in.id, cabinet)
+    return False
 
 
 def grx_cancel_if_linked(pay_in: Any) -> None:

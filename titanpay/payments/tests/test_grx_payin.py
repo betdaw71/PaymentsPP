@@ -5,6 +5,7 @@ from django.test import SimpleTestCase, override_settings
 from payments.grx_client import (
     grx_map_requisite,
     grx_payment_method,
+    grx_payment_methods,
     grx_webhook_ip_allowed,
     grx_webhook_outcome,
     parse_rapira_usdt_rub,
@@ -57,7 +58,7 @@ class GrxMappingTests(SimpleTestCase):
         self.assertTrue(code.isdigit())
         self.assertEqual(code, totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000))
 
-    @override_settings(GRX_OZON_PAYMENT_METHOD="Ozon_H2H", GRX_KZT_QR_PAYMENT_METHOD="QR_IP")
+    @override_settings(GRX_OZON_PAYMENT_METHOD="SBP_Ozon_Trans", GRX_KZT_QR_PAYMENT_METHOD="QR_KZT,QR_KZT_1,QR_KZT_2")
     def test_methods_from_settings(self):
-        self.assertEqual(grx_payment_method("ozon"), "Ozon_H2H")
-        self.assertEqual(grx_payment_method("kzt_qr"), "QR_IP")
+        self.assertEqual(grx_payment_method("ozon"), "SBP_Ozon_Trans")
+        self.assertEqual(grx_payment_methods("kzt_qr"), ["QR_KZT", "QR_KZT_1", "QR_KZT_2"])

@@ -15,7 +15,7 @@ Callback for both GRX shops:
 Tokens are not in the PDF. Set before live traffic:
   GRX_OZON_TOKEN_ACCESS or GRX_OZON_LOGIN + GRX_OZON_OTP
   GRX_KZT_QR_TOKEN_ACCESS or GRX_KZT_QR_LOGIN + GRX_KZT_QR_OTP
-  GRX_OZON_PAYMENT_METHOD / GRX_KZT_QR_PAYMENT_METHOD if the shop names differ
+  Methods: Ozon SBP_Ozon_Trans. KZT QR_KZT, then QR_KZT_1, then QR_KZT_2.
 """
 from __future__ import annotations
 
