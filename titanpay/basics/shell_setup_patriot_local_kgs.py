@@ -1,4 +1,4 @@
-"""Patriot local KGS: трейдер patriot_local_kgs в каскаде после Prisma, PayPlat и Gipay.
+"""Patriot local KGS: трейдер patriot_local_kgs в каскаде после Prisma и PayPlat.
 
 C2CKGS → TO_CARD, PHONEKGS → TO_PHONE_NUMBER, QRKGS → QR.
 Хост api.patriotpay.club, свой магазин: PATRIOTPAY_KGS_API_KEY и PATRIOTPAY_KGS_SECRET_KEY.
@@ -121,7 +121,7 @@ def run() -> None:
     user = User.objects.filter(username=USERNAME).first()
     if not APPLY:
         print(f"dry-run. user exists={int(user is not None)}. APPLY=1 создаст трейдера и группы.")
-        print("Каскад KGS: prisma1 → payplat1 → gipay1 →", USERNAME)
+        print("Каскад KGS: prisma1 → payplat1 →", USERNAME)
         print("DONE")
         return
 
@@ -180,7 +180,7 @@ def run() -> None:
         _ensure_group(trader, ps, traffic, turn_on=keys_ok)
     if not keys_ok:
         print("\npay-in выключен: нет PATRIOTPAY_KGS_API_KEY / PATRIOTPAY_KGS_SECRET_KEY")
-    print(f"\nКаскад local KGS: prisma1 → payplat1 → gipay1 → {USERNAME}")
+    print(f"\nКаскад local KGS: prisma1 → payplat1 → {USERNAME}")
     print(f"Заявки идут на {base}/api/merchant/invoices")
     print("DONE")
 

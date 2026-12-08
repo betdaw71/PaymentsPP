@@ -185,17 +185,60 @@ class ApplyPreferredPspOrderTest(SimpleTestCase):
         )
 
     @override_settings(PSP_ROUTING_SHARE_MAP={}, PATRIOTPAY_KGS_TRADER_USERNAME="patriot_local_kgs")
-    def test_kgs_patriot_follows_prisma_payplat_gipay(self):
+    def test_local_kgs_cascade_is_prisma_payplat_patriot(self):
         groups = [
             _group("patriot_local_kgs", 5),
             _group("gipay1", 2),
             _group("payplat1", 1),
             _group("prisma1", 0),
         ]
-        ordered = apply_preferred_psp_order(groups)
+        ordered = apply_preferred_psp_order(
+            groups, payment_system=SimpleNamespace(name="C2CKGS")
+        )
         self.assertEqual(
             [g.trader.user.username for g in ordered],
-            ["prisma1", "payplat1", "gipay1", "patriot_local_kgs"],
+            ["prisma1", "payplat1", "patriot_local_kgs"],
+        )
+
+    @override_settings(
+        PSP_ROUTING_SHARE_MAP={},
+        PATRIOTPAY_KGS_TRADER_USERNAME="patriot_local_kgs",
+        GIPAY_TRADER_USERNAME="gipay1",
+    )
+    @patch("payments.psp_payin._team_mdr_in_map", return_value={})
+    def test_sort_drops_gipay_on_local_kgs(self, _mdr):
+        groups = [
+            _group("gipay1", 2),
+            _group("patriot_local_kgs", 5),
+            _group("payplat1", 1),
+            _group("prisma1", 0),
+        ]
+        ordered = sort_groups_for_routing(
+            groups, payment_system=SimpleNamespace(name="QRKGS")
+        )
+        self.assertEqual(
+            [g.trader.user.username for g in ordered],
+            ["prisma1", "payplat1", "patriot_local_kgs"],
+        )
+
+    @override_settings(
+        PSP_ROUTING_SHARE_MAP={"payplat1": 70, "gipay1": 30},
+        PATRIOTPAY_KGS_TRADER_USERNAME="patriot_local_kgs",
+        GIPAY_TRADER_USERNAME="gipay1",
+    )
+    def test_local_kgs_ignores_share_map_and_gipay(self):
+        groups = [
+            _group("gipay1", 2),
+            _group("payplat1", 1),
+            _group("prisma1", 0),
+            _group("patriot_local_kgs", 5),
+        ]
+        ordered = apply_preferred_psp_order(
+            groups, payment_system=SimpleNamespace(name="PHONEKGS")
+        )
+        self.assertEqual(
+            [g.trader.user.username for g in ordered],
+            ["prisma1", "payplat1", "patriot_local_kgs"],
         )
 
     @override_settings(PSP_ROUTING_SHARE_MAP={"payplat1": 70, "gipay1": 30})

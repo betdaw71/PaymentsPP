@@ -13,6 +13,11 @@ from payments.psp_payin import DISABLED_PSP_TRADER_USERNAMES, psp_trader_usernam
 
 class SberRouting:
     def get_possible_options_in(self, risk_cluster, payment_system: PaymentSystem, amount, traffic_type: TrafficType, usd_amount):
+        from payments.psp_payin import (
+            gipay_usernames_blocked_on_local_kgs,
+            is_local_kgs_payment_system,
+        )
+
         route_ps = routing_payment_systems(payment_system)
         teams = get_teams_for_payment_systems(route_ps)
         psp_users = psp_trader_usernames()
@@ -34,6 +39,10 @@ class SberRouting:
             in_active=True,
             trader__blocked=False,
         ).exclude(trader__user__username__in=DISABLED_PSP_TRADER_USERNAMES).filter(balance_ok)
+        if is_local_kgs_payment_system(payment_system):
+            base = base.exclude(
+                trader__user__username__in=gipay_usernames_blocked_on_local_kgs()
+            )
         regular_q = Q(trader__team__in=teams, allowed_traffic=traffic_type)
         possible_options = base.filter(psp_q | regular_q).distinct()
 

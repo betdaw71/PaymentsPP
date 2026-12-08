@@ -336,7 +336,7 @@ def _psp_routing_priority_map() -> dict[str, int]:
     out.setdefault("prisma1", 0)
     from payments.patriotpay_client import patriotpay_kgs_trader_username
 
-    # Local KGS: после Prisma, PayPlat и Gipay.
+    # Local KGS: после Prisma и PayPlat. GiPay в этот каскад не входит.
     out.setdefault(patriotpay_kgs_trader_username(), 5)
     return out
 
@@ -673,7 +673,7 @@ def sort_groups_for_routing(
     share_volumes оставлен для совместимости (диагностика), на порядок не влияет.
     rng — random.Random для тестов.
     """
-    groups = list(groups)
+    groups = without_gipay_on_local_kgs(groups, payment_system)
     if not groups:
         return groups
     try:
@@ -684,7 +684,7 @@ def sort_groups_for_routing(
         logger.exception("saved cascade lookup failed")
         saved = None
     if saved is not None:
-        return saved
+        return without_gipay_on_local_kgs(saved, payment_system)
     psp = [g for g in groups if is_psp_trader(g.trader) or is_preferred_payin_psp(g.trader)]
     rest = [g for g in groups if g not in psp]
     mdr_map = _team_mdr_in_map(psp) if psp else {}
@@ -775,9 +775,13 @@ def sort_groups_for_routing(
         psp_sorted = picked + sorted(unweighted, key=cascade_key)
     else:
         psp_sorted = sorted(psp, key=cascade_key)
-    if psp_first:
-        return psp_sorted + rest_sorted
-    return rest_sorted + psp_sorted
+    ordered = psp_sorted + rest_sorted if psp_first else rest_sorted + psp_sorted
+    if is_local_kgs_payment_system(payment_system):
+        # Фиксированный порядок Киргизии, доли KZT-каскада его не двигают.
+        return apply_preferred_psp_order(
+            ordered, merchant=merchant, payment_system=payment_system
+        )
+    return ordered
 
 
 def psp_routing_amount_ok(trader, amount) -> bool:
@@ -785,8 +789,56 @@ def psp_routing_amount_ok(trader, amount) -> bool:
     return True
 
 
+def is_local_kgs_payment_system(payment_system) -> bool:
+    """Локальные методы Киргизии: C2CKGS, PHONEKGS, QRKGS."""
+    if payment_system is None:
+        return False
+    if isinstance(payment_system, str):
+        name = payment_system
+    else:
+        name = getattr(payment_system, "name", None) or ""
+    name = str(name).strip()
+    if not name:
+        return False
+    from trade.routing.ps_names import melbet_kgs_ps_names
+
+    return name.upper() in {item.upper() for item in melbet_kgs_ps_names()}
+
+
+def gipay_usernames_blocked_on_local_kgs() -> tuple[str, ...]:
+    from payments.gipay_client import gipay_trader_username
+
+    names: list[str] = []
+    for raw in (gipay_trader_username(), "gipay1"):
+        name = (raw or "").strip()
+        if name and name not in names:
+            names.append(name)
+    return tuple(names)
+
+
+def _group_is_gipay(group) -> bool:
+    trader = getattr(group, "trader", None)
+    user = getattr(trader, "user", None) if trader is not None else None
+    username = (getattr(user, "username", None) or "").strip().lower()
+    if not username:
+        return False
+    blocked = {name.lower() for name in gipay_usernames_blocked_on_local_kgs()}
+    return username in blocked or username == "gipay"
+
+
+def without_gipay_on_local_kgs(groups, payment_system):
+    """GiPay не участвует в локальном каскаде KGS."""
+    groups = list(groups)
+    if not is_local_kgs_payment_system(payment_system):
+        return groups
+    return [group for group in groups if not _group_is_gipay(group)]
+
+
 def preferred_payin_psp_usernames() -> tuple[str, ...]:
-    """prisma (KGS) / payplat / gipay всегда в каскаде, даже если .env переименовал username."""
+    """prisma (KGS) / payplat / gipay всегда в каскаде, даже если .env переименовал username.
+
+    На локальных C2CKGS / PHONEKGS / QRKGS GiPay из каскада выкидывается отдельно.
+    """
     from payments.gipay_client import gipay_trader_username
     from payments.payplat_client import payplat_trader_username
     from payments.patriotpay_client import patriotpay_kgs_trader_username
@@ -821,14 +873,18 @@ def is_preferred_payin_psp(trader) -> bool:
 def apply_preferred_psp_order(groups, merchant=None, payment_system=None):
     """
     Среди PSP: prisma → payplat → gipay раньше остальных preferred.
+    На локальном KGS GiPay в этот список не попадает.
     Живых трейдеров не двигаем — они остаются впереди каскада.
 
     Если включён PSP_ROUTING_SHARE_MAP — не переставляем: иначе доли
     из sort_groups_for_routing сбросятся в payplat-first.
     Per-merchant каскад тоже не трогаем.
     """
-    groups = list(groups)
-    if not groups or psp_routing_share_enabled():
+    groups = without_gipay_on_local_kgs(groups, payment_system)
+    if not groups:
+        return groups
+    # На локальном KGS порядок всегда prisma → payplat → patriot, даже если включены доли.
+    if psp_routing_share_enabled() and not is_local_kgs_payment_system(payment_system):
         return groups
     try:
         from payments.cascade_board import saved_cascade_active
