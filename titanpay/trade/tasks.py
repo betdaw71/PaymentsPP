@@ -1,8 +1,34 @@
 from trade.utils2 import expire, update_balances, update_pd, expire_pay_outs, update_ps
+import fcntl
 import logging
+
+_LOCK_PATH = "/tmp/titanpay-update-all.lock"
 
 
 def update_all():
+    """Cron entry. Skip when the previous minute is still running.
+
+    Overlapping runs each keep a Postgres session until they exit, and a
+    pile of them hits max_connections. Login then returns 500.
+    """
+    lock_file = open(_LOCK_PATH, "a+")
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        logging.warning("update_all skipped: previous run still holds the lock")
+        lock_file.close()
+        return
+    try:
+        _run_update_all()
+    finally:
+        from django.db import connections
+
+        connections.close_all()
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        lock_file.close()
+
+
+def _run_update_all():
 
     logging.debug('Updating balances')
     try:

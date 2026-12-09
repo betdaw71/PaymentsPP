@@ -135,6 +135,16 @@ services:
     image: postgres:15
     container_name: titanpay_db
     restart: unless-stopped
+    # Default max_connections is 100. Cron overlap plus gunicorn fills it and
+    # new logins die with "too many clients already". The ceiling only uses
+    # RAM for sessions that actually exist. Idle sessions (no open transaction)
+    # are dropped after 5 minutes so a stuck client cannot hold a slot.
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - idle_session_timeout=300000
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
