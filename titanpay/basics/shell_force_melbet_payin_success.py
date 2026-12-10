@@ -152,9 +152,14 @@ def apply(pay_in: PayIn, trader: Trader) -> None:
     ps_name = ps.name
 
     with transaction.atomic():
-        od = InOrder.objects.select_for_update().select_related(
-            "status", "solution", "solution__payment_system", "payment_details"
-        ).get(pk=order.pk)
+        od = (
+            InOrder.objects.select_for_update(of=("self",))
+            .select_related(
+                "status", "solution", "solution__payment_system",
+                "payment_details__group__trader__user",
+            )
+            .get(pk=order.pk)
+        )
         st = od.status.name if od.status_id else None
         allowed = {"Cannot process", "New", "Money sent by user", "Expired", "Cancelled"}
         if st == "Completed":
@@ -171,7 +176,10 @@ def apply(pay_in: PayIn, trader: Trader) -> None:
                     f"No active PaymentDetails for trader={TRADER} ps={ps_name}. "
                     "Добавьте реквизит в ЛК."
                 )
-            print(f"  use detail={detail.id} trader={TRADER} ps={ps_name}")
+            owner = ""
+            if detail.group_id and detail.group.trader_id:
+                owner = detail.group.trader.user.username
+            print(f"  use detail={detail.id} trader={owner or TRADER} ps={ps_name}")
 
             # Cannot process / Expired / Cancelled → New + attach
             if st in {"Cannot process", "Expired", "Cancelled"} or od.payment_details_id != detail.id:
@@ -200,7 +208,11 @@ def apply(pay_in: PayIn, trader: Trader) -> None:
             od.complete_after_new()
             print("  -> InOrder Completed via complete_after_new")
 
-        pi = PayIn.objects.select_for_update().select_related("status").get(pk=pay_in.pk)
+        pi = (
+            PayIn.objects.select_for_update(of=("self",))
+            .select_related("status")
+            .get(pk=pay_in.pk)
+        )
         if not pi.status or pi.status.name != "Success":
             ok = PayInStatus.objects.get(name="Success")
             pi.status = ok
