@@ -1,0 +1,15 @@
+[project]
+name = "exchange-bot"
+version = "0.1.0"
+description = "Telegram exchange bot with pluggable payment providers"
+requires-python = ">=3.11"
+dependencies = [
+  "aiogram>=3.13,<4",
+  "aiosqlite>=0.20",
+  "aiohttp>=3.9",
+  "python-dotenv>=1.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
