@@ -164,7 +164,7 @@ def apply(pay_in: PayIn, trader: Trader) -> None:
 
         if st != "Completed":
             detail = od.payment_details
-            if detail is None or detail.group.trader_id != trader.id:
+            if detail is None:
                 detail = _pick_detail(trader, ps_name, pay_in.currency_id)
             if detail is None:
                 raise RuntimeError(
@@ -241,18 +241,23 @@ def run() -> None:
         return
 
     inspect(pay_in)
-    trader = Trader.objects.select_related("user", "team", "balance_usdt").filter(
-        user__username=TRADER
-    ).first()
-    if trader is None:
-        print(f"ERROR: trader {TRADER!r} not found")
-        return
-    detail_preview = None
+    existing = pay_in.order.payment_details if pay_in.order_id and pay_in.order.payment_details_id else None
+    if existing is not None:
+        trader = existing.group.trader
+        print(f"  keep trader={trader.user.username} (реквизит уже назначен)")
+    else:
+        trader = Trader.objects.select_related("user", "team", "balance_usdt").filter(
+            user__username=TRADER
+        ).first()
+        if trader is None:
+            print(f"ERROR: trader {TRADER!r} not found")
+            return
+    detail_preview = existing
     ps = pay_in.payment_system
-    if ps is not None:
+    if detail_preview is None and ps is not None:
         detail_preview = _pick_detail(trader, ps.name, pay_in.currency_id)
     print(
-        f"  target trader={TRADER} detail_ready="
+        f"  target trader={trader.user.username} detail_ready="
         f"{detail_preview.id if detail_preview else None}"
     )
     if not APPLY:
