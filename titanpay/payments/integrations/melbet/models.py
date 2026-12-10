@@ -18,6 +18,12 @@ class MelbetIntegrationConfig(models.Model):
     public_key = models.CharField(max_length=128, unique=True, db_index=True)
     secret_key = models.CharField(max_length=128)
     active = models.BooleanField(default=True)
+    # Отдельная пара только для отчёта. Платёжный ключ этот метод не открывает.
+    report_public_key = models.CharField(
+        max_length=128, unique=True, null=True, blank=True, default=None, db_index=True,
+    )
+    report_secret_key = models.CharField(max_length=128, blank=True, default="")
+    report_active = models.BooleanField(default=False)
     whitelist_on = models.BooleanField(default=False)
     whitelist_ips = models.JSONField(default=list, blank=True)
     method_map = models.JSONField(
@@ -88,4 +94,7 @@ class MelbetTransactionSession(models.Model):
                 name="melbet_session_payin_xor_payout",
             ),
             models.UniqueConstraint(fields=["config", "order_id"], name="melbet_session_config_order_id"),
+        ]
+        indexes = [
+            models.Index(fields=["config", "created_at"], name="melbet_session_cfg_created"),
         ]

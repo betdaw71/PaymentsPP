@@ -2,12 +2,21 @@ from __future__ import annotations
 
 import json
 
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed, ParseError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from payments.integrations.melbet.auth import MelbetIntegrationAuthentication
+from payments.integrations.melbet.auth import MelbetIntegrationAuthentication, MelbetReportAuthentication
+from payments.integrations.melbet.reports import (
+    ReportError,
+    allow_report_request,
+    fetch_report_page,
+    parse_page,
+    parse_window,
+    render_csv,
+)
 from payments.integrations.melbet.services import (
     MelbetServiceError,
     create_melbet_deposit,
@@ -120,6 +129,56 @@ class MelbetWithdrawalView(MelbetAPIView):
         except MelbetServiceError as exc:
             return _error_response(str(exc), exc.code)
         return Response(withdrawal_response(pay_out), status=status.HTTP_200_OK)
+
+
+class MelbetReportView(MelbetAPIView):
+    """GET report. Accepts only the report key, not the payment key."""
+
+    authentication_classes = [MelbetReportAuthentication]
+
+    def get(self, request):
+        config = self.melbet_config
+        if not allow_report_request(config.id):
+            return _error_response("Too many requests", 429)
+        params = request.query_params
+        direction = (params.get("direction") or "").strip().lower()
+        if direction and direction not in ("deposit", "withdrawal"):
+            return _error_response("direction must be deposit or withdrawal", 400)
+        fmt = (params.get("format") or "json").strip().lower()
+        if fmt not in ("json", "csv"):
+            return _error_response("format must be json or csv", 400)
+        try:
+            start, end = parse_window(params.get("date_from"), params.get("date_to"))
+            page, limit = parse_page(params.get("page"), params.get("limit"))
+        except ReportError as exc:
+            return _error_response(str(exc), exc.code)
+        total, rows = fetch_report_page(
+            config,
+            start,
+            end,
+            page=page,
+            limit=limit,
+            direction=direction or None,
+        )
+        if fmt == "csv":
+            response = HttpResponse(render_csv(rows), content_type="text/csv; charset=utf-8")
+            response["Content-Disposition"] = 'attachment; filename="transactions.csv"'
+            response["X-Total-Count"] = str(total)
+            response["X-Page"] = str(page)
+            response["X-Limit"] = str(limit)
+            return response
+        return Response(
+            {
+                "date_from": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "date_to": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "page": page,
+                "limit": limit,
+                "count": total,
+                "has_next": page * limit < total,
+                "transactions": rows,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class MelbetTransactionStatusView(MelbetAPIView):
