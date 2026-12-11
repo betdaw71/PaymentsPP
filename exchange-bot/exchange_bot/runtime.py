@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from pathlib import Path
 
 from exchange_bot.config import Settings
@@ -17,13 +18,29 @@ from exchange_bot.wiring import build_router, build_settlement
 log = logging.getLogger(__name__)
 
 
+async def _settings_with_token() -> Settings:
+    while True:
+        settings = Settings.from_env()
+        remote = await fetch_remote_settings()
+        if remote:
+            settings = settings.apply_remote(remote)
+        if settings.bot_token:
+            return settings
+        url = os.getenv("EXCHANGE_SETTINGS_URL", "").strip()
+        key = os.getenv("EXCHANGE_SETTINGS_KEY", "").strip()
+        if not url or not key:
+            log.error(
+                "Бот молчит: нет токена Telegram и не заданы EXCHANGE_SETTINGS_URL или EXCHANGE_SETTINGS_KEY"
+            )
+        else:
+            log.warning(
+                "Токен из кабинета ещё не прочитан. Проверьте, что он сохранён и EXCHANGE_BOT_API_KEY совпадает. Повтор через 15 с."
+            )
+        await asyncio.sleep(15)
+
+
 async def run() -> None:
-    settings = Settings.from_env()
-    remote = await fetch_remote_settings()
-    if remote:
-        settings = settings.apply_remote(remote)
-    if not settings.bot_token:
-        raise SystemExit("Задайте BOT_TOKEN в окружении или в кабинете главы поддержки")
+    settings = await _settings_with_token()
     settings.ensure_database_dir()
     db = Database(settings.database_path)
     await db.connect()
@@ -61,6 +78,10 @@ async def run() -> None:
                 continue
             if not fresh.bot_token:
                 continue
+            if fresh.bot_token != current.bot_token:
+                log.warning("Токен Telegram изменился, перезапускаю опрос")
+                await dispatcher.stop_polling()
+                return
             app.settings = fresh
             try:
                 app.providers = build_router(fresh)

@@ -147,7 +147,7 @@ const save = async () => {
     return
   }
   applyPayload(response.data)
-  notify("success", "Сохранено. Бот подхватит настройки в течение половины минуты. Новый токен Telegram — после перезапуска бота.")
+  notify("success", "Токен сохранён. Откройте бота в Telegram и нажмите Start. Ответ приходит, когда на сервере запущен контейнер exchange-bot.")
 }
 
 const uploadImage = async (key, value) => {

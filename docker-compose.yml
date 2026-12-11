@@ -431,6 +431,22 @@ services:
     networks:
       - project_network
 
+  exchange-bot:
+    build: ./exchange-bot
+    container_name: rubix_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      EXCHANGE_SETTINGS_URL: http://app:8080/api/v1/base/exchange-bot/runtime/
+      EXCHANGE_SETTINGS_KEY: ${EXCHANGE_BOT_API_KEY}
+    volumes:
+      - exchange_bot_data:/app/data
+    depends_on:
+      - app
+    networks:
+      - project_network
+
   pgadmin:
     image: dpage/pgadmin4
     container_name: titanpay_pgadmin
@@ -454,6 +470,7 @@ volumes:
   redis_data:
   static_files:
   media_files:
+  exchange_bot_data:
 
 networks:
   project_network:
