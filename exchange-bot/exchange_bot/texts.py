@@ -52,7 +52,8 @@ STATUS_LABELS = {
 
 def start_text(settings: Settings) -> str:
     lines = [
-        f"<b>{escape(settings.brand)}</b> | Обмен валюты 24/7!",
+        f"<b>{escape(settings.brand)}</b>",
+        "Обмен валюты 24/7!",
         "/start — перезапуск бота.",
     ]
     if settings.rules_url:

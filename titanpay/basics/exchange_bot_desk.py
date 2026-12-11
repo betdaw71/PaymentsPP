@@ -109,13 +109,20 @@ DEFAULT_WALLETS = (
     {"asset": "SOL", "network": "SOL", "address": "", "enabled": False},
 )
 
+def _public_brand(value) -> str:
+    brand = str(value or "").strip()
+    if brand.upper() in ("", "EXCHANGE"):
+        return "Rubix"
+    return brand
+
+
 SCREENS = (
     {
         "key": "start",
         "title": "Старт",
         "placeholders": ["brand"],
         "text": (
-            "<b>{brand}</b> | Обмен валюты 24/7!\n"
+            "<b>{brand}</b>\nОбмен валюты 24/7!\n"
             "/start — перезапуск бота.\n\n"
             "Выберите раздел в меню снизу.\n"
             "«Обмен» — купить криптовалюту за рубли.\n"
@@ -481,7 +488,7 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
         secret_view[f"{name}_set"] = bool(current)
         secret_view[f"{name}_hint"] = mask_secret(current)
     return {
-        "brand": config.get("brand") or "Rubix",
+        "brand": _public_brand(config.get("brand")),
         "bot_username": config.get("bot_username") or "rubix_bot",
         "rub_min": str(config.get("rub_min") or "1000"),
         "rub_max": str(config.get("rub_max") or "30000"),
@@ -521,8 +528,7 @@ def merge_editor_update(config: dict, secrets: dict, body: dict) -> tuple[dict, 
         if key not in body:
             continue
         config[key] = str(body.get(key) or "").strip()
-    if config.get("brand", "") == "":
-        config["brand"] = "Rubix"
+    config["brand"] = _public_brand(config.get("brand"))
     if config.get("bot_username"):
         config["bot_username"] = str(config["bot_username"]).lstrip("@")
     if config.get("payout_mode") and config["payout_mode"] not in PAYOUT_MODES:
@@ -602,6 +608,7 @@ def runtime_state(config: dict, secrets: dict, image_urls: dict) -> dict:
             payload[name] = secrets[name]
     if usdt_on and secrets.get("tron_private_key") and "tron_private_key" not in payload and not wallet_keys:
         payload["tron_private_key"] = secrets["tron_private_key"]
+    payload["brand"] = _public_brand(payload.get("brand"))
     return payload
 
 

@@ -10,7 +10,6 @@ from exchange_bot.buttons import (
     BTN_HISTORY,
     BTN_PARTNERS,
     BTN_QR,
-    BTN_VPN,
 )
 from exchange_bot.models import Btn, InEvent, OutMessage
 from exchange_bot.service import ExchangeApp
@@ -67,7 +66,6 @@ def reply_menu():
 
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text=BTN_VPN)],
             [KeyboardButton(text=BTN_EXCHANGE), KeyboardButton(text=BTN_CONTACTS)],
             [KeyboardButton(text=BTN_HISTORY), KeyboardButton(text=BTN_CABINET)],
             [KeyboardButton(text=BTN_PARTNERS), KeyboardButton(text=BTN_HELP)],

@@ -43,6 +43,10 @@ def _image_urls(request) -> dict:
         uploaded = _uploaded_path(key)
         if uploaded is not None:
             stamp = str(int(uploaded.stat().st_mtime))
+        else:
+            bundled = ART_DIR / f"{key}.png"
+            if bundled.is_file():
+                stamp = str(int(bundled.stat().st_mtime))
         urls[key] = f"{path}?v={stamp}" if stamp else path
     return urls
 
