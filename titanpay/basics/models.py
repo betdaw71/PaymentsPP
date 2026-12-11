@@ -270,4 +270,23 @@ class PlatformExpense(models.Model):
     source = models.CharField(max_length=64, default="telegram")
 
 
+class ExchangeBotSettings(models.Model):
+    """Единственная запись с настройками клиентского бота-обменника.
+
+    config — тексты, методы, контакты и курсы. secrets — зашифрованные ключи.
+    """
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    config = models.JSONField(default=dict, blank=True)
+    secrets = models.TextField(blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Exchange bot"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+
 

@@ -145,4 +145,10 @@ export default [
     icon: { icon: 'tabler-device-mobile-message' },
     role: [1, 2, 4, 5],
   },
+  {
+    title: 'exchange_bot',
+    to: { name: 'exchange-bot' },
+    icon: { icon: 'tabler-currency-bitcoin' },
+    role: [5],
+  },
 ]

@@ -12,6 +12,7 @@ export default {
       "user-manage": 5,
       "user-statistics": 5,
       "sms": [1, 2, 4, 5],
+      "exchange-bot": [5],
     },
   loginPath: "auth-login",
   maintenancePath: "maintenance",
