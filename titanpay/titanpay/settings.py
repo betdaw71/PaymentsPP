@@ -401,6 +401,9 @@ STATIC_ROOT = "/app/staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = "/app/media"
 
+# Сервисный ключ, которым обменный бот читает свои настройки. Тот же ключ — EXCHANGE_SETTINGS_KEY у бота.
+EXCHANGE_BOT_API_KEY = os.getenv("EXCHANGE_BOT_API_KEY", "")
+
 
 CORS_ALLOW_ALL_ORIGINS = True
 # CORS_ALLOW_CREDENTIALS = True

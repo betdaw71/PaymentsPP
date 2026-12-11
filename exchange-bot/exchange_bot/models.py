@@ -27,6 +27,7 @@ class OutMessage:
     text: str
     inline: list[list[Btn]] | None = None
     show_menu: bool = False
+    image: str | None = None
 
 
 @dataclass

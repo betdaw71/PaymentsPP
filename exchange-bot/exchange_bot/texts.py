@@ -1,11 +1,34 @@
 from __future__ import annotations
 
+import contextvars
+import re
 from html import escape
 
 from exchange_bot.catalog import asset_label
 from exchange_bot.config import Settings
 from exchange_bot.models import Order, User
 from exchange_bot.money import format_crypto, format_rub
+
+_bound: contextvars.ContextVar = contextvars.ContextVar("exchange_screen_settings", default=None)
+
+
+def bind(settings: Settings) -> None:
+    _bound.set(settings)
+
+
+def _screen(key: str, fallback: str, settings: Settings | None = None, **fields: object) -> str:
+    source = settings if settings is not None else _bound.get()
+    raw = ""
+    if source is not None:
+        raw = str((getattr(source, "screens", None) or {}).get(key) or "")
+    if not raw.strip():
+        return fallback
+    values = {name: "" if value is None else str(value) for name, value in fields.items()}
+
+    def replace(match: re.Match) -> str:
+        return values.get(match.group(1), match.group(0))
+
+    return re.sub(r"\{([A-Za-z0-9_]+)\}", replace, raw)
 
 CANCEL_REASONS = (
     ("no_requisite", "Бот не выдал реквизиты"),
@@ -38,24 +61,27 @@ def start_text(settings: Settings) -> str:
     lines.append("Выберите раздел в меню снизу.")
     lines.append("«Обмен» — купить криптовалюту за рубли.")
     lines.append("Продажа криптовалюты идёт через оператора.")
-    return "\n".join(lines)
+    return _screen("start", "\n".join(lines), settings, brand=escape(settings.brand))
 
 
 def operation_text(settings: Settings) -> str:
-    return (
+    fallback = (
         f"<b>{escape(settings.brand)}</b>\n"
         "Обмен валюты 24/7\n\n"
         "Какую операцию Вы хотите совершить?"
     )
+    return _screen("exchange", fallback, settings, brand=escape(settings.brand))
 
 
 def sell_text() -> str:
-    return "Чтобы продать криптовалюту, напишите нашему оператору"
+    settings = _bound.get()
+    brand = escape(settings.brand) if settings is not None else ""
+    return _screen("sell", "Чтобы продать криптовалюту, напишите нашему оператору", settings, brand=brand)
 
 
 def amount_prompt(asset: str, network: str, rub_min, rub_max, crypto_min, crypto_max, precision: int) -> str:
     label = asset_label(asset, network)
-    return (
+    fallback = (
         "Ваша заявка:\n\n"
         "Операция: Покупка\n"
         f"Валюта: {escape(label)}\n\n"
@@ -65,6 +91,16 @@ def amount_prompt(asset: str, network: str, rub_min, rub_max, crypto_min, crypto
         f"🔸 Или введите сумму в {escape(asset)}!\n"
         f"от {format_crypto(crypto_min, precision)} {escape(asset)}\n"
         f"до {format_crypto(crypto_max, precision)} {escape(asset)}"
+    )
+    return _screen(
+        "amount",
+        fallback,
+        label=escape(label),
+        rub_min=format_rub(rub_min),
+        rub_max=format_rub(rub_max),
+        asset=escape(asset),
+        crypto_min=format_crypto(crypto_min, precision),
+        crypto_max=format_crypto(crypto_max, precision),
     )
 
 
@@ -90,12 +126,19 @@ def calc_text(asset: str, network: str, rate, rub_min, rub_max, crypto_min, cryp
 
 def wallet_text(asset: str, network: str, crypto, precision: int) -> str:
     label = asset_label(asset, network)
-    return (
+    fallback = (
         "Ваша заявка:\n\n"
         "Операция: Покупка\n"
         f"Валюта: {escape(label)}\n"
         f"Кол-во: {format_crypto(crypto, precision)} {escape(asset)}\n\n"
         "🔸 Укажите кошелек!"
+    )
+    return _screen(
+        "wallet",
+        fallback,
+        label=escape(label),
+        crypto=format_crypto(crypto, precision),
+        asset=escape(asset),
     )
 
 
@@ -123,7 +166,15 @@ def methods_text(offers: list[dict], hidden_count: int) -> str:
         )
         lines.append("")
         lines.append("❗ Для получения дополнительных методов оплаты рекомендуем увеличить сумму сделки. ❗")
-    return "\n".join(lines)
+    note = ""
+    if hidden_count:
+        note = (
+            "Отсутствие других методов в списке говорит о том, что их лимиты временно выше "
+            "и не подходят для указанной вами суммы.\n\n"
+            "❗ Для получения дополнительных методов оплаты рекомендуем увеличить сумму сделки. ❗"
+        )
+    methods = "\n".join(f"— {escape(offer['title'])}" for offer in offers)
+    return _screen("methods", "\n".join(lines), methods=methods, limits_note=note)
 
 
 def no_methods_text() -> str:
@@ -160,7 +211,19 @@ def confirm_text(draft: dict, bonus, payable) -> str:
             "❗ Нажав кнопку «Подтвердить», Вы автоматически соглашаетесь с условиями сделки!",
         ]
     )
-    return "\n".join(lines)
+    bonus_line = ""
+    if draft.get("use_bonuses"):
+        bonus_line = f"Бонусы: −{format_rub(bonus)} RUB\nК оплате с учётом бонусов: {format_rub(payable)} RUB"
+    return _screen(
+        "confirm",
+        "\n".join(lines),
+        label=escape(label),
+        crypto=escape(str(draft["crypto_amount"])),
+        asset=escape(draft["asset"]),
+        method=escape(method),
+        wallet=escape(draft["wallet"]),
+        bonus_line=bonus_line,
+    )
 
 
 def _method_label(draft: dict) -> str:
@@ -177,14 +240,24 @@ def matching_text(order: Order) -> str:
     method = order.method_title or "—"
     if order.bank:
         method = f"Оплата с {order.bank}"
-    return (
+    precision = _precision(order)
+    fallback = (
         f"Ваша заявка: №{order.public_no}\n\n"
         "⚠️ Подбираем для Вас реквизиты, они появятся здесь!\n"
         "Мы пришлем дополнительное уведомление!\n\n"
-        f"Вы получите: {format_crypto(order.crypto_amount, _precision(order))} {escape(order.asset)}\n"
+        f"Вы получите: {format_crypto(order.crypto_amount, precision)} {escape(order.asset)}\n"
         f"Способ оплаты: {escape(method)}\n"
         f"Ваш кошелек: <code>{escape(order.wallet)}</code>\n\n"
         "❌ Если Вы хотите отменить заявку, нажмите «Отмена»!"
+    )
+    return _screen(
+        "matching",
+        fallback,
+        order_no=str(order.public_no),
+        crypto=format_crypto(order.crypto_amount, precision),
+        asset=escape(order.asset),
+        method=escape(method),
+        wallet=escape(order.wallet),
     )
 
 
@@ -243,7 +316,45 @@ def payment_text(order: Order, settings: Settings) -> str:
             "❌ Если Вы хотите отменить заявку, нажмите «Отмена»!",
         ]
     )
-    return "\n".join(lines)
+    requisites = []
+    if order.card_number:
+        requisites.append(f"Карта: <code>{escape(order.card_number)}</code>")
+    if order.phone:
+        requisites.append(f"Телефон: <code>{escape(order.phone)}</code>")
+    if order.account:
+        requisites.append(f"Счёт: <code>{escape(order.account)}</code>")
+    if order.qr_url:
+        requisites.append(f'QR: <a href="{escape(order.qr_url)}">{escape(order.qr_url)}</a>')
+    if order.payment_url and order.payment_url != order.qr_url:
+        requisites.append(f'Ссылка: <a href="{escape(order.payment_url)}">{escape(order.payment_url)}</a>')
+    extra = ""
+    if order.pay_amount < order.original_pay_amount:
+        extra = (
+            f"\n🎁 Вы получили скидку на обмен! 🎁\n"
+            f"К оплате <b>{format_rub(order.pay_amount)} RUB</b>, вместо {format_rub(order.original_pay_amount)} RUB.\n"
+        )
+    elif order.pay_amount > order.original_pay_amount:
+        extra = (
+            "\nСумма к оплате пересчитана провайдером.\n"
+            f"К оплате <b>{format_rub(order.pay_amount)} RUB</b> (было {format_rub(order.original_pay_amount)} RUB).\n"
+        )
+    return _screen(
+        "payment",
+        "\n".join(lines),
+        settings,
+        brand=escape(settings.brand),
+        pay_amount=format_rub(order.pay_amount),
+        ttl=str(settings.payment_ttl_minutes),
+        extra=extra,
+        bank=escape(order.bank or "unknown"),
+        recipient=escape(order.recipient or "—"),
+        requisites="\n".join(requisites),
+        crypto=format_crypto(order.crypto_amount, precision),
+        asset=escape(order.asset),
+        method=escape(method),
+        wallet=escape(order.wallet),
+        order_no=str(order.public_no),
+    )
 
 
 def user_paid_text(order: Order, provider_notified: bool) -> str:
@@ -253,7 +364,7 @@ def user_paid_text(order: Order, provider_notified: bool) -> str:
     ]
     if not provider_notified:
         lines.append("Провайдера уведомить не удалось. Заявка сохранена, поддержка её видит.")
-    return "\n".join(lines)
+    return _screen("user_paid", "\n".join(lines), order_no=str(order.public_no))
 
 
 def provider_paid_text(order: Order) -> str:
@@ -267,19 +378,34 @@ def provider_paid_text(order: Order) -> str:
 
 def payout_pending_text(order: Order) -> str:
     precision = _precision(order)
-    return (
+    fallback = (
         f"Оплата по заявке №{order.public_no} получена.\n"
         f"Отправка {format_crypto(order.crypto_amount, precision)} {escape(order.asset)} "
         f"на <code>{escape(order.wallet)}</code> уже запущена. Хеш транзакции придёт следующим сообщением."
+    )
+    return _screen(
+        "payout_pending",
+        fallback,
+        order_no=str(order.public_no),
+        crypto=format_crypto(order.crypto_amount, precision),
+        asset=escape(order.asset),
+        wallet=escape(order.wallet),
     )
 
 
 def payout_failed_text(order: Order) -> str:
     precision = _precision(order)
-    return (
+    fallback = (
         f"Оплата по заявке №{order.public_no} получена.\n"
         f"Автоматическая отправка {format_crypto(order.crypto_amount, precision)} {escape(order.asset)} "
         "не прошла. Оператор отправит перевод вручную, повторно платить не нужно."
+    )
+    return _screen(
+        "payout_failed",
+        fallback,
+        order_no=str(order.public_no),
+        crypto=format_crypto(order.crypto_amount, precision),
+        asset=escape(order.asset),
     )
 
 
@@ -295,22 +421,32 @@ def admin_payout_failed_text(order: Order, error: str) -> str:
 
 def payout_done_text(order: Order, txid: str) -> str:
     precision = _precision(order)
-    return (
+    fallback = (
         f"Заявка №{order.public_no} исполнена.\n"
         f"На кошелёк отправлено {format_crypto(order.crypto_amount, precision)} {escape(order.asset)}.\n"
         f"Tx: <code>{escape(txid)}</code>"
     )
+    return _screen(
+        "payout_done",
+        fallback,
+        order_no=str(order.public_no),
+        crypto=format_crypto(order.crypto_amount, precision),
+        asset=escape(order.asset),
+        txid=escape(txid),
+    )
 
 
 def cancel_question_text() -> str:
-    return "По какой причине решили отменить заявку?"
+    return _screen("cancel_question", "По какой причине решили отменить заявку?")
 
 
 def cancelled_text(order: Order) -> str:
-    return (
+    del order
+    return _screen(
+        "cancelled",
         "❌ Вы самостоятельно отменили данную заявку!\n\n"
         "✅ Чтобы создать новую, выберите нужную валюту из предложенных ниже "
-        'или нажмите «Обмен» в меню снизу!'
+        "или нажмите «Обмен» в меню снизу!",
     )
 
 
@@ -336,7 +472,7 @@ def active_order_text(order: Order) -> str:
 
 
 def history_intro() -> str:
-    return "Тут можно посмотреть историю ваших сделок"
+    return _screen("history", "Тут можно посмотреть историю ваших сделок")
 
 
 def history_list(orders: list[Order]) -> str:
@@ -355,7 +491,7 @@ def history_list(orders: list[Order]) -> str:
 
 def cabinet_text(user: User, invited: int, settings: Settings) -> str:
     link = referral_link(settings, user.tg_id)
-    return (
+    fallback = (
         "🌐 Добро пожаловать!\n"
         f"В данном разделе хранится информация по Вашим активам в сервисе <b>{escape(settings.brand)}</b>\n\n"
         "Чтобы получить бонусы, нужно выполнить несколько простых шагов:\n\n"
@@ -371,11 +507,22 @@ def cabinet_text(user: User, invited: int, settings: Settings) -> str:
         f"👥 Кол-во приглашенных: {invited}\n"
         f"📄 Ваша реферальная ссылка:\n{escape(link)}"
     )
+    return _screen(
+        "cabinet",
+        fallback,
+        settings,
+        brand=escape(settings.brand),
+        referral_percent=format_rub(settings.referral_percent),
+        bonus=format_rub(user.bonus_balance),
+        balance=format_rub(user.balance),
+        invited=str(invited),
+        link=escape(link),
+    )
 
 
 def partners_text(user: User, invited: int, settings: Settings) -> str:
     link = referral_link(settings, user.tg_id)
-    return (
+    fallback = (
         f"<b>Партнёрская программа {escape(settings.brand)}</b>\n\n"
         "Приведите клиента по своей ссылке. После его оплаченного обмена вам начислится "
         f"до {format_rub(settings.referral_percent)}% от комиссии сервиса по этой сделке.\n"
@@ -384,10 +531,20 @@ def partners_text(user: User, invited: int, settings: Settings) -> str:
         f"Бонусы: {format_rub(user.bonus_balance)}\n"
         f"Ссылка:\n{escape(link)}"
     )
+    return _screen(
+        "partners",
+        fallback,
+        settings,
+        brand=escape(settings.brand),
+        referral_percent=format_rub(settings.referral_percent),
+        invited=str(invited),
+        bonus=format_rub(user.bonus_balance),
+        link=escape(link),
+    )
 
 
 def contacts_text() -> str:
-    return (
+    fallback = (
         "🙏 Пожалуйста, обращайтесь к сотрудникам, которые компетентны в ваших вопросах!\n\n"
         "💰 <b>Оператор</b> — обмен и выплаты: заявки, оплата, комиссии, бонусы, "
         "а также работа автоматического бота.\n\n"
@@ -396,18 +553,20 @@ def contacts_text() -> str:
         "🎮 <b>Администратор чата</b> — розыгрыши, правила чата, жалобы на участников "
         "и доступ к чату."
     )
+    return _screen("contacts", fallback)
 
 
 def help_intro(settings: Settings) -> str:
-    return (
+    fallback = (
         f"🌐 <b>{escape(settings.brand)}</b> предоставляет инструкцию по работе бота-обменника. "
         "Ознакомьтесь с ней по кнопке «Инструкция».\n\n"
         "Вопрос по работе бота можно задать оператору."
     )
+    return _screen("help", fallback, settings, brand=escape(settings.brand))
 
 
 def manual_text() -> str:
-    return (
+    fallback = (
         "<b>Как купить криптовалюту</b>\n"
         "1. «Обмен» → «Купить» → валюта\n"
         "2. Сумма в рублях или в монете, в пределах лимита\n"
@@ -418,10 +577,11 @@ def manual_text() -> str:
         "Продажа криптовалюты идёт через оператора.\n"
         "Неверный или просроченный перевод провайдер не зачисляет."
     )
+    return _screen("manual", fallback)
 
 
 def qr_text() -> str:
-    return (
+    fallback = (
         "<b>Инструкция по QR-оплате</b>\n"
         "1. Откройте ссылку из заявки или отсканируйте QR в приложении банка.\n"
         "2. Проверьте сумму: она должна совпасть до копейки, включая скидку.\n"
@@ -429,12 +589,17 @@ def qr_text() -> str:
         "4. Вернитесь в бот и нажмите «Я оплатил».\n"
         "5. Дождитесь подтверждения провайдера. Только после него монета уходит на кошелёк."
     )
+    return _screen("qr", fallback)
 
 
 def vpn_text(settings: Settings) -> str:
     if settings.vpn_url:
-        return f'Бесплатный VPN: <a href="{escape(settings.vpn_url)}">{escape(settings.vpn_url)}</a>'
-    return "Раздел VPN пока не настроен."
+        fallback = f'Бесплатный VPN: <a href="{escape(settings.vpn_url)}">{escape(settings.vpn_url)}</a>'
+        url = escape(settings.vpn_url)
+    else:
+        fallback = "Раздел VPN пока не настроен."
+        url = "пока не настроен"
+    return _screen("vpn", fallback, settings, vpn_url=url)
 
 
 def custom_asset_prompt() -> str:

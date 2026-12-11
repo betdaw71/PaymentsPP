@@ -136,6 +136,7 @@ class ExchangeApp:
             return await self._apply_to_order(user, fresh, event)
 
     async def _handle(self, event: InEvent) -> list[OutMessage]:
+        texts.bind(self.settings)
         now = self.now()
         user = await self.db.upsert_user(event.user_id, event.chat_id, event.username, now)
         messages = await self._expire_if_needed(user, now)
@@ -160,9 +161,9 @@ class ExchangeApp:
     async def _start(self, user: User) -> list[OutMessage]:
         order = await self.db.active_order(user.tg_id)
         if order is not None:
-            return [self._out(user, texts.start_text(self.settings), menu=True), *self._order_view(user, order)]
+            return [self._out(user, texts.start_text(self.settings), menu=True, image_key="start"), *self._order_view(user, order)]
         await self._set(user, IDLE, {})
-        return [self._out(user, texts.start_text(self.settings), menu=True)]
+        return [self._out(user, texts.start_text(self.settings), menu=True, image_key="start")]
 
     async def _menu(self, user: User, text: str, now: datetime) -> list[OutMessage]:
         del now
@@ -173,19 +174,19 @@ class ExchangeApp:
         if text == BTN_CABINET:
             invited = await self.db.count_referrals(user.tg_id)
             fresh = await self.db.get_user(user.tg_id) or user
-            return [self._out(user, texts.cabinet_text(fresh, invited, self.settings), menu=True)]
+            return [self._out(user, texts.cabinet_text(fresh, invited, self.settings), menu=True, image_key="cabinet")]
         if text == BTN_PARTNERS:
             invited = await self.db.count_referrals(user.tg_id)
             fresh = await self.db.get_user(user.tg_id) or user
-            return [self._out(user, texts.partners_text(fresh, invited, self.settings), menu=True)]
+            return [self._out(user, texts.partners_text(fresh, invited, self.settings), menu=True, image_key="partners")]
         if text == BTN_CONTACTS:
-            return [self._out(user, texts.contacts_text(), keyboards.contacts(self.settings))]
+            return [self._out(user, texts.contacts_text(), keyboards.contacts(self.settings), image_key="contacts")]
         if text == BTN_HELP:
-            return [self._out(user, texts.help_intro(self.settings), keyboards.help_buttons(self.settings))]
+            return [self._out(user, texts.help_intro(self.settings), keyboards.help_buttons(self.settings), image_key="help")]
         if text == BTN_QR:
-            return [self._out(user, texts.qr_text(), menu=True)]
+            return [self._out(user, texts.qr_text(), menu=True, image_key="qr")]
         if text == BTN_VPN:
-            return [self._out(user, texts.vpn_text(self.settings), menu=True)]
+            return [self._out(user, texts.vpn_text(self.settings), menu=True, image_key="vpn")]
         return [self._out(user, texts.idle_text(), menu=True)]
 
     async def _callback(self, user: User, data: str, now: datetime) -> list[OutMessage]:
@@ -265,7 +266,7 @@ class ExchangeApp:
         if order is not None and force:
             return [self._out(user, texts.active_order_text(order)), *self._order_view(user, order)]
         await self._set(user, CHOOSE_OP, {})
-        return [self._out(user, texts.operation_text(self.settings), keyboards.operations())]
+        return [self._out(user, texts.operation_text(self.settings), keyboards.operations(), image_key="exchange")]
 
     async def _choose_currency(self, user: User, code: str) -> list[OutMessage]:
         if user.step not in {CHOOSE_CUR, CHOOSE_OP, IDLE, ENTER_AMOUNT}:
@@ -493,7 +494,7 @@ class ExchangeApp:
         await self._set(user_after, ORDER, {})
         return [
             self._out(user_after, texts.matching_text(updated), keyboards.cancel_only()),
-            self._out(user_after, texts.payment_text(updated, self.settings), keyboards.payment_actions()),
+            self._out(user_after, texts.payment_text(updated, self.settings), keyboards.payment_actions(), image_key="payment"),
             *self._admin(texts.admin_requisite_text(updated, user.username)),
         ]
 
@@ -696,6 +697,7 @@ class ExchangeApp:
         ]
 
     async def _apply_payout_update(self, user: User, order: Order, update: PayoutUpdate) -> list[OutMessage]:
+        texts.bind(self.settings)
         now = self.now()
         if order.status == "completed":
             return []
@@ -731,6 +733,7 @@ class ExchangeApp:
         )
 
     async def _apply_to_order(self, user: User, order: Order, event: ProviderEvent) -> list[OutMessage]:
+        texts.bind(self.settings)
         now = self.now()
         if event.type == "noop":
             return []
@@ -740,7 +743,7 @@ class ExchangeApp:
             updated = await self._save_requisite(order, event.requisite, now)
             await self._set(user, ORDER, {})
             return [
-                self._out(user, texts.payment_text(updated, self.settings), keyboards.payment_actions()),
+                self._out(user, texts.payment_text(updated, self.settings), keyboards.payment_actions(), image_key="payment"),
                 *self._admin(texts.admin_requisite_text(updated, user.username)),
             ]
         if event.type == "paid":
@@ -847,9 +850,9 @@ class ExchangeApp:
         if order.status == "matching":
             return [self._out(user, texts.matching_text(order), keyboards.cancel_only())]
         if order.status == "awaiting_payment":
-            return [self._out(user, texts.payment_text(order, self.settings), keyboards.payment_actions())]
+            return [self._out(user, texts.payment_text(order, self.settings), keyboards.payment_actions(), image_key="payment")]
         if order.status == "user_paid":
-            return [self._out(user, texts.payment_text(order, self.settings), keyboards.cancel_only())]
+            return [self._out(user, texts.payment_text(order, self.settings), keyboards.cancel_only(), image_key="payment")]
         return []
 
     def _bonus_amount(self, user: User, quote: Decimal) -> Decimal:
@@ -884,8 +887,11 @@ class ExchangeApp:
         user.step = step
         user.draft = draft
 
-    def _out(self, user: User, text: str, inline=None, menu: bool = False) -> OutMessage:
-        return OutMessage(chat_id=user.chat_id, text=text, inline=inline, show_menu=menu)
+    def _out(self, user: User, text: str, inline=None, menu: bool = False, image_key: str | None = None) -> OutMessage:
+        image = None
+        if image_key:
+            image = (getattr(self.settings, "images", None) or {}).get(image_key) or None
+        return OutMessage(chat_id=user.chat_id, text=text, inline=inline, show_menu=menu, image=image)
 
     def _admin(self, text: str) -> list[OutMessage]:
         return [OutMessage(chat_id=admin_id, text=text) for admin_id in self.settings.admin_ids]
