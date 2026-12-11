@@ -43,6 +43,16 @@ def test_secrets_roundtrip_and_stay_out_of_the_editor():
     assert runtime["screens"] == {"sell": "Только через оператора"}
 
 
+def test_old_exchange_bot_username_becomes_rubix():
+    state = editor_state({"brand": "EXCHANGE", "bot_username": "exchange_bot"}, {}, {})
+    assert state["brand"] == "Rubix"
+    assert state["bot_username"] == "rubix_exchange_bot"
+    runtime = runtime_state({"bot_username": "exchange_bot"}, {}, {})
+    assert runtime["bot_username"] == "rubix_exchange_bot"
+    config, _secrets = merge_editor_update({"bot_username": "exchange_bot"}, {}, {"bot_username": "exchange_bot"})
+    assert config["bot_username"] == "rubix_exchange_bot"
+
+
 def test_disabled_usdt_wallet_is_not_sent_to_the_bot():
     config, secrets = merge_editor_update(
         {},

@@ -28,6 +28,10 @@ def test_remote_settings_keep_existing_token_and_override_copy():
     assert updated.images["start"].endswith("start.png")
     assert updated.operator_url == ""
     assert "secret-token" not in repr(updated)
+    renamed = settings.apply_remote({"bot_username": "exchange_bot"})
+    assert renamed.bot_username == "rubix_exchange_bot"
+    kept = settings.apply_remote({"bot_username": "@custom_bot"})
+    assert kept.bot_username == "custom_bot"
 
 
 def test_screen_override_and_disabled_method(tmp_path: Path):

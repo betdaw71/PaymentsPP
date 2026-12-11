@@ -60,6 +60,13 @@ def parse_titan_methods(raw: str) -> tuple[TitanMethod, ...]:
     return tuple(methods)
 
 
+def normalize_username(raw: str) -> str:
+    name = str(raw or "").strip().lstrip("@")
+    if name.lower() in ("", "exchange_bot", "rubix_bot"):
+        return "rubix_exchange_bot"
+    return name
+
+
 def parse_titan_banks(raw: str) -> tuple[TitanBank, ...]:
     banks: list[TitanBank] = []
     for chunk in raw.split("|"):
@@ -77,7 +84,7 @@ def parse_titan_banks(raw: str) -> tuple[TitanBank, ...]:
 class Settings:
     brand: str = "Rubix"
     bot_token: str = field(default="", repr=False)
-    bot_username: str = "rubix_bot"
+    bot_username: str = "rubix_exchange_bot"
     database_path: str = "data/bot.sqlite3"
     admin_ids: tuple[int, ...] = ()
     rub_min: Decimal = Decimal("1000")
@@ -145,7 +152,7 @@ class Settings:
         return cls(
             brand=os.getenv("BOT_BRAND", "Rubix").strip() or "Rubix",
             bot_token=os.getenv("BOT_TOKEN", "").strip(),
-            bot_username=os.getenv("BOT_USERNAME", "rubix_bot").strip().lstrip("@"),
+            bot_username=normalize_username(os.getenv("BOT_USERNAME", "rubix_exchange_bot")),
             database_path=os.getenv("DATABASE_PATH", "data/bot.sqlite3"),
             admin_ids=_ids("ADMIN_IDS"),
             rub_min=_dec("RUB_MIN", Decimal("1000")),
@@ -263,7 +270,7 @@ class Settings:
             elif isinstance(raw, list):
                 updates["admin_ids"] = tuple(int(item) for item in raw if str(item).strip())
         if "bot_username" in updates:
-            updates["bot_username"] = updates["bot_username"].lstrip("@")
+            updates["bot_username"] = normalize_username(updates["bot_username"])
         if "payout_mode" in updates:
             updates["payout_mode"] = updates["payout_mode"].lower()
         return replace(self, **updates)

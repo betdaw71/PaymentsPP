@@ -116,6 +116,13 @@ def _public_brand(value) -> str:
     return brand
 
 
+def _public_username(value) -> str:
+    name = str(value or "").strip().lstrip("@")
+    if name.lower() in ("", "exchange_bot", "rubix_bot"):
+        return "rubix_exchange_bot"
+    return name
+
+
 SCREENS = (
     {
         "key": "start",
@@ -489,7 +496,7 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
         secret_view[f"{name}_hint"] = mask_secret(current)
     return {
         "brand": _public_brand(config.get("brand")),
-        "bot_username": config.get("bot_username") or "rubix_bot",
+        "bot_username": _public_username(config.get("bot_username")),
         "rub_min": str(config.get("rub_min") or "1000"),
         "rub_max": str(config.get("rub_max") or "30000"),
         "payment_ttl_minutes": int(config.get("payment_ttl_minutes") or 15),
@@ -529,8 +536,7 @@ def merge_editor_update(config: dict, secrets: dict, body: dict) -> tuple[dict, 
             continue
         config[key] = str(body.get(key) or "").strip()
     config["brand"] = _public_brand(config.get("brand"))
-    if config.get("bot_username"):
-        config["bot_username"] = str(config["bot_username"]).lstrip("@")
+    config["bot_username"] = _public_username(config.get("bot_username"))
     if config.get("payout_mode") and config["payout_mode"] not in PAYOUT_MODES:
         raise DeskError("режим выплаты должен быть manual, sandbox, http или tron")
     if "payment_ttl_minutes" in body:
@@ -609,6 +615,7 @@ def runtime_state(config: dict, secrets: dict, image_urls: dict) -> dict:
     if usdt_on and secrets.get("tron_private_key") and "tron_private_key" not in payload and not wallet_keys:
         payload["tron_private_key"] = secrets["tron_private_key"]
     payload["brand"] = _public_brand(payload.get("brand"))
+    payload["bot_username"] = _public_username(payload.get("bot_username") or config.get("bot_username"))
     return payload
 
 
