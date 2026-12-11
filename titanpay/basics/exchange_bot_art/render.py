@@ -36,8 +36,8 @@ _FONT = {
 }
 
 BANNERS = {
-    "start": ((16, 14, 10), (224, 180, 76), "EXCHANGE"),
-    "exchange": ((10, 22, 16), (61, 220, 151), "EXCHANGE"),
+    "start": ((16, 14, 10), (224, 180, 76), "RUBIX"),
+    "exchange": ((10, 22, 16), (61, 220, 151), "RUBIX"),
     "contacts": ((12, 18, 32), (76, 141, 255), "CONTACTS"),
     "cabinet": ((22, 14, 32), (179, 136, 255), "CABINET"),
     "partners": ((10, 26, 24), (46, 196, 182), "PARTNERS"),

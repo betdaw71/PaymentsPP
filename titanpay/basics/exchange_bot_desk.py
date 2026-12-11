@@ -481,8 +481,8 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
         secret_view[f"{name}_set"] = bool(current)
         secret_view[f"{name}_hint"] = mask_secret(current)
     return {
-        "brand": config.get("brand") or "EXCHANGE",
-        "bot_username": config.get("bot_username") or "exchange_bot",
+        "brand": config.get("brand") or "Rubix",
+        "bot_username": config.get("bot_username") or "rubix_bot",
         "rub_min": str(config.get("rub_min") or "1000"),
         "rub_max": str(config.get("rub_max") or "30000"),
         "payment_ttl_minutes": int(config.get("payment_ttl_minutes") or 15),
@@ -522,7 +522,7 @@ def merge_editor_update(config: dict, secrets: dict, body: dict) -> tuple[dict, 
             continue
         config[key] = str(body.get(key) or "").strip()
     if config.get("brand", "") == "":
-        config["brand"] = "EXCHANGE"
+        config["brand"] = "Rubix"
     if config.get("bot_username"):
         config["bot_username"] = str(config["bot_username"]).lstrip("@")
     if config.get("payout_mode") and config["payout_mode"] not in PAYOUT_MODES:

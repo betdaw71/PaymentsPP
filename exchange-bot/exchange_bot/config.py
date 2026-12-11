@@ -75,9 +75,9 @@ def parse_titan_banks(raw: str) -> tuple[TitanBank, ...]:
 
 @dataclass
 class Settings:
-    brand: str = "EXCHANGE"
+    brand: str = "Rubix"
     bot_token: str = field(default="", repr=False)
-    bot_username: str = "exchange_bot"
+    bot_username: str = "rubix_bot"
     database_path: str = "data/bot.sqlite3"
     admin_ids: tuple[int, ...] = ()
     rub_min: Decimal = Decimal("1000")
@@ -143,9 +143,9 @@ class Settings:
         if not callback and public_base:
             callback = f"{public_base}/webhooks/providers/titanpay"
         return cls(
-            brand=os.getenv("BOT_BRAND", "EXCHANGE").strip() or "EXCHANGE",
+            brand=os.getenv("BOT_BRAND", "Rubix").strip() or "Rubix",
             bot_token=os.getenv("BOT_TOKEN", "").strip(),
-            bot_username=os.getenv("BOT_USERNAME", "exchange_bot").strip().lstrip("@"),
+            bot_username=os.getenv("BOT_USERNAME", "rubix_bot").strip().lstrip("@"),
             database_path=os.getenv("DATABASE_PATH", "data/bot.sqlite3"),
             admin_ids=_ids("ADMIN_IDS"),
             rub_min=_dec("RUB_MIN", Decimal("1000")),
