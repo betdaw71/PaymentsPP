@@ -111,6 +111,14 @@ class Settings:
     webhook_host: str = "0.0.0.0"
     webhook_port: int = 8080
     public_base_url: str = ""
+    payout_mode: str = "manual"
+    payout_url: str = ""
+    payout_token: str = ""
+    payout_webhook_secret: str = ""
+    tron_private_key: str = ""
+    tron_api_url: str = "https://api.trongrid.io"
+    tron_api_key: str = ""
+    tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -167,6 +175,14 @@ class Settings:
             webhook_host=os.getenv("WEBHOOK_HOST", "0.0.0.0"),
             webhook_port=int(os.getenv("WEBHOOK_PORT", "8080")),
             public_base_url=public_base,
+            payout_mode=os.getenv("PAYOUT_MODE", "manual").strip().lower() or "manual",
+            payout_url=os.getenv("PAYOUT_URL", "").strip(),
+            payout_token=os.getenv("PAYOUT_TOKEN", "").strip(),
+            payout_webhook_secret=os.getenv("PAYOUT_WEBHOOK_SECRET", "").strip(),
+            tron_private_key=os.getenv("TRON_PRIVATE_KEY", "").strip(),
+            tron_api_url=os.getenv("TRON_API_URL", "https://api.trongrid.io").strip() or "https://api.trongrid.io",
+            tron_api_key=os.getenv("TRON_API_KEY", "").strip(),
+            tron_usdt_contract=os.getenv("TRON_USDT_CONTRACT", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t").strip(),
         )
 
     def ensure_database_dir(self) -> None:

@@ -30,6 +30,8 @@ from exchange_bot.money import (
     percent_of,
     quote_buy,
 )
+from exchange_bot.payout.base import PayoutRequest, PayoutResult, PayoutUpdate
+from exchange_bot.payout.manual import ManualSettlement
 from exchange_bot.providers.base import (
     DealContext,
     InvalidSignature,
@@ -76,10 +78,11 @@ def new_draft() -> dict:
 
 
 class ExchangeApp:
-    def __init__(self, db: Database, providers: ProviderRouter, settings: Settings, now=None) -> None:
+    def __init__(self, db: Database, providers: ProviderRouter, settings: Settings, now=None, settlement=None) -> None:
         self.db = db
         self.providers = providers
         self.settings = settings
+        self.settlement = settlement or ManualSettlement()
         self.now = now or (lambda: datetime.now(timezone.utc))
         self._locks: dict[int, asyncio_lock_type()] = {}
 
@@ -95,6 +98,23 @@ class ExchangeApp:
     async def handle(self, event: InEvent) -> list[OutMessage]:
         async with self._lock(event.user_id):
             return await self._handle(event)
+
+    async def apply_payout_webhook(self, body: bytes, headers) -> list[OutMessage]:
+        update = self.settlement.parse_webhook(body, headers)
+        if update.type == "noop" or not update.idempotency_key:
+            return []
+        order = await self.db.get_by_merchant_order_id(update.idempotency_key)
+        if order is None:
+            log.info("payout webhook for unknown order %s", update.idempotency_key)
+            return []
+        async with self._lock(order.user_id):
+            fresh = await self.db.get_by_merchant_order_id(update.idempotency_key)
+            if fresh is None:
+                return []
+            buyer = await self.db.get_user(fresh.user_id)
+            if buyer is None:
+                return []
+            return await self._apply_payout_update(buyer, fresh, update)
 
     async def apply_webhook(self, provider_code: str, body: bytes, headers) -> list[OutMessage]:
         provider = self.providers.get(provider_code)
@@ -125,6 +145,8 @@ class ExchangeApp:
         text = (event.text or "").strip()
         if text.startswith("/start"):
             return messages + await self._start(user)
+        if text.startswith("/payout"):
+            return messages + await self._admin_retry_payout(user, text, now)
         if text.startswith("/sent"):
             return messages + await self._admin_sent(user, text, now)
         if event.callback:
@@ -433,18 +455,13 @@ class ExchangeApp:
                 "upstream_method": offer.upstream_method,
                 "bank": draft.get("bank"),
                 "bonus_used": str(bonus),
-                "status": "payout_queued" if payable == 0 else "matching",
+                "status": "user_paid" if payable == 0 else "matching",
             },
             now,
         )
         await self._set(user, IDLE if payable == 0 else ORDER, {})
         if payable == 0:
-            await self._credit_referral(order, fresh, now)
-            done = await self.db.get_order(order.id) or order
-            return [
-                self._out(user, texts.provider_paid_text(done)),
-                *self._admin(texts.admin_paid_text(done)),
-            ]
+            return await self._settle(user, order, now)
         user_after = await self.db.get_user(user.tg_id) or user
         deal = DealContext(
             merchant_order_id=order.merchant_order_id,
@@ -575,18 +592,143 @@ class ExchangeApp:
         order = await self.db.get_by_public_no(public_no)
         if order is None:
             return [self._out(user, "Заявка не найдена.")]
-        if order.status != "payout_queued":
+        if order.status not in {"payout_queued", "sending"}:
             return [self._out(user, f"Заявка №{order.public_no} в статусе «{texts.STATUS_LABELS.get(order.status, order.status)}».")]
         txid = parts[2]
         raw = dict(order.raw)
         raw["txid"] = txid
-        order = await self.db.update_order(order.id, now, status="completed", raw_json=json.dumps(raw, ensure_ascii=False))
+        order = await self.db.update_order(
+            order.id,
+            now,
+            status="completed",
+            txid=txid,
+            raw_json=json.dumps(raw, ensure_ascii=False),
+        )
         buyer = await self.db.get_user(order.user_id)
         messages = []
         if buyer is not None:
             messages.append(self._out(buyer, texts.payout_done_text(order, txid)))
         messages.append(self._out(user, f"Заявка №{order.public_no} отмечена исполненной."))
         return messages
+
+    async def _admin_retry_payout(self, user: User, text: str, now: datetime) -> list[OutMessage]:
+        if user.tg_id not in self.settings.admin_ids:
+            return [self._out(user, texts.idle_text(), menu=True)]
+        parts = text.split()
+        if len(parts) != 2:
+            return [self._out(user, "Формат: /payout <номер заявки>")]
+        try:
+            public_no = int(parts[1])
+        except ValueError:
+            return [self._out(user, "Номер заявки должен быть числом.")]
+        order = await self.db.get_by_public_no(public_no)
+        if order is None:
+            return [self._out(user, "Заявка не найдена.")]
+        if not self.settlement.automatic:
+            return [self._out(user, "Автоотправка выключена. Закройте заявку командой /sent.")]
+        if order.status == "sending":
+            return [self._out(user, f"Заявка №{order.public_no} уже отправляется. Если хеша нет, проверьте кошелёк и закройте её через /sent.")]
+        if order.status != "payout_queued":
+            return [self._out(user, f"Заявка №{order.public_no} в статусе «{texts.STATUS_LABELS.get(order.status, order.status)}».")]
+        buyer = await self.db.get_user(order.user_id)
+        if buyer is None:
+            return [self._out(user, "Клиент заявки не найден.")]
+        order = await self.db.update_order(order.id, now, status="sending")
+        result = await self._send_payout(order)
+        messages = await self._apply_send_result(buyer, order, result, now)
+        messages.append(self._out(user, f"Повтор отправки заявки №{order.public_no}: {result.state}."))
+        return messages
+
+    async def _settle(self, user: User, order: Order, now: datetime) -> list[OutMessage]:
+        if order.status in {"completed", "sending", "payout_queued"}:
+            return []
+        await self._credit_referral(order, user, now)
+        if not self.settlement.automatic:
+            queued = await self.db.update_order(order.id, now, status="payout_queued")
+            await self._set(user, IDLE, {})
+            return [
+                self._out(user, texts.provider_paid_text(queued)),
+                *self._admin(texts.admin_paid_text(queued)),
+            ]
+        sending = await self.db.update_order(order.id, now, status="sending")
+        result = await self._send_payout(sending)
+        return await self._apply_send_result(user, sending, result, now)
+
+    async def _send_payout(self, order: Order) -> PayoutResult:
+        request = PayoutRequest(
+            idempotency_key=order.merchant_order_id,
+            order_no=order.public_no,
+            asset=order.asset,
+            network=order.network,
+            amount=order.crypto_amount,
+            to_address=order.wallet,
+        )
+        try:
+            return await self.settlement.send(request)
+        except Exception as exc:
+            log.exception("payout send crashed for %s", order.merchant_order_id)
+            return PayoutResult(state="failed", error=str(exc))
+
+    async def _apply_send_result(self, user: User, order: Order, result: PayoutResult, now: datetime) -> list[OutMessage]:
+        await self._set(user, IDLE, {})
+        if result.state == "broadcast" and result.txid:
+            done = await self._mark_payout_sent(order, result.txid, now)
+            return [
+                self._out(user, texts.payout_done_text(done, result.txid)),
+                *self._admin(texts.admin_paid_text(done) + f"\nTx: {result.txid}"),
+            ]
+        if result.state == "pending":
+            raw = dict(order.raw)
+            if result.payout_id:
+                raw["payout_id"] = result.payout_id
+            pending = await self.db.update_order(order.id, now, status="sending", raw_json=json.dumps(raw, ensure_ascii=False))
+            return [
+                self._out(user, texts.payout_pending_text(pending)),
+                *self._admin(texts.admin_paid_text(pending)),
+            ]
+        error = result.error or "unknown payout error"
+        raw = dict(order.raw)
+        raw["payout_error"] = error
+        queued = await self.db.update_order(order.id, now, status="payout_queued", raw_json=json.dumps(raw, ensure_ascii=False))
+        return [
+            self._out(user, texts.payout_failed_text(queued)),
+            *self._admin(texts.admin_payout_failed_text(queued, error)),
+        ]
+
+    async def _apply_payout_update(self, user: User, order: Order, update: PayoutUpdate) -> list[OutMessage]:
+        now = self.now()
+        if order.status == "completed":
+            return []
+        if update.type == "sent" and update.txid:
+            done = await self._mark_payout_sent(order, update.txid, now)
+            await self._set(user, IDLE, {})
+            return [
+                self._out(user, texts.payout_done_text(done, update.txid)),
+                *self._admin(texts.admin_paid_text(done) + f"\nTx: {update.txid}"),
+            ]
+        if update.type == "failed" and order.status != "completed":
+            error = update.error or "treasury failed"
+            raw = dict(order.raw)
+            raw["payout_error"] = error
+            queued = await self.db.update_order(order.id, now, status="payout_queued", raw_json=json.dumps(raw, ensure_ascii=False))
+            await self._set(user, IDLE, {})
+            return [
+                self._out(user, texts.payout_failed_text(queued)),
+                *self._admin(texts.admin_payout_failed_text(queued, error)),
+            ]
+        return []
+
+    async def _mark_payout_sent(self, order: Order, txid: str, now: datetime) -> Order:
+        raw = dict(order.raw)
+        raw["txid"] = txid
+        raw.pop("payout_error", None)
+        return await self.db.update_order(
+            order.id,
+            now,
+            status="completed",
+            txid=txid,
+            raw_json=json.dumps(raw, ensure_ascii=False),
+        )
 
     async def _apply_to_order(self, user: User, order: Order, event: ProviderEvent) -> list[OutMessage]:
         now = self.now()
@@ -602,23 +744,16 @@ class ExchangeApp:
                 *self._admin(texts.admin_requisite_text(updated, user.username)),
             ]
         if event.type == "paid":
-            if order.status in {"cancelled", "expired", "failed", "completed"}:
+            if order.status in {"cancelled", "expired", "failed"}:
                 return [
                     self._out(user, texts.late_payment_text(order)),
                     *self._admin(texts.late_payment_text(order)),
                 ]
-            if order.status == "payout_queued":
+            if order.status in {"completed", "sending", "payout_queued"}:
                 return []
             if event.amount is not None and event.amount != order.pay_amount:
                 order = await self.db.update_order(order.id, now, pay_amount=str(event.amount))
-            order = await self.db.update_order(order.id, now, status="payout_queued")
-            await self._credit_referral(order, user, now)
-            await self._set(user, IDLE, {})
-            done = await self.db.get_order(order.id) or order
-            return [
-                self._out(user, texts.provider_paid_text(done)),
-                *self._admin(texts.admin_paid_text(done)),
-            ]
+            return await self._settle(user, order, now)
         if event.type in {"failed", "expired"}:
             if order.status not in ACTIVE_STATUSES:
                 return []

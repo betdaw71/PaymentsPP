@@ -19,6 +19,7 @@ STATUS_LABELS = {
     "awaiting_payment": "ожидает оплату",
     "user_paid": "клиент отметил оплату",
     "payout_queued": "оплата получена, отправка в очереди",
+    "sending": "отправка в сеть",
     "completed": "исполнена",
     "cancelled": "отменена",
     "failed": "отклонена",
@@ -261,6 +262,34 @@ def provider_paid_text(order: Order) -> str:
         f"Оплата по заявке №{order.public_no} получена.\n"
         f"{format_crypto(order.crypto_amount, precision)} {escape(order.asset)} поставлены в очередь на отправку "
         f"на <code>{escape(order.wallet)}</code>."
+    )
+
+
+def payout_pending_text(order: Order) -> str:
+    precision = _precision(order)
+    return (
+        f"Оплата по заявке №{order.public_no} получена.\n"
+        f"Отправка {format_crypto(order.crypto_amount, precision)} {escape(order.asset)} "
+        f"на <code>{escape(order.wallet)}</code> уже запущена. Хеш транзакции придёт следующим сообщением."
+    )
+
+
+def payout_failed_text(order: Order) -> str:
+    precision = _precision(order)
+    return (
+        f"Оплата по заявке №{order.public_no} получена.\n"
+        f"Автоматическая отправка {format_crypto(order.crypto_amount, precision)} {escape(order.asset)} "
+        "не прошла. Оператор отправит перевод вручную, повторно платить не нужно."
+    )
+
+
+def admin_payout_failed_text(order: Order, error: str) -> str:
+    return (
+        f"Автоотправка заявки №{order.public_no} не выполнена.\n"
+        f"{escape(order.asset)} {format_crypto(order.crypto_amount, _precision(order))} → {escape(order.wallet)}\n"
+        f"Причина: {escape(error)}\n"
+        "Повторить: /payout "
+        f"{order.public_no}. Закрыть вручную: /sent {order.public_no} <txid>"
     )
 
 

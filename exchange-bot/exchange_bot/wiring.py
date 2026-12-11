@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from exchange_bot.config import Settings
+from exchange_bot.payout.http_treasury import HttpTreasury
+from exchange_bot.payout.manual import ManualSettlement
+from exchange_bot.payout.sandbox import SandboxSettlement
+from exchange_bot.payout.tron import GatewaySettlement, TrongridTrc20Gateway
 from exchange_bot.providers.base import PaymentProvider
 from exchange_bot.providers.http_provider import AiohttpTransport, HttpProvider, HttpTransport
 from exchange_bot.providers.router import ProviderRouter
@@ -57,3 +61,31 @@ def build_router(settings: Settings, transport: HttpTransport | None = None) -> 
     if not providers:
         providers.append(SandboxProvider())
     return ProviderRouter(providers)
+
+
+def build_settlement(settings: Settings, transport: HttpTransport | None = None):
+    mode = settings.payout_mode
+    if mode == "manual":
+        return ManualSettlement()
+    if mode == "sandbox":
+        return SandboxSettlement(settings.payout_webhook_secret)
+    if mode == "http":
+        if not settings.payout_url:
+            raise SystemExit("Для PAYOUT_MODE=http задайте PAYOUT_URL")
+        return HttpTreasury(
+            base_url=settings.payout_url,
+            token=settings.payout_token,
+            webhook_secret=settings.payout_webhook_secret,
+            transport=transport or AiohttpTransport(),
+        )
+    if mode == "tron":
+        if not settings.tron_private_key:
+            raise SystemExit("Для PAYOUT_MODE=tron задайте TRON_PRIVATE_KEY")
+        gateway = TrongridTrc20Gateway(
+            private_key=settings.tron_private_key,
+            api_url=settings.tron_api_url,
+            api_key=settings.tron_api_key,
+            contract=settings.tron_usdt_contract,
+        )
+        return GatewaySettlement({("USDT", "TRC20"): gateway})
+    raise SystemExit(f"Неизвестный PAYOUT_MODE={mode}")

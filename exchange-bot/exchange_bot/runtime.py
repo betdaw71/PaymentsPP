@@ -8,7 +8,7 @@ from exchange_bot.db import Database
 from exchange_bot.service import ExchangeApp
 from exchange_bot.telegram_bot import register_handlers, send_messages
 from exchange_bot.web import start_web
-from exchange_bot.wiring import build_router
+from exchange_bot.wiring import build_router, build_settlement
 
 log = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ async def run() -> None:
     settings.ensure_database_dir()
     db = Database(settings.database_path)
     await db.connect()
-    app = ExchangeApp(db, build_router(settings), settings)
+    app = ExchangeApp(db, build_router(settings), settings, settlement=build_settlement(settings))
 
     from aiogram import Bot, Dispatcher
     from aiogram.client.default import DefaultBotProperties
