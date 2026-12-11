@@ -78,6 +78,7 @@ class Order:
     updated_at: str
     referral_credited: bool
     bonus_refunded: bool
+    txid: str | None = None
     raw: dict = field(default_factory=dict)
 
     @property

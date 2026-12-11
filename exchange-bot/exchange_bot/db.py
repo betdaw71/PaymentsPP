@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TEXT NOT NULL,
     referral_credited INTEGER NOT NULL DEFAULT 0,
     bonus_refunded INTEGER NOT NULL DEFAULT 0,
+    txid TEXT,
     raw_json TEXT NOT NULL DEFAULT '{}'
 );
 
@@ -95,6 +96,7 @@ _ORDER_COLUMNS = {
     "method_title",
     "method_kind",
     "bonus_used",
+    "txid",
 }
 
 ACTIVE_STATUSES = ("matching", "awaiting_payment", "user_paid")
@@ -121,6 +123,7 @@ class Database:
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
         await self._conn.executescript(SCHEMA)
+        await self._ensure_txid_column()
         await self._conn.commit()
 
     async def close(self) -> None:
@@ -340,6 +343,12 @@ class Database:
             rows = await cursor.fetchall()
             return [_order(row) for row in rows]
 
+    async def _ensure_txid_column(self) -> None:
+        cursor = await self.conn.execute("PRAGMA table_info(orders)")
+        columns = {row[1] for row in await cursor.fetchall()}
+        if "txid" not in columns:
+            await self.conn.execute("ALTER TABLE orders ADD COLUMN txid TEXT")
+
     async def _fetchone(self, query: str, params: tuple = ()):
         cursor = await self.conn.execute(query, params)
         return await cursor.fetchone()
@@ -395,5 +404,6 @@ def _order(row: aiosqlite.Row) -> Order:
         updated_at=row["updated_at"],
         referral_credited=bool(row["referral_credited"]),
         bonus_refunded=bool(row["bonus_refunded"]),
+        txid=row["txid"],
         raw=json.loads(row["raw_json"] or "{}"),
     )
