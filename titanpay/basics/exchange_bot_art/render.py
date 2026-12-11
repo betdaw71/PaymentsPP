@@ -108,4 +108,4 @@ def write_banners(directory: Path) -> None:
 
 
 if __name__ == "__main__":
-    write_banners(Path(__file__).resolve().parent)
+    raise SystemExit("Готовые баннеры Rubix уже лежат в этой папке. Скрипт их не перезаписывает.")

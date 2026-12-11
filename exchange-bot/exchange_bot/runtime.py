@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 
 from exchange_bot.config import Settings
 from exchange_bot.db import Database
@@ -9,6 +10,7 @@ from exchange_bot.payout.manual import ManualSettlement
 from exchange_bot.remote_config import fetch_remote_settings
 from exchange_bot.service import ExchangeApp
 from exchange_bot.telegram_bot import register_handlers, send_messages
+from exchange_bot.profile import DESCRIPTION, SHORT_DESCRIPTION
 from exchange_bot.web import start_web
 from exchange_bot.wiring import build_router, build_settlement
 
@@ -40,6 +42,7 @@ async def run() -> None:
     dispatcher = Dispatcher()
     register_handlers(dispatcher, app, bot)
     await _rename(bot, settings.brand)
+    await _describe(bot)
 
     async def notify(messages):
         await send_messages(bot, messages)
@@ -80,6 +83,9 @@ async def run() -> None:
         await db.close()
 
 
+_AVATAR = Path(__file__).resolve().parent.parent / "assets" / "avatar.png"
+
+
 async def _rename(bot, brand: str) -> None:
     if not brand:
         return
@@ -87,6 +93,30 @@ async def _rename(bot, brand: str) -> None:
         await bot.set_my_name(name=brand)
     except Exception:
         log.exception("could not rename the bot")
+
+
+async def _describe(bot) -> None:
+    try:
+        await bot.set_my_short_description(short_description=SHORT_DESCRIPTION, language_code="ru")
+        await bot.set_my_description(description=DESCRIPTION, language_code="ru")
+    except Exception:
+        log.exception("could not set the bot description")
+    setter = getattr(bot, "set_my_profile_photo", None)
+    if setter is None or not _AVATAR.is_file():
+        return
+    try:
+        from aiogram.types import BufferedInputFile
+
+        photo = BufferedInputFile(_AVATAR.read_bytes(), filename="avatar.png")
+        try:
+            from aiogram.types import InputProfilePhotoStatic
+
+            photo = InputProfilePhotoStatic(photo=photo)
+        except ImportError:
+            pass
+        await setter(photo=photo)
+    except Exception:
+        log.exception("could not set the bot avatar")
 
 
 def main() -> None:
