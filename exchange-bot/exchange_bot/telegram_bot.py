@@ -105,6 +105,36 @@ async def _deliver(bot, messages: list[OutMessage]) -> None:
         if markup is None and message.show_menu:
             markup = reply_menu()
         try:
+            if message.image:
+                caption = message.text if len(message.text) <= 1024 else None
+                try:
+                    photo = await _photo_source(message.image)
+                    await bot.send_photo(
+                        message.chat_id,
+                        photo,
+                        caption=caption,
+                        reply_markup=markup if caption is not None else None,
+                    )
+                    if caption is None:
+                        await bot.send_message(message.chat_id, message.text, reply_markup=markup)
+                    continue
+                except Exception:
+                    log.exception("failed to send photo to %s", message.chat_id)
             await bot.send_message(message.chat_id, message.text, reply_markup=markup)
         except Exception:
             log.exception("failed to send message to %s", message.chat_id)
+
+
+async def _photo_source(image: str):
+    if not image.startswith("http"):
+        return image
+    import aiohttp
+    from aiogram.types import BufferedInputFile
+
+    timeout = aiohttp.ClientTimeout(total=10)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.get(image) as response:
+            if response.status != 200:
+                raise RuntimeError(f"banner status {response.status}")
+            data = await response.read()
+    return BufferedInputFile(data, filename="banner.png")

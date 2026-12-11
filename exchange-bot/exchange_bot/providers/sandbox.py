@@ -38,11 +38,12 @@ class SandboxProvider(PaymentProvider):
         rub_min: Decimal = Decimal("1000"),
         rub_max: Decimal = Decimal("30000"),
         high_min: Decimal = Decimal("20000"),
+        catalog: tuple[MethodOffer, ...] | None = None,
     ) -> None:
         self.discount_percent = discount_percent
         self.ttl_minutes = ttl_minutes
         self.webhook_secret = webhook_secret
-        self._catalog = (
+        self._catalog = catalog if catalog is not None else (
             MethodOffer(self.code, "rf", "🇷🇺 РФ реквизиты 🇷🇺", "card", rub_min, rub_max, upstream_method="card"),
             MethodOffer(
                 self.code,
@@ -140,3 +141,24 @@ class SandboxProvider(PaymentProvider):
             amount=Decimal(str(data["amount"])) if data.get("amount") is not None else None,
             raw=data,
         )
+
+
+def offers_from_catalog(items: tuple[dict, ...] | list[dict], code: str = "sandbox") -> tuple[MethodOffer, ...]:
+    offers = []
+    for item in items:
+        if not item.get("enabled", True):
+            continue
+        banks = item.get("banks") or ()
+        offers.append(
+            MethodOffer(
+                code,
+                str(item["code"]),
+                str(item["title"]),
+                str(item.get("kind") or "card"),
+                Decimal(str(item["min"])),
+                Decimal(str(item["max"])),
+                banks=tuple(str(bank).split(":", 1)[0] for bank in banks),
+                upstream_method=str(item.get("payment_system") or item["code"]),
+            )
+        )
+    return tuple(offers)

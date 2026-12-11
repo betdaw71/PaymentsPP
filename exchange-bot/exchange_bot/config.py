@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,7 +25,10 @@ def _dec(name: str, default: Decimal) -> Decimal:
 
 
 def _ids(name: str) -> tuple[int, ...]:
-    raw = os.getenv(name, "")
+    return _ids_from_text(os.getenv(name, ""))
+
+
+def _ids_from_text(raw: str) -> tuple[int, ...]:
     values = []
     for part in raw.split(","):
         part = part.strip()
@@ -73,7 +76,7 @@ def parse_titan_banks(raw: str) -> tuple[TitanBank, ...]:
 @dataclass
 class Settings:
     brand: str = "EXCHANGE"
-    bot_token: str = ""
+    bot_token: str = field(default="", repr=False)
     bot_username: str = "exchange_bot"
     database_path: str = "data/bot.sqlite3"
     admin_ids: tuple[int, ...] = ()
@@ -93,10 +96,10 @@ class Settings:
     vpn_url: str = ""
     sandbox_enabled: bool = True
     sandbox_discount_percent: Decimal = Decimal("2.6")
-    sandbox_webhook_secret: str = "sandbox-secret"
+    sandbox_webhook_secret: str = field(default="sandbox-secret", repr=False)
     titanpay_base_url: str = ""
-    titanpay_token: str = ""
-    titanpay_private_key: str = ""
+    titanpay_token: str = field(default="", repr=False)
+    titanpay_private_key: str = field(default="", repr=False)
     titanpay_gate: str = ""
     titanpay_callback_url: str = ""
     titanpay_success_url: str = ""
@@ -113,12 +116,16 @@ class Settings:
     public_base_url: str = ""
     payout_mode: str = "manual"
     payout_url: str = ""
-    payout_token: str = ""
-    payout_webhook_secret: str = ""
-    tron_private_key: str = ""
+    payout_token: str = field(default="", repr=False)
+    payout_webhook_secret: str = field(default="", repr=False)
+    tron_private_key: str = field(default="", repr=False)
     tron_api_url: str = "https://api.trongrid.io"
-    tron_api_key: str = ""
+    tron_api_key: str = field(default="", repr=False)
     tron_usdt_contract: str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+    screens: dict[str, str] = field(default_factory=dict)
+    images: dict[str, str] = field(default_factory=dict)
+    method_catalog: tuple[dict, ...] | None = None
+    wallet_keys: dict[str, str] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -184,6 +191,82 @@ class Settings:
             tron_api_key=os.getenv("TRON_API_KEY", "").strip(),
             tron_usdt_contract=os.getenv("TRON_USDT_CONTRACT", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t").strip(),
         )
+
+    def apply_remote(self, payload: dict) -> Settings:
+        if not payload:
+            return self
+        updates: dict = {}
+
+        def text(name: str, *, allow_empty: bool) -> None:
+            if name not in payload or payload[name] is None:
+                return
+            value = str(payload[name]).strip()
+            if value == "" and not allow_empty:
+                return
+            updates[name] = value
+
+        text("brand", allow_empty=False)
+        text("bot_username", allow_empty=False)
+        text("bot_token", allow_empty=False)
+        text("payout_mode", allow_empty=False)
+        text("payout_url", allow_empty=True)
+        text("payout_token", allow_empty=False)
+        text("payout_webhook_secret", allow_empty=False)
+        text("tron_private_key", allow_empty=False)
+        text("tron_api_url", allow_empty=False)
+        text("tron_api_key", allow_empty=False)
+        text("tron_usdt_contract", allow_empty=False)
+        text("titanpay_base_url", allow_empty=True)
+        text("titanpay_token", allow_empty=False)
+        text("titanpay_private_key", allow_empty=False)
+        text("titanpay_gate", allow_empty=True)
+        text("titanpay_callback_url", allow_empty=True)
+        text("titanpay_currency", allow_empty=False)
+        for name in (
+            "operator_url",
+            "manager_url",
+            "chat_admin_url",
+            "channel_url",
+            "reviews_url",
+            "chat_url",
+            "rules_url",
+            "vpn_url",
+        ):
+            text(name, allow_empty=True)
+        for name in ("rub_min", "rub_max", "commission_percent", "referral_percent", "sandbox_discount_percent"):
+            if name in payload and str(payload[name]).strip() != "":
+                updates[name] = Decimal(str(payload[name]))
+        if "payment_ttl_minutes" in payload and str(payload["payment_ttl_minutes"]).strip() != "":
+            updates["payment_ttl_minutes"] = int(payload["payment_ttl_minutes"])
+        if "sandbox_enabled" in payload:
+            updates["sandbox_enabled"] = bool(payload["sandbox_enabled"])
+        if "titanpay_ftd" in payload:
+            updates["titanpay_ftd"] = bool(payload["titanpay_ftd"])
+        if isinstance(payload.get("rates"), dict):
+            rates = dict(self.rates)
+            rates.update({str(key).upper(): Decimal(str(value)) for key, value in payload["rates"].items()})
+            updates["rates"] = rates
+        if isinstance(payload.get("screens"), dict):
+            updates["screens"] = {str(key): str(value) for key, value in payload["screens"].items() if str(value).strip()}
+        if isinstance(payload.get("images"), dict):
+            updates["images"] = {str(key): str(value) for key, value in payload["images"].items() if str(value).strip()}
+        if isinstance(payload.get("methods"), list):
+            updates["method_catalog"] = tuple(payload["methods"])
+        if isinstance(payload.get("wallet_keys"), dict):
+            updates["wallet_keys"] = {
+                str(key): str(value) for key, value in payload["wallet_keys"].items() if str(value).strip()
+            }
+        if "admin_ids" in payload:
+            raw = payload["admin_ids"]
+            if isinstance(raw, str):
+                updates["admin_ids"] = _ids_from_text(raw)
+            elif isinstance(raw, list):
+                updates["admin_ids"] = tuple(int(item) for item in raw if str(item).strip())
+        if "bot_username" in updates:
+            updates["bot_username"] = updates["bot_username"].lstrip("@")
+        if "payout_mode" in updates:
+            updates["payout_mode"] = updates["payout_mode"].lower()
+        return replace(self, **updates)
 
     def ensure_database_dir(self) -> None:
         path = Path(self.database_path)
