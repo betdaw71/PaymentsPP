@@ -73,6 +73,11 @@ const snackbar = ref ({
   message: 'Permission denied!',
 })
 
+const traceOpen = ref (false)
+const traceLoading = ref (false)
+const traceEntries = ref ([])
+const traceTruncated = ref (false)
+
 const tradeStore = useTradeStore ()
 const authStore = useAuthStore ()
 
@@ -120,6 +125,10 @@ const getOrderById = async id => {
         throw response.error
       }
       order_data.value = response.data
+      const proposed = Number(response.data?.recalculated_amount)
+      if (proposed > 0) {
+        extra_fields.value.recalculate_amount = proposed
+      }
     }).catch (error => {
       console.log (error)
       snackbar.value = {
@@ -130,9 +139,39 @@ const getOrderById = async id => {
     })
 }
 
+const openPayinTrace = () => {
+  if (!order_data.value.id)
+    return
+  traceOpen.value = true
+  traceLoading.value = true
+  traceEntries.value = []
+  traceTruncated.value = false
+  tradeStore.getPayinTrace (order_data.value.id).then (
+    response => {
+      if (response.error)
+        throw response.error
+      traceEntries.value = response.data?.entries || []
+      traceTruncated.value = !!response.data?.truncated
+      traceLoading.value = false
+    },
+  ).catch (
+    error => {
+      traceLoading.value = false
+      traceOpen.value = false
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.detail || error?.message || error,
+      }
+    },
+  )
+}
+
 watchEffect (
   () => {
     if (props.orderId) {
+      traceOpen.value = false
+      traceEntries.value = []
       getOrderById (props.orderId)
       resetAllAgainButtons ()
       if (authStore.is_trader()) {
@@ -611,6 +650,21 @@ const callback = () => {
                   />
                 </VCol>
                 <VCol
+                  v-if="authStore.is_head_of_support()"
+                  cols="12"
+                  class="pt-0"
+                >
+                  <VBtn
+                    variant="text"
+                    size="small"
+                    color="secondary"
+                    prepend-icon="tabler-list-search"
+                    @click="openPayinTrace"
+                  >
+                    {{ $t ('payin_trace.button') }}
+                  </VBtn>
+                </VCol>
+                <VCol
                   v-if="authStore.is_support() || authStore.is_merchant()"
                   cols="12"
                 >
@@ -702,7 +756,7 @@ const callback = () => {
                   cols="12"
                 >
                   <VBtn
-                    v-if="authStore.is_trader()"
+                    v-if="authStore.is_trader() && order_data.arbitrage_comment !== 'Recalc after success'"
                     class="w-100 mt-1"
                     color="success"
                     append-icon="tabler-rosette-discount-check"
@@ -755,6 +809,12 @@ const callback = () => {
                       {{ $t ('recalculation') }}
                     </VCardTitle>
                     <VCardText>
+                      <div
+                        v-if="order_data.arbitrage_comment === 'Recalc after success'"
+                        class="text-body-2 mb-3"
+                      >
+                        {{ $t('post_success_recalc_trader_hint') }}
+                      </div>
                       <VRow>
                         <VCol
                           cols="12"
@@ -786,6 +846,12 @@ const callback = () => {
                   v-if="order_data.status === 'Recalculation'"
                   cols="12"
                 >
+                  <div
+                    v-if="authStore.is_support() && order_data.arbitrage_comment === 'Recalc after success'"
+                    class="text-body-2 mb-3"
+                  >
+                    {{ $t('post_success_recalc_support_hint') }}
+                  </div>
                   <VBtn
                     v-if="authStore.is_support()"
                     class="w-100 mt-1"
@@ -841,9 +907,57 @@ const callback = () => {
                   </VCard>
                 </VCol>
                 <VCol
+                  v-if="authStore.is_support() && order_data.status === 'Completed'"
+                  cols="12"
+                >
+                  <VCard
+                    class="mt-3"
+                    border
+                  >
+                    <VCardTitle>
+                      {{ $t ('recalculation') }}
+                    </VCardTitle>
+                    <VCardText>
+                      <div class="text-body-2 mb-3">
+                        {{ $t('post_success_recalc_hint') }}
+                      </div>
+                      <VRow>
+                        <VCol cols="12">
+                          <VTextField
+                            v-model="extra_fields.recalculate_amount"
+                            :label="$t ('recalculate_amount')"
+                            :suffix="order_data.currency"
+                            type="number"
+                          />
+                        </VCol>
+                        <VCol cols="12">
+                          <VBtn
+                            class="w-100 mt-1"
+                            color="warning"
+                            append-icon="tabler-abacus"
+                            @click="isRecalculateAgain ? recalculate() : (() => {isRecalculateAgain = true})()"
+                          >
+                            {{ $t ('send_recalc_to_trader') }} {{ isRecalculateAgain ? $t('click_again') : $t('double_click') }}
+                          </VBtn>
+                        </VCol>
+                      </VRow>
+                    </VCardText>
+                  </VCard>
+                </VCol>
+                <VCol
                   v-if="['Cancelled', 'Expired','Cancelled by trader','Cancelled by support'].indexOf(order_data.status) !== -1"
                   cols="12"
                 >
+                  <!-- Backend: POST .../complete/ → complete_after_expired() (re-freeze + Completed) -->
+                  <VBtn
+                    v-if="authStore.is_trader() && order_data.status === 'Expired'"
+                    class="w-100 mt-1"
+                    color="success"
+                    append-icon="tabler-rosette-discount-check"
+                    @click="isCompleteAgain ? complete() : (() => {isCompleteAgain = true})()"
+                  >
+                    {{ $t ('complete') }} {{ isCompleteAgain ? $t('click_again') : $t('double_click') }}
+                  </VBtn>
                   <VCard
                     v-if="authStore.is_support()"
                     class="mt-3"
@@ -1069,4 +1183,64 @@ const callback = () => {
       </VCard>
     </PerfectScrollbar>
   </VNavigationDrawer>
+  <VDialog
+    v-model="traceOpen"
+    :width="$vuetify.display.smAndDown ? 'auto' : 640"
+  >
+    <VCard>
+      <VCardTitle class="text-body-1 d-flex align-center">
+        {{ $t ('payin_trace.title') }}
+        <VSpacer />
+        <VBtn
+          icon="tabler-x"
+          variant="text"
+          size="small"
+          @click="traceOpen = false"
+        />
+      </VCardTitle>
+      <VCardText>
+        <div
+          v-if="traceLoading"
+          class="text-caption text-medium-emphasis"
+        >
+          {{ $t ('loading') }}
+        </div>
+        <div
+          v-else-if="!traceEntries.length"
+          class="text-caption text-medium-emphasis"
+        >
+          {{ $t ('payin_trace.empty') }}
+        </div>
+        <template v-else>
+          <div
+            v-for="(entry, index) in traceEntries"
+            :key="index"
+            class="mb-4"
+          >
+            <div class="text-caption text-medium-emphasis mb-1">
+              {{ entry.provider }}
+              <span v-if="entry.status_code"> · {{ entry.status_code }}</span>
+              <span v-if="entry.note"> · {{ entry.note }}</span>
+            </div>
+            <pre class="payin-trace-json">{{ JSON.stringify (entry.body, null, 2) }}</pre>
+          </div>
+        </template>
+      </VCardText>
+    </VCard>
+  </VDialog>
 </template>
+
+<style scoped>
+.payin-trace-json {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+</style>

@@ -5,8 +5,8 @@ from payments.integrations.melbet.models import MelbetIntegrationConfig, MelbetT
 
 @admin.register(MelbetIntegrationConfig)
 class MelbetIntegrationConfigAdmin(admin.ModelAdmin):
-    list_display = ("merchant", "public_key", "active", "whitelist_on", "created_at")
-    search_fields = ("merchant__user__username", "public_key")
+    list_display = ("merchant", "public_key", "active", "report_active", "whitelist_on", "created_at")
+    search_fields = ("merchant__user__username", "public_key", "report_public_key")
     readonly_fields = ("created_at", "updated_at")
 
 

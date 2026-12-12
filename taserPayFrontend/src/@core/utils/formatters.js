@@ -16,6 +16,18 @@ const { t } = i18n.global
 
 dayjs.extend (relativeTime)
 
+export const paymentSystemLabel = item => {
+  if (!item || typeof item !== 'object')
+    return ''
+  const name = item.name || ''
+  const symbol = item.currency_symbol || ''
+  if (!name)
+    return symbol
+  if (!symbol)
+    return name
+  return `${name} · ${symbol}`
+}
+
 export const formatDateBefore = dateString => {
 
   const currentDate = dayjs () // Assuming the current date and time is now
@@ -259,6 +271,7 @@ export const resolveOrderInStatus = type => {
     return [
       "New",
       "Money sent by user",
+      "Arbitrage",
     ]
   }
   if (type === "success") {
@@ -297,6 +310,7 @@ export const resolveOrderOutStatus = type => {
     return [
       "New",
       "Money sent by trader",
+      "Arbitrage",
     ]
   }
   if (type === "success") {

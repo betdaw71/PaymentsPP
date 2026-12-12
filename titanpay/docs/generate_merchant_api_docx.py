@@ -119,6 +119,7 @@ def build() -> None:
         "Получать callback при смене статуса операции",
         "Управлять API-ключами и IP whitelist",
         "Подавать апелляции по спорным pay-in транзакциям",
+        "Запрашивать текущий баланс мерчанта",
     ]:
         add_bullet(doc, item)
     add_para(doc, "Два режима pay-in:", bold=True)
@@ -289,7 +290,7 @@ headers = {
         [
             ["amount", "да", "Сумма в валюте операции"],
             ["currency", "да", "Код валюты: KZT, RUB и др."],
-            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT и др."],
+            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT, OZONRUB, QRKZTIP и др."],
             ["merchant_order_id", "да", "Уникальный ID заказа в вашей системе"],
             ["callback_url", "да", "URL для webhook статусов"],
             ["success_url", "нет", "Редирект при успехе (invoice-режим)"],
@@ -332,6 +333,8 @@ headers = {
     add_bullet(doc, "Sber, C2C, C2CKZT — card_number, owner, bank")
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
+    add_bullet(doc, "OZONRUB — phone, owner, bank. Валюта RUB. Только реквизиты для перевода, без платёжной ссылки. Сумма обычно 5000–150000.")
+    add_bullet(doc, "QRKZTIP — qr_payload, owner, bank. Валюта KZT. qr_payload — ссылка на QR для плательщика. Сумма обычно 4000–2000000.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)
     add_para(
@@ -381,11 +384,6 @@ headers = {
         "Автоподстановка карты и суммы внутри Kaspi без merchant API Kaspi Pay невозможна — "
         "клиент вставляет данные вручную (Перевод → на карту другого банка).",
     )
-    add_heading(doc, "8.3. Развёртывание (администратор)", level=2)
-    add_para(doc, "Файлы: templates/payment_page/pay.html, payments/payment_page.py, payment_page_enrich.py, bank_deeplinks.py, invoice_obtain.py, viewsets.py, urls.py, trade/utils2.py")
-    add_para(doc, "Traefik: pay.avapay.net → app:8080, PAYMENT_PAGE_URL=avapay.net, DNS A для pay/payment/payments")
-    add_para(doc, "HTTPS: Let's Encrypt через Traefik certresolver. Favicon — inline SVG в pay.html")
-
     # 9. Статусы
     add_heading(doc, "9. Статусы pay-in")
     add_table(
@@ -434,15 +432,40 @@ headers = {
     )
     add_para(doc, "Поле details обязательно. Набор полей — см. required_fields в справочнике payment-systems.")
 
-    # 12. Справочники
-    add_heading(doc, "12. Справочники")
-    add_heading(doc, "12.1. Валюты", level=2)
+    # 12. Баланс
+    add_heading(doc, "12. Баланс мерчанта")
+    add_para(doc, "GET /api/v1/payments/balance/")
+    add_para(
+        doc,
+        "Текущий баланс мерчанта, которому принадлежит API-токен. "
+        "Тело запроса пустое, заголовок Signature на запрос не нужен. "
+        "Авторизация: Authorization: Token <api_token>.",
+    )
+    add_code(
+        doc,
+        """{
+  "amount": "1520.50",
+  "frozen_amount": "100.00",
+  "currency": "USDT",
+  "deposit_address": "TXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+}""",
+    )
+    add_para(
+        doc,
+        "amount — доступный баланс USDT, frozen_amount — холд, "
+        "deposit_address — адрес пополнения (пустая строка, если адрес ещё не выпущен). "
+        "Суммы совпадают с личным кабинетом. В ответе может быть заголовок Signature.",
+    )
+
+    # 13. Справочники
+    add_heading(doc, "13. Справочники")
+    add_heading(doc, "13.1. Валюты", level=2)
     add_para(doc, "GET /api/v1/payments/currencies/")
-    add_heading(doc, "12.2. Платёжные системы", level=2)
+    add_heading(doc, "13.2. Платёжные системы", level=2)
     add_para(doc, "GET /api/v1/payments/payment-systems/")
 
-    # 13. Ошибки
-    add_heading(doc, "13. Типичные ошибки")
+    # 14. Ошибки
+    add_heading(doc, "14. Типичные ошибки")
     add_table(
         doc,
         ["HTTP", "Сообщение", "Причина"],
@@ -458,7 +481,7 @@ headers = {
     )
 
     # 14. Безопасность
-    add_heading(doc, "14. Безопасность")
+    add_heading(doc, "15. Безопасность")
     for item in [
         "Храните private_key только на backend",
         "Используйте HTTPS для callback URL",
@@ -470,7 +493,7 @@ headers = {
         add_bullet(doc, item)
 
     # 15. Чеклист
-    add_heading(doc, "15. Чеклист запуска")
+    add_heading(doc, "16. Чеклист запуска")
     for i, item in enumerate(
         [
             "Получите доступ в личный кабинет AvaPay",

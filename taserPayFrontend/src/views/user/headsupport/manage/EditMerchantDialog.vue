@@ -2,7 +2,8 @@
 import { useTradeStore } from "@/stores/useTradeStore"
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
-import { requiredValidator, uniqueValidator } from "@validators"
+import { requiredValidator } from "@validators"
+import { paymentSystemLabel } from "@core/utils/formatters"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 
 const props = defineProps ({
@@ -37,6 +38,7 @@ const feeBase = computed (
     return {
       mdr_in: 0,
       mdr_out: 0,
+      xe_markup: null,
       ftd: false,
       min_limit_in: 0,
       min_limit_out: 0,
@@ -133,13 +135,66 @@ onMounted (
   },
 )
 
+const pairTaken = (paymentSystemId, ftd, exceptIndex = -1) => {
+  return data.value.fees.some ((fee, index) => {
+    return index !== exceptIndex
+      && fee.payment_system === paymentSystemId
+      && Boolean (fee.ftd) === Boolean (ftd)
+  })
+}
+
 const availablePaymentSystems = computed (() => {
   return paymentSystems.value.filter (item => {
-    return data.value.fees.filter (fee => {
-      return fee.payment_system === item.id
-    }).length === 0
+    return !(pairTaken (item.id, false) && pairTaken (item.id, true))
   })
 })
+
+const paymentSystemChoices = fee => {
+  if (fee.id)
+    return paymentSystems.value
+  const current = paymentSystems.value.filter (item => item.id === fee.payment_system)
+  const rest = availablePaymentSystems.value.filter (item => item.id !== fee.payment_system)
+
+  return [...current, ...rest]
+}
+
+const solutionPairValidator = index => {
+  const fee = data.value.fees[index]
+  if (!fee?.payment_system)
+    return true
+  if (!pairTaken (fee.payment_system, fee.ftd, index))
+    return true
+
+  return t ('validation.solution_pair')
+}
+
+const onPaymentSystemChange = (index, paymentSystemId) => {
+  const fee = data.value.fees[index]
+  if (!fee || fee.id || !paymentSystemId)
+    return
+  if (pairTaken (paymentSystemId, fee.ftd, index))
+    fee.ftd = !fee.ftd
+}
+
+const feeCardTitle = fee => {
+  const label = paymentSystemLabel (paymentSystems.value.find (item => item.id === fee.payment_system))
+  if (!label)
+    return ''
+
+  return `${label} · ${fee.ftd ? t ('ftd') : t ('solution_repeat')}`
+}
+
+const describeFeeError = error => {
+  if (typeof error === 'string')
+    return error
+  const raw = error?.error || error?.ftd || error?.detail || error?.message
+  if (Array.isArray (raw))
+    return raw.join (' ')
+  if (raw)
+    return String (raw)
+
+  return t ('validation.solution_pair')
+}
 
 const addPaymentSystem = () => {
   data.value.fees.push (structuredClone (toRaw (feeBase.value)))
@@ -167,7 +222,56 @@ const removePaymentSystem = index => {
   )
 }
 
+const xeMarkupItems = [
+  { title: 'По умолчанию', value: null },
+  { title: 'XE +0', value: '1.00' },
+  { title: 'XE +2', value: '1.02' },
+  { title: 'XE +3', value: '1.03' },
+  { title: 'XE +4', value: '1.04' },
+  { title: 'XE +5', value: '1.05' },
+  { title: 'XE +6', value: '1.06' },
+]
+
+const saveXeMarkup = index => {
+  const fee = data.value.fees[index]
+  if (!fee?.id)
+    return
+  fee.loading = true
+  merchantStore.updateMerchantFee({
+    xe_markup: fee.xe_markup || null,
+  }, fee.id).then(
+    response => {
+      if (response.error)
+        throw response.error
+      data.value.fees[index] = {
+        ...data.value.fees[index],
+        ...response.data,
+        loading: false,
+      }
+    },
+  ).catch(
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.detail || error?.xe_markup || error.message || error,
+      }
+      data.value.fees[index].loading = false
+    },
+  )
+}
+
 const savePaymentSystem = index => {
+  const clash = solutionPairValidator (index)
+  if (clash !== true) {
+    snackbar.value = {
+      enabled: true,
+      type: 'error',
+      message: clash,
+    }
+
+    return
+  }
   data.value.fees[index].loading = true
   merchantStore.createMerchantFee ({
     ...data.value.fees[index],
@@ -184,7 +288,7 @@ const savePaymentSystem = index => {
       snackbar.value = {
         enabled: true,
         type: 'error',
-        message: error.message,
+        message: describeFeeError (error),
       }
       data.value.fees[index].loading = false
     },
@@ -243,17 +347,16 @@ const savePaymentSystem = index => {
                     flat
                   >
                     <VToolbarTitle>
-                      {{ $t ('payment_system') + ` ${index + 1}` }}
+                      {{ feeCardTitle(fee) || ($t('payment_system') + ` ${index + 1}`) }}
                     </VToolbarTitle>
                     <template #append>
                       <VBtn
-                        v-if="!fee.id"
                         size="30"
                         color="success"
                         variant="flat"
                         class="me-1"
                         icon
-                        @click="savePaymentSystem (index)"
+                        @click="fee.id ? saveXeMarkup(index) : savePaymentSystem(index)"
                       >
                         <VIcon
                           size="18"
@@ -374,10 +477,8 @@ const savePaymentSystem = index => {
                       >
                         <VSelect
                           v-model="fee.payment_system"
-                          :items="!fee.id ?
-                            [...availablePaymentSystems, ...paymentSystems.filter(item => item.id === fee.payment_system)]
-                            : paymentSystems"
-                          item-title="name"
+                          :items="paymentSystemChoices(fee)"
+                          :item-title="paymentSystemLabel"
                           item-value="id"
                           :loading="paymentSystems.length === 0"
                           :label="t ('payment_systems')"
@@ -385,11 +486,12 @@ const savePaymentSystem = index => {
                           outlined
                           dense
                           :rules="[
-                            uniqueValidator (data.fees, index, 'payment_system', $t ('payment_system')),
+                            () => solutionPairValidator(index),
                             requiredValidator
                           ]"
                           scroll-strategy="close"
                           :disabled="fee.id"
+                          @update:model-value="onPaymentSystemChange(index, $event)"
                         />
                       </VCol>
                       <VCol
@@ -420,6 +522,18 @@ const savePaymentSystem = index => {
                           v-model="fee.ftd"
                           :label="$t('ftd')"
                           :disabled="fee.id"
+                        />
+                      </VCol>
+                      <VCol cols="12">
+                        <VSelect
+                          v-model="fee.xe_markup"
+                          :items="xeMarkupItems"
+                          item-title="title"
+                          item-value="value"
+                          :label="$t('xe_markup')"
+                          density="compact"
+                          clearable
+                          prepend-inner-icon="tabler-currency-dollar"
                         />
                       </VCol>
                     </VRow>

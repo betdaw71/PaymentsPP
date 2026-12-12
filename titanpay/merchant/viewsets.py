@@ -1,5 +1,8 @@
+from decimal import Decimal, InvalidOperation
+
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
+from rest_framework.decorators import action
 
 from basics.models import PaymentSystem
 from merchant.serializers import MerchantSerializer, MerchantCreateSerializer, MerchantSolutionSerializer, \
@@ -61,6 +64,22 @@ class MerchantViewSet(viewsets.ModelViewSet):
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
+    @action(detail=True, methods=['patch'], url_path='rolling-reserve')
+    def set_rolling_reserve(self, request, id=None):
+        merchant = self.get_object()
+        raw = request.data.get('rolling_reserve')
+        if raw is None:
+            return Response({'error': 'rolling_reserve is required'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            value = Decimal(str(raw))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({'error': 'rolling_reserve must be a number'}, status=status.HTTP_400_BAD_REQUEST)
+        if value < 0:
+            return Response({'error': 'rolling_reserve cannot be negative'}, status=status.HTTP_400_BAD_REQUEST)
+        merchant.rolling_reserve = value
+        merchant.save(update_fields=['rolling_reserve'])
+        return Response({'id': str(merchant.id), 'rolling_reserve': str(merchant.rolling_reserve)})
+
 
 class MerchantSolutionViewset(viewsets.ModelViewSet):
     lookup_field = 'id'
@@ -72,7 +91,7 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
     search_fields = "__all__"
     ordering_fields = "__all__"
     ordering = ['id']
-    http_method_names = ['get', 'post', 'delete']
+    http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_queryset(self):
         user = self.request.user
@@ -83,6 +102,33 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
             return MerchantSolution.objects.filter(merchant=user.merchant)
         else:
             return MerchantSolution.objects.none()
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        """Голова саппорта меняет только курс решения (xe+N)."""
+        extra = set(request.data.keys()) - {"xe_markup"}
+        if extra:
+            return Response(
+                {"error": "only xe_markup can be changed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        instance = self.get_object()
+        raw = request.data.get("xe_markup", None)
+        if raw in (None, "", "null"):
+            instance.xe_markup = None
+        else:
+            try:
+                value = Decimal(str(raw))
+            except (InvalidOperation, TypeError, ValueError):
+                return Response({"xe_markup": "must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+            if value < Decimal("0.5") or value > Decimal("2"):
+                return Response(
+                    {"xe_markup": "must be between 0.5 and 2"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            instance.xe_markup = value
+        instance.save(update_fields=["xe_markup"])
+        return Response(MerchantSolutionSerializer(instance).data)
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):

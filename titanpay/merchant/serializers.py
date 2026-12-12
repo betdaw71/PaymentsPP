@@ -17,7 +17,8 @@ class MerchantShortSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Merchant
-        fields = ('id', 'username',)
+        fields = ('id', 'username', 'rolling_reserve')
+        extra_kwargs = {'rolling_reserve': {'read_only': True}}
 
     def get_username(self, obj):
         return obj.user.username
@@ -33,7 +34,9 @@ class MerchantSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Merchant
-        fields = ('id', 'balance', 'payment_systems', 'language', 'telegram', 'email', 'username', 'phone')
+        fields = ('id', 'balance', 'payment_systems', 'language', 'telegram', 'email', 'username', 'phone',
+                  'rolling_reserve', 'agent')
+        extra_kwargs = {'rolling_reserve': {'read_only': True}, 'agent': {'read_only': True}}
 
     def get_email(self, obj):
         return obj.user.email
@@ -89,3 +92,28 @@ class MerchantSolutionSerializer(serializers.ModelSerializer):
     class Meta:
         model = MerchantSolution
         fields = '__all__'
+
+    def validate(self, attrs):
+        # Одна активная карточка на мерчанта, систему и FTD.
+        # Выключенные решения (status != 1) в эту проверку не входят.
+        status_value = attrs.get("status", getattr(self.instance, "status", 1))
+        if status_value != 1:
+            return attrs
+        merchant = attrs.get("merchant", getattr(self.instance, "merchant", None))
+        payment_system = attrs.get("payment_system", getattr(self.instance, "payment_system", None))
+        if merchant is None or payment_system is None:
+            return attrs
+        ftd = attrs.get("ftd", getattr(self.instance, "ftd", False))
+        clash = MerchantSolution.objects.filter(
+            merchant=merchant,
+            payment_system=payment_system,
+            ftd=ftd,
+            status=1,
+        )
+        if self.instance is not None and self.instance.pk:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError({
+                "error": "Уже есть активное решение с этой платёжной системой и этим FTD",
+            })
+        return attrs

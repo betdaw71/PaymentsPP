@@ -74,6 +74,20 @@ export const useMerchantStore = defineStore ({
         error: response.data,
       }
     },
+    async updateMerchantFee (params, id) {
+      const response = await instance.patch (`/merchant/merchant-fees/${id}/`, params)
+      if (response.status === 200) {
+        return {
+          data: response.data,
+          error: null,
+        }
+      }
+
+      return {
+        data: [],
+        error: response.data,
+      }
+    },
     async createMerchantFee (params) {
       const response = await instance.post (`/merchant/merchant-fees/`, params)
       if (response.status === 201) {
