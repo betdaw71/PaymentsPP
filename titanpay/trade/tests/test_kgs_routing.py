@@ -33,6 +33,11 @@ class MelbetKgsRoutingTest(SimpleTestCase):
         router = route(_PS("PHONEKZT"))
         self.assertIsInstance(router, SberRouting)
 
+    def test_transgran_banks_use_sber_routing(self):
+        for name in ("MTS", "VTB", "SberBank", "TBank", "Ozon"):
+            self.assertIn(name, _c2c_style_ps_names())
+            self.assertIsInstance(route(_PS(name)), SberRouting)
+
     def test_route_unknown_still_fails(self):
         with self.assertRaises(ValidationError):
             route(_PS("NOT_A_REAL_PS_XYZ"))

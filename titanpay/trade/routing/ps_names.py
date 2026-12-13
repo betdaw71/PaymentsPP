@@ -35,6 +35,18 @@ def kzt_c2c_bank_ps_names() -> set[str]:
     return {p.strip() for p in parts if p.strip()}
 
 
+def transgran_ps_names() -> set[str]:
+    """Банки трансграна: тот же H2H-роутинг, что у C2C."""
+    raw = getattr(settings, "TRANSGRAN_PS_NAMES", None)
+    if raw is None:
+        raw = "MTS,VTB,SberBank,TBank,Ozon"
+    if isinstance(raw, (list, tuple, set)):
+        parts = [str(p) for p in raw]
+    else:
+        parts = str(raw).split(",")
+    return {p.strip() for p in parts if p.strip()}
+
+
 def melbet_kgs_ps_names() -> set[str]:
     """Melbet Kyrgyzstan local methods (QR / card / phone) — same SberRouting as C2C."""
     raw = getattr(settings, "MELBET_KGS_PS_NAMES", None)

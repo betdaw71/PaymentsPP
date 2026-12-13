@@ -106,7 +106,11 @@ def create_case(merchant_name: str, ps_name: str, geo: str) -> None:
     if not serializer.is_valid():
         print(f"     invalid: {serializer.errors}")
         return
-    pay_in = serializer.save()
+    try:
+        pay_in = serializer.save()
+    except Exception as exc:
+        print(f"     create failed: {exc}")
+        return
     details = serializer.data.get("payment_details") or {}
     page = details.get("payment_form_url") or ""
     session = getattr(pay_in, "pipay_session", None)
