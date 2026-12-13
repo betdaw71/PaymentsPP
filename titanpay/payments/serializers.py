@@ -105,6 +105,19 @@ def resolve_currency_and_payment_system_ids(data: dict) -> dict:
     return data
 
 
+_TRANSGRAN_PS = {"sberbank", "tbank", "ozon"}
+
+
+def take_cross_border_currency(validated_data, payment_system) -> str:
+    raw = str(validated_data.pop("cross_border_currency", "") or "").strip().upper()
+    if len(raw) > 8:
+        raise ValidationError({"cross_border_currency": "Must be a currency code"})
+    name = (getattr(payment_system, "name", None) or "").strip().lower()
+    if name in _TRANSGRAN_PS and not raw:
+        raise ValidationError({"cross_border_currency": "This field is required for this method"})
+    return raw
+
+
 def _remap_payin_data(serializer, data):
     from payments.payin_remap import remap_payin_payment_system_id
 
@@ -123,8 +136,9 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
         model = PayIn
         fields = ['id', 'currency', 'amount', 'payment_system', 'status', 'merchant_order_id', 'success_url',
                   'failed_url', 'callback_url', 'created_at', 'updated_at', 'payment_details', 'client', 'ftd',
-                  'amount_in_usd']
+                  'amount_in_usd', 'cross_border_currency']
         read_only_fields = ['created_at', 'updated_at', 'status']
+        extra_kwargs = {"cross_border_currency": {"required": False, "allow_blank": True}}
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)
@@ -190,6 +204,8 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
         if pending_exits:
             raise ValidationError({"error": "Client has a pending pay-in"})
 
+        cross_border = take_cross_border_currency(validated_data, validated_data['payment_system'])
+
         in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'])
 
         pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
@@ -198,7 +214,7 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
                                       success_url=validated_data.get('success_url'),
                                       failed_url=validated_data.get('failed_url'),
                                       callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
-                                      status=payin_status, client=client)
+                                      status=payin_status, client=client, cross_border_currency=cross_border)
         from payments.payin_trace import trace_routing_result
 
         trace_routing_result(pay_in, in_order)
@@ -406,8 +422,9 @@ class PayInPaymentCreateSerializer(serializers.ModelSerializer):
         model = PayIn
         fields = ['id', 'currency', 'amount', 'payment_system', 'status', 'merchant_order_id', 'success_url',
                   'failed_url', 'callback_url', 'created_at', 'updated_at', 'payment_details', 'client', 'ftd',
-                  'amount_in_usd']
+                  'amount_in_usd', 'cross_border_currency']
         read_only_fields = ['created_at', 'updated_at', 'status']
+        extra_kwargs = {"cross_border_currency": {"required": False, "allow_blank": True}}
 
     def to_internal_value(self, data):
         data = resolve_currency_and_payment_system_ids(data)
@@ -472,6 +489,8 @@ class PayInPaymentCreateSerializer(serializers.ModelSerializer):
         if pending_exits:
             raise ValidationError({"error": "Client has a pending pay-in"})
 
+        cross_border = take_cross_border_currency(validated_data, validated_data['payment_system'])
+
         in_order = InOrder.create(amount=validated_data['amount'], solution=solution,
                                   client_deposit_count=client_deposit_count,
                                   merchant_order_id=validated_data['merchant_order_id'])
@@ -482,7 +501,7 @@ class PayInPaymentCreateSerializer(serializers.ModelSerializer):
                                       success_url=validated_data.get('success_url'),
                                       failed_url=validated_data.get('failed_url'),
                                       callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
-                                      status=payin_status, client=client)
+                                      status=payin_status, client=client, cross_border_currency=cross_border)
         from payments.payin_trace import trace_routing_result
 
         trace_routing_result(pay_in, in_order)

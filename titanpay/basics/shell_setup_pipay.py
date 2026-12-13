@@ -1,0 +1,323 @@
+"""
+Django shell: transgran methods SberBank, TBank, Ozon and merchants galaxycoin, gram.
+
+The shop trader is the first cascade slot on each of these methods. Other slots
+already saved on the same method stay after it.
+
+  docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_pipay.py
+  docker compose exec -T -e APPLY=1 app python manage.py shell < titanpay/basics/shell_setup_pipay.py
+
+Before live traffic set PIPAY_API_TOKEN, PIPAY_SECRET, PIPAY_MERCHANT_ID.
+Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/pipay/
+
+Merchant MDR and shop MDR come from PIPAY_MERCHANT_MDR and PIPAY_TRADER_MDR.
+They are commercial terms for the cabinet, not for the public docs.
+"""
+from __future__ import annotations
+
+import datetime
+import os
+import uuid
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.authtoken.models import Token
+
+from basics.models import (
+    Balance,
+    Currency,
+    Language,
+    PaymentDetails,
+    PaymentDetailsGroup,
+    PaymentSystem,
+    Trader,
+    TraderTeam,
+    TraderTeamRates,
+    TrafficType,
+)
+from basics.shell_merchant_solution import ensure_merchant_solution
+from merchant.models import Merchant
+from payments.models import APIKeys, RoutingCascade, RoutingCascadeSlot
+from payments.pipay_client import pipay_callback_url, pipay_trader_username
+from trade.models import Address
+
+PS_NAMES = ("SberBank", "TBank", "Ozon")
+FIELDS = {
+    "phone": {"regex": r"^.+$", "pattern": "phone"},
+    "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
+    "owner": {"regex": r"^.+$", "pattern": "holder"},
+    "bank": {"regex": r"^.+$", "pattern": "bank"},
+    "payment_form_url": {"regex": r"^https?://.+$", "pattern": "url"},
+}
+
+
+def _apply() -> bool:
+    return os.environ.get("APPLY", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _mdr(name: str, default: str) -> Decimal:
+    return Decimal(os.environ.get(name, default).strip() or default)
+
+
+TRADER_MDR = _mdr("PIPAY_TRADER_MDR", "8")
+MERCHANT_MDR = _mdr("PIPAY_MERCHANT_MDR", "10")
+TRADER_USER = pipay_trader_username()
+TRADER_PASSWORD = os.environ.get("PIPAY_TRADER_PASSWORD", "PipayShop_2026!")
+
+MERCHANTS = (
+    {
+        "username": "galaxycoin",
+        "password": os.environ.get("GALAXYCOIN_PASSWORD", "Galaxycoin_2026!"),
+        "phone": "+79000000221",
+    },
+    {
+        "username": "gram",
+        "password": os.environ.get("GRAM_PASSWORD", "Gram_2026!"),
+        "phone": "+79000000222",
+    },
+)
+
+
+def _digits(n: int) -> str:
+    return str(uuid.uuid4().int % 10**n).zfill(n)
+
+
+def ensure_ps(currency: Currency, name: str) -> PaymentSystem:
+    ps = PaymentSystem.objects.filter(name=name, currency=currency).first()
+    defaults = {
+        "usdt_exchange_rate": Decimal("100"),
+        "expired_time_in": datetime.timedelta(minutes=15),
+        "arbitrage_time_in": datetime.timedelta(minutes=30),
+        "auto_close_amount": Decimal("-1"),
+        "expired_time_out": datetime.timedelta(minutes=15),
+        "confirm_time_out": datetime.timedelta(minutes=15),
+        "constrain_time_out": datetime.timedelta(hours=4),
+        "in_on": True,
+        "out_on": False,
+        "sbp_compatible": True,
+        "required_fields": FIELDS,
+    }
+    if ps is None:
+        ps = PaymentSystem.objects.create(name=name, currency=currency, **defaults)
+        print(f"  + PaymentSystem {name}")
+        return ps
+    ps.in_on = True
+    ps.required_fields = FIELDS
+    ps.save(update_fields=["in_on", "required_fields"])
+    print(f"  ~ PaymentSystem {name}")
+    return ps
+
+
+def ensure_trader(language: Language) -> Trader:
+    user, created = User.objects.get_or_create(
+        username=TRADER_USER,
+        defaults={"email": f"{TRADER_USER}@psp.local", "first_name": "Transgran"},
+    )
+    if created:
+        user.set_password(TRADER_PASSWORD)
+        user.save()
+        print(f"  + user {TRADER_USER}")
+    team, _ = TraderTeam.objects.get_or_create(
+        name="Transgran shop",
+        defaults={"rate_in": TRADER_MDR, "rate_out": TRADER_MDR},
+    )
+    trader = Trader.objects.filter(user=user).first()
+    if trader is None:
+        trader = Trader.objects.create(
+            user=user,
+            team=team,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("100000")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+            language=language,
+            blocked=False,
+            manual_mode=True,
+            credit_limit=Decimal("50000"),
+        )
+        print(f"  + trader {TRADER_USER}")
+    else:
+        trader.team = team
+        trader.manual_mode = True
+        trader.blocked = False
+        trader.save(update_fields=["team", "manual_mode", "blocked"])
+        print(f"  ~ trader {TRADER_USER}")
+    return trader
+
+
+def ensure_group(trader: Trader, currency: Currency, ps: PaymentSystem, traffic: TrafficType) -> None:
+    group = PaymentDetailsGroup.objects.filter(trader=trader, payment_system=ps, currency=currency).first()
+    if group is None:
+        group = PaymentDetailsGroup.objects.create(
+            owner=f"Transgran virtual drop {ps.name}",
+            trader=trader,
+            currency=currency,
+            payment_system=ps,
+            status=1,
+            amount=Decimal("999999999"),
+            in_active=True,
+            out_active=False,
+            min_amount_out=Decimal("100"),
+            max_amount_out=Decimal("5000000"),
+            work_type="by_card",
+            deposit_number_on=False,
+            amount_diff=0,
+            deal_interval_sec=0,
+            limit_per_period=Decimal("999999999"),
+            current_volume=0,
+            min_amount_in=0,
+            auto_live=timezone.now(),
+        )
+        print(f"  + group {ps.name}")
+    else:
+        group.status = 1
+        group.in_active = True
+        group.save(update_fields=["status", "in_active"])
+        print(f"  ~ group {ps.name}")
+    if not group.allowed_traffic.filter(pk=traffic.pk).exists():
+        group.allowed_traffic.add(traffic)
+    if not PaymentDetails.objects.filter(group=group, status=1).exists():
+        PaymentDetails.objects.create(
+            group=group,
+            status=1,
+            amount=Decimal("999999999"),
+            card_number=_digits(16),
+            deposit_number=_digits(20),
+            bank_name=ps.name,
+            sberpay_enabled=False,
+            sbp_enabled=False,
+        )
+
+
+def ensure_first_slot(ps: PaymentSystem, trader: Trader) -> None:
+    cascade, _ = RoutingCascade.objects.get_or_create(payment_system=ps, merchant=None)
+    existing = list(cascade.slots.order_by("position"))
+    kept = []
+    seen_traders = {trader.id}
+    seen_teams = set()
+    for slot in existing:
+        if slot.trader_id:
+            if slot.trader_id in seen_traders:
+                continue
+            seen_traders.add(slot.trader_id)
+            kept.append((slot.trader_id, None))
+        elif slot.team_id and slot.team_id not in seen_teams:
+            seen_teams.add(slot.team_id)
+            kept.append((None, slot.team_id))
+    extra = (
+        PaymentDetailsGroup.objects.filter(payment_system=ps, status=1, in_active=True)
+        .exclude(trader_id__in=seen_traders)
+        .values_list("trader_id", flat=True)
+        .distinct()
+    )
+    for trader_id in extra:
+        if trader_id and trader_id not in seen_traders:
+            seen_traders.add(trader_id)
+            kept.append((trader_id, None))
+    cascade.slots.all().delete()
+    RoutingCascadeSlot.objects.create(cascade=cascade, trader=trader, position=0)
+    for index, (trader_id, team_id) in enumerate(kept, start=1):
+        RoutingCascadeSlot.objects.create(
+            cascade=cascade,
+            trader_id=trader_id,
+            team_id=team_id,
+            position=index,
+        )
+    print(f"  ~ cascade {ps.name}: shop first, then {len(kept)} more")
+
+
+def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, systems: list[PaymentSystem]) -> None:
+    user, created = User.objects.get_or_create(
+        username=spec["username"],
+        defaults={"email": f"{spec['username']}@merchant.local", "first_name": spec["username"]},
+    )
+    user.set_password(spec["password"])
+    user.save(update_fields=["password"])
+    print(f"  {'+' if created else '~'} merchant user {spec['username']}")
+    if hasattr(user, "merchant"):
+        merchant = user.merchant
+    else:
+        balance = Balance.objects.create(type=0, amount=Decimal("0"))
+        frozen = Balance.objects.create(type=1, amount=Decimal("0"))
+        merchant = Merchant.objects.create(
+            user=user,
+            language=language,
+            balance=balance,
+            frozen_balance=frozen,
+            telegram=f"@{spec['username']}",
+            phone=spec["phone"],
+        )
+        Address.objects.create(balance=balance, address_public=f"{spec['username']}_{uuid.uuid4().hex[:16]}")
+    limits = {
+        "min_limit_in": Decimal("100"),
+        "max_limit_in": Decimal("300000"),
+        "min_limit_out": Decimal("100"),
+        "max_limit_out": Decimal("300000"),
+    }
+    for ps in systems:
+        merchant.payment_systems.add(ps)
+        ensure_merchant_solution(
+            merchant,
+            ps,
+            traffic,
+            overwrite_limits=True,
+            overwrite_mdr=True,
+            limits=limits,
+            mdr_in=MERCHANT_MDR,
+            mdr_out=MERCHANT_MDR,
+        )
+    api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first() if hasattr(merchant, "api_keys") else None
+    if api_key is None:
+        api_key = APIKeys.create(merchant=merchant)
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
+    else:
+        token, _ = Token.objects.get_or_create(user=user)
+    print(f"  --- {spec['username']} ---")
+    print(f"  login:       {spec['username']}")
+    print(f"  password:    {spec['password']}")
+    print(f"  API token:   {token.key}")
+    print(f"  private key: {api_key.private_key}")
+    print(f"  methods:     {', '.join(ps.name for ps in systems)}")
+    print(f"  mdr:         {MERCHANT_MDR}%")
+
+
+def run() -> None:
+    print("=" * 60)
+    print(f"Transgran setup APPLY={int(_apply())}")
+    print(f"methods {', '.join(PS_NAMES)}")
+    print(f"shop mdr {TRADER_MDR}%  merchant mdr {MERCHANT_MDR}%")
+    print(f"callback {pipay_callback_url()}")
+    print("=" * 60)
+    if not _apply():
+        for spec in MERCHANTS:
+            print(f"  merchant {spec['username']}")
+        print("Dry run. Re-run with APPLY=1.")
+        return
+    language, _ = Language.objects.get_or_create(name="English")
+    traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
+    currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+    with transaction.atomic():
+        trader = ensure_trader(language)
+        systems = []
+        for name in PS_NAMES:
+            ps = ensure_ps(currency, name)
+            systems.append(ps)
+            rate, _ = TraderTeamRates.objects.get_or_create(
+                team=trader.team,
+                payment_system=ps,
+                defaults={"mdr_in": TRADER_MDR, "mdr_out": TRADER_MDR},
+            )
+            rate.mdr_in = TRADER_MDR
+            rate.mdr_out = TRADER_MDR
+            rate.save(update_fields=["mdr_in", "mdr_out"])
+            ensure_group(trader, currency, ps, traffic)
+            ensure_first_slot(ps, trader)
+        for spec in MERCHANTS:
+            ensure_merchant(spec, language, traffic, systems)
+    print("Done.")
+    print("Set PIPAY_API_TOKEN, PIPAY_SECRET and PIPAY_MERCHANT_ID, then rebuild app.")
+    print("Merchant request: payment_system SberBank|TBank|Ozon and cross_border_currency, for example UZS.")
+
+
+run()

@@ -864,6 +864,15 @@ GRX_KZT_QR_LOGIN = os.getenv('GRX_KZT_QR_LOGIN', '')
 GRX_KZT_QR_OTP = os.getenv('GRX_KZT_QR_OTP', '')
 GRX_KZT_QR_SIGN_KEY = os.getenv('GRX_KZT_QR_SIGN_KEY', '')
 
+# Transgran shop for SberBank / TBank / Ozon. Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/pipay/
+# PIPAY_METHOD_MAP is optional JSON: {"SBER:UZS":"m2sber","TBANK:TJS":"m2tctjs"}
+PIPAY_API_BASE = os.getenv('PIPAY_API_BASE', 'https://pipay.su').rstrip('/')
+PIPAY_API_TOKEN = os.getenv('PIPAY_API_TOKEN', '')
+PIPAY_SECRET = os.getenv('PIPAY_SECRET', '')
+PIPAY_MERCHANT_ID = os.getenv('PIPAY_MERCHANT_ID', '')
+PIPAY_TRADER_USERNAME = os.getenv('PIPAY_TRADER_USERNAME', 'pipay')
+PIPAY_METHOD_MAP = os.getenv('PIPAY_METHOD_MAP', '')
+
 # Melbet KZT ledger: usernames with C2CKZT settlement (prod + melbet_test sandbox)
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')
 MELBET_KZT_PS_NAMES = os.getenv('MELBET_KZT_PS_NAMES', 'C2CKZT,PHONEKZT')

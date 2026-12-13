@@ -48,6 +48,7 @@ import AgentWithdrawals from "@/views/user/agent/AgentWithdrawals.vue"
 import UserBioPanel from '@/views/user/UserBioPanel.vue'
 import { useAuthStore } from "@/stores/useAuthStore"
 import MerchantApiKeys from "@/views/user/merchant/MerchantApiKeys.vue"
+import MerchantManualOrder from "@/views/user/merchant/MerchantManualOrder.vue"
 import { useBaseStore } from "@/stores/useBaseStore"
 
 
@@ -145,6 +146,11 @@ const tabs = computed(
       title: t ('tabs.merchants_api'),
     }
 
+    const manualOrderTab = {
+      icon: 'tabler-plus',
+      title: 'Заявка',
+    }
+
     if (authStore.is_senior_trader ())
       return [
         mainInfoTab,
@@ -190,6 +196,7 @@ const tabs = computed(
         transactionsTab,
         withdrawalsTab,
         merchantsApiTab,
+        manualOrderTab,
       ]
     }
     if (authStore.is_head_of_support ()) {
@@ -397,6 +404,9 @@ const getUser = (polling = true) => {
           <VWindowItem>
             <MerchantApiKeys />
           </vwindowitem>
+          <VWindowItem>
+            <MerchantManualOrder />
+          </VWindowItem>
         </template>
         <template
           v-else-if="authStore.is_head_of_support()"

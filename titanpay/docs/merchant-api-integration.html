@@ -556,7 +556,8 @@ headers = {
           <tr><th>Поле</th><th>Обяз.</th><th>Описание</th></tr>
           <tr><td><code>amount</code></td><td>да</td><td>Сумма в валюте операции (строка или число)</td></tr>
           <tr><td><code>currency</code></td><td>да</td><td>Код валюты, напр. <code>KZT</code>, <code>RUB</code></td></tr>
-          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из справочника / договора (напр. <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>, <code>OZONRUB</code>, <code>QRKZTIP</code>)</td></tr>
+          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из справочника / договора (напр. <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>, <code>OZONRUB</code>, <code>QRKZTIP</code>, <code>SberBank</code>, <code>TBank</code>, <code>Ozon</code>)</td></tr>
+          <tr><td><code>cross_border_currency</code></td><td>для SberBank, TBank, Ozon</td><td>Валюта страны, куда уходит трансгран-перевод: <code>UZS</code>, <code>TJS</code> и другие коды из договора. Сумма заявки остаётся в <code>currency</code></td></tr>
           <tr><td><code>merchant_order_id</code></td><td>да</td><td>Уникальный ID заказа в вашей системе</td></tr>
           <tr><td><code>callback_url</code></td><td>да</td><td>URL для webhook статусов</td></tr>
           <tr><td><code>success_url</code></td><td>нет</td><td>Редирект при успехе (invoice-режим)</td></tr>
@@ -600,6 +601,7 @@ headers = {
           <li><code>SberDep</code> — <code>deposit_number</code>, <code>bic</code>, <code>owner</code></li>
           <li><code>OZONRUB</code> — <code>phone</code>, <code>owner</code>, <code>bank</code>. Валюта <code>RUB</code>. В ответе только реквизиты для перевода. Платёжная ссылка не передаётся. Сумма обычно от 5&nbsp;000 до 150&nbsp;000.</li>
           <li><code>QRKZTIP</code> — <code>qr_payload</code>, <code>owner</code>, <code>bank</code>. Валюта <code>KZT</code>. <code>qr_payload</code> — ссылка на QR, её показывает плательщику. Сумма обычно от 4&nbsp;000 до 2&nbsp;000&nbsp;000.</li>
+          <li><code>SberBank</code>, <code>TBank</code>, <code>Ozon</code> — трансгран. Валюта заявки <code>RUB</code>. Обязательно <code>cross_border_currency</code>. В ответе <code>phone</code> или <code>card_number</code>, <code>owner</code>, <code>bank</code> и <code>payment_form_url</code>, если есть страница оплаты.</li>
         </ul>
 
         <div class="alert alert-info">

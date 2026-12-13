@@ -83,6 +83,7 @@ class PayIn(models.Model):
     status = models.ForeignKey(to=PayInStatus, on_delete=models.SET_NULL, null=True)
     client = models.ForeignKey(to=Client, on_delete=models.SET_NULL, null=True)
     merchant = models.ForeignKey(to=Merchant, on_delete=models.SET_NULL, null=True)
+    cross_border_currency = models.CharField(max_length=8, blank=True, default="")
     order = models.ForeignKey(to=InOrder, on_delete=models.SET_NULL, null=True, related_name="pay_in")
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now, editable=True)
@@ -269,6 +270,22 @@ class PrismaPayInSession(models.Model):
     external_id = models.CharField(max_length=128, db_index=True)
     provider_order_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
     last_callback_id = models.CharField(max_length=200, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PipayPayInSession(models.Model):
+    """Связка PayIn ↔ платёж трансгран-провайдера (POST /api/v2/payments)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="pipay_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    cross_border_currency = models.CharField(max_length=8, blank=True, default="")
     create_response = models.JSONField(default=dict, blank=True)
     last_webhook_payload = models.JSONField(default=dict, blank=True)
     last_notified_state = models.CharField(max_length=64, blank=True, default="")

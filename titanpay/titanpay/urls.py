@@ -37,6 +37,7 @@ from payments.nexus_views import NexusWebhookView
 from payments.prisma_views import PrismaWebhookView
 from payments.payplat_views import PayplatWebhookView
 from payments.grx_views import GrxWebhookView
+from payments.pipay_views import PipayWebhookView
 from payments.payment_page import payment_page, payment_page_redirect
 from payments.payment_page_assets import serve_payment_page_asset
 from basics.security_txt import security_txt
@@ -89,6 +90,8 @@ urlpatterns = [
     path('api/v1/webhooks/psp/payplat/', PayplatWebhookView.as_view(), name='webhook-payplat'),
     path('api/v1/webhooks/psp/grx', GrxWebhookView.as_view(), name='webhook-grx-no-slash'),
     path('api/v1/webhooks/psp/grx/', GrxWebhookView.as_view(), name='webhook-grx'),
+    path('api/v1/webhooks/psp/pipay', PipayWebhookView.as_view(), name='webhook-pipay-no-slash'),
+    path('api/v1/webhooks/psp/pipay/', PipayWebhookView.as_view(), name='webhook-pipay'),
     path('prometheus-X60iSjSJB4PA2mdqDnA1mRBZbmGpapdMpwZ6L29c', include('django_prometheus.urls')),
     path(
         "payment-page-assets/<str:filename>",
