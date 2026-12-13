@@ -69,9 +69,9 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         elif hasattr(user, 'merchant'):
             token['role'] = 3
         elif hasattr(user, 'supportmember'):
-            token['role'] = 4
-            if user.supportmember.is_head:
-                token['role'] = 5
+            from usermanagement.scope import support_role
+
+            token['role'] = support_role(user.supportmember)
         elif hasattr(user, 'submerchant'):
             token['role'] = 6
         elif hasattr(user, 'agent'):

@@ -149,7 +149,7 @@ def get_balances_stats(request, *args, **kwargs):
     for currency in currencies:
         sub_currency_data = {"currency": currency.symbol, "data": []}
 
-        sub_teams = TraderTeam.objects.filter(trader__currency=currency).distinct()
+        sub_teams = teams.filter(trader__currency=currency).distinct()
         currency_total, currency_total_frozen = 0, 0
 
         for team in sub_teams:
@@ -198,8 +198,10 @@ def get_balance_filter_support(request, *args, **kwargs):
     data = {"teams": [{"name": team.name} for team in teams], "traders": [{"name": trader.user.username} for trader in traders],
             "system": [{"name": "Blockchain", "value": 3}, {"name": "Aggregator Balance", "value": 2}]}
 
-    if user.supportmember.is_head:
-        merchants = Merchant.objects.all()
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    if sees_all(user.supportmember) or is_partner_admin(user.supportmember):
+        merchants = Merchant.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_merchants.all()
         data['merchants'] = [{"name": merchant.user.username} for merchant in merchants]
 
     return Response(status=status.HTTP_200_OK, data=data)
@@ -239,14 +241,28 @@ def get_user_filter_support(request, *args, **kwargs):
     traders = Trader.objects.filter(team__in=teams, is_boss=True)
     users = [{"name": trader.user.username} for trader in traders]
 
-    if user.supportmember.is_head:
-        merchants = Merchant.objects.all()
-        users += [{"name": merch.user.username} for merch in merchants]
-        teamleads = TeamLead.objects.all()
-        users += [{"name": teamlead.user.username} for teamlead in teamleads]
-        from merchant.models import Agent
+    from usermanagement.scope import is_partner_admin, sees_all
 
-        users += [{"name": agent.user.username} for agent in Agent.objects.select_related("user")]
+    if sees_all(user.supportmember) or is_partner_admin(user.supportmember):
+        merchants = Merchant.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_merchants.all()
+        users += [{"name": merch.user.username} for merch in merchants]
+        if sees_all(user.supportmember):
+            teamleads = TeamLead.objects.all()
+            users += [{"name": teamlead.user.username} for teamlead in teamleads]
+            from merchant.models import Agent
+
+            users += [{"name": agent.user.username} for agent in Agent.objects.select_related("user")]
+        else:
+            from merchant.models import Agent
+
+            users += [
+                {"name": agent.user.username}
+                for agent in Agent.objects.filter(merchants__in=merchants).select_related("user").distinct()
+            ]
+            users += [
+                {"name": teamlead.user.username}
+                for teamlead in TeamLead.objects.filter(traderteam_set__in=teams).select_related("user").distinct()
+            ]
 
     return Response(status=status.HTTP_200_OK, data={"users": users})
 

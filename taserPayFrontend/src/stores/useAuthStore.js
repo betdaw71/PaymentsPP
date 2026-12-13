@@ -44,9 +44,12 @@ export const useAuthStore = defineStore ({
       return this.userData.role === 7
     },
     is_support () {
-      return this.userData.role === 4 || this.userData.role === 5
+      return this.userData.role === 4 || this.userData.role === 5 || this.userData.role === 9
     },
     is_head_of_support () {
+      return this.userData.role === 5 || this.userData.role === 9
+    },
+    is_platform_head () {
       return this.userData.role === 5
     },
     is_agent () {

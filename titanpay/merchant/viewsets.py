@@ -31,6 +31,22 @@ class MerchantViewSet(viewsets.ModelViewSet):
             return [MerchantPermission()]
         return [HeadSupportPermission()]
 
+    def get_queryset(self):
+        from usermanagement.scope import is_partner_admin
+
+        user = self.request.user
+        if hasattr(user, "supportmember") and is_partner_admin(user.supportmember):
+            return Merchant.objects.filter(pk__in=user.supportmember.controlled_merchants.values("pk"))
+        return Merchant.objects.all()
+
+    def perform_create(self, serializer):
+        from usermanagement.scope import claim_merchant
+
+        merchant = serializer.save()
+        member = getattr(self.request.user, "supportmember", None)
+        if member is not None:
+            claim_merchant(member, merchant)
+
     def get_serializer_class(self):
         if self.action == 'partial_update':
             return MerchantUpdSerializer
@@ -95,9 +111,14 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        from usermanagement.scope import is_partner_admin, sees_all
+
         if hasattr(user, 'supportmember'):
-            if user.supportmember.is_head:
+            if sees_all(user.supportmember):
                 return MerchantSolution.objects.all()
+            if is_partner_admin(user.supportmember):
+                return MerchantSolution.objects.filter(merchant__in=user.supportmember.controlled_merchants.all())
+            return MerchantSolution.objects.none()
         elif hasattr(user, 'merchant'):
             return MerchantSolution.objects.filter(merchant=user.merchant)
         else:
@@ -132,6 +153,13 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        from usermanagement.scope import is_partner_admin, partner_owns_merchant
+
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            merchant = Merchant.objects.filter(id=request.data.get("merchant")).first()
+            if not partner_owns_merchant(member, merchant):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
         serializer = MerchantSolutionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

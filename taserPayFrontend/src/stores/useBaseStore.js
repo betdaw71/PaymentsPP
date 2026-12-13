@@ -655,6 +655,30 @@ export const useBaseStore = defineStore ({
         error: response.data,
       }
     },
+    async getCreationStudio () {
+      const response = await instance.get (`/base/creation-studio/`)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
+    async createPartnerAdmin (params) {
+      const response = await instance.post (`/base/creation-studio/admin/`, params)
+      if (response.status === 201) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
+    async savePartnerPool (params) {
+      const response = await instance.post (`/base/creation-studio/pool/`, params)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
     async getSupportMember (params) {
       const response = await instance.get (`/base/support-member/`, { params })
       if (response.status === 200) {

@@ -26,6 +26,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from decimal import Decimal
 from django.db import transaction
+from django.db.models import Q
 
 
 class LanguageViewSet(viewsets.ModelViewSet):
@@ -110,6 +111,22 @@ class TraderTeamViewset(viewsets.ModelViewSet):
     ordering = ['id']
     http_method_names = ['get', 'post']
 
+    def get_queryset(self):
+        from usermanagement.scope import is_partner_admin
+
+        user = self.request.user
+        if hasattr(user, "supportmember") and is_partner_admin(user.supportmember):
+            return TraderTeam.objects.filter(pk__in=user.supportmember.controlled_teams.values("pk"))
+        return TraderTeam.objects.all()
+
+    def perform_create(self, serializer):
+        from usermanagement.scope import claim_team
+
+        team = serializer.save()
+        member = getattr(self.request.user, "supportmember", None)
+        if member is not None:
+            claim_team(member, team)
+
     @action(detail=True, methods=['POST'], permission_classes=[SupportPermission | DebugPermission], url_path='set_rates')
     @transaction.atomic
     def set_rates(self, request, id=None):
@@ -174,15 +191,32 @@ class TraderViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
         support_member: SupportMember = request.user.supportmember
 
-        if not support_member.is_head:
+        from usermanagement.scope import is_desk_admin, is_partner_admin, partner_owns_team
+
+        if not is_desk_admin(support_member):
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support!'})
+        if is_partner_admin(support_member):
+            team = TraderTeam.objects.filter(id=request.data.get("team")).first()
+            if not partner_owns_team(support_member, team):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This team is outside your pool"})
         serializer = TraderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         self.perform_create(serializer)
 
+        from usermanagement.scope import claim_team
+
+        claim_team(support_member, serializer.instance.team)
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    def get_queryset(self):
+        from usermanagement.scope import is_partner_admin
+
+        user = self.request.user
+        if hasattr(user, "supportmember") and is_partner_admin(user.supportmember):
+            return Trader.objects.filter(team__in=user.supportmember.controlled_teams.all())
+        return Trader.objects.all()
 
     @action(detail=True, methods=['POST'], permission_classes=[SupportPermission | DebugPermission], url_path='block')
     @transaction.atomic
@@ -262,7 +296,9 @@ class BalanceViewset(viewsets.ModelViewSet):
         support_member: SupportMember = request.user.supportmember
         data_merchants = []
 
-        merchants = Merchant.objects.all()
+        from usermanagement.scope import is_partner_admin
+
+        merchants = support_member.controlled_merchants.all() if is_partner_admin(support_member) else Merchant.objects.all()
         for merchant in merchants:
             available = float(merchant.balance.amount) if merchant.balance else 0.0
             rolling = float(merchant.rolling_reserve or 0)
@@ -292,8 +328,14 @@ class BalanceViewset(viewsets.ModelViewSet):
     def support_agent(self, request):
         from merchant.models import Agent
 
+        from usermanagement.scope import is_partner_admin
+
+        agents = Agent.objects.select_related("user", "balance").prefetch_related("merchants__user")
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            agents = agents.filter(merchants__in=member.controlled_merchants.all()).distinct()
         rows = []
-        for agent in Agent.objects.select_related("user", "balance").prefetch_related("merchants__user"):
+        for agent in agents:
             rows.append({
                 "id": agent.id,
                 "username": agent.user.username,
@@ -306,14 +348,36 @@ class BalanceViewset(viewsets.ModelViewSet):
     @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cash-register")
     def cash_register(self, request):
         from basics.cash_register import snapshot
+        from usermanagement.scope import is_partner_admin
 
-        return Response(status=status.HTTP_200_OK, data=snapshot())
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            data = snapshot(
+                team_ids=list(member.controlled_teams.values_list("id", flat=True)),
+                merchant_ids=list(member.controlled_merchants.values_list("id", flat=True)),
+            )
+        else:
+            data = snapshot()
+        return Response(status=status.HTTP_200_OK, data=data)
 
     @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="ops-dashboard")
     def ops_dashboard(self, request):
         from basics.ops_dashboard import snapshot as ops_snapshot
 
         params = request.query_params
+        from usermanagement.scope import is_partner_admin
+
+        member = getattr(request.user, "supportmember", None)
+        scope = {}
+        if is_partner_admin(member):
+            from basics.models import Trader as ScopeTrader
+
+            scope = {
+                "merchant_ids": list(member.controlled_merchants.values_list("id", flat=True)),
+                "trader_ids": list(
+                    ScopeTrader.objects.filter(team__in=member.controlled_teams.all()).values_list("id", flat=True)
+                ),
+            }
         data = ops_snapshot(
             preset=params.get("preset"),
             date_from=params.get("date_from") or params.get("from"),
@@ -322,6 +386,7 @@ class BalanceViewset(viewsets.ModelViewSet):
             psp=params.get("psp"),
             ps=params.get("ps"),
             direction=params.get("direction"),
+            **scope,
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
@@ -329,10 +394,16 @@ class BalanceViewset(viewsets.ModelViewSet):
     def cascade(self, request):
         from payments.cascade_board import board
 
+        from usermanagement.scope import partner_merchant_username_allowed
+
+        merchant_username = request.query_params.get("merchant") or ""
+        member = getattr(request.user, "supportmember", None)
+        if not partner_merchant_username_allowed(member, merchant_username):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
         data = board(
             ps_id=request.query_params.get("ps") or "",
             currency=request.query_params.get("currency") or "",
-            merchant_username=request.query_params.get("merchant") or "",
+            merchant_username=merchant_username,
             scope=request.query_params.get("scope") or "today",
         )
         return Response(status=status.HTTP_200_OK, data=data)
@@ -348,9 +419,15 @@ class BalanceViewset(viewsets.ModelViewSet):
     def cascade_save(self, request):
         from payments.cascade_board import save_cascade
 
+        from usermanagement.scope import partner_merchant_username_allowed
+
+        merchant_username = request.data.get("merchant") or ""
+        member = getattr(request.user, "supportmember", None)
+        if not partner_merchant_username_allowed(member, merchant_username):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
         data = save_cascade(
             ps_id=request.data.get("payment_system") or request.data.get("ps") or "",
-            merchant_username=request.data.get("merchant") or "",
+            merchant_username=merchant_username,
             items=request.data.get("items") or [],
         )
         return Response(status=status.HTTP_200_OK, data=data)
@@ -359,18 +436,29 @@ class BalanceViewset(viewsets.ModelViewSet):
     def cascade_reset(self, request):
         from payments.cascade_board import reset_cascade
 
+        from usermanagement.scope import partner_merchant_username_allowed
+
+        merchant_username = request.data.get("merchant") or ""
+        member = getattr(request.user, "supportmember", None)
+        if not partner_merchant_username_allowed(member, merchant_username):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
         data = reset_cascade(
             ps_id=request.data.get("payment_system") or request.data.get("ps") or "",
-            merchant_username=request.data.get("merchant") or "",
+            merchant_username=merchant_username,
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
     @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="support-teamlead")
     def support_teamlead(self, request):
+        from usermanagement.scope import is_partner_admin
+
         rows = []
         teamleads = TeamLead.objects.select_related("user", "balance", "frozen_balance").prefetch_related(
             "traderteam_set",
         )
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            teamleads = teamleads.filter(traderteam_set__in=member.controlled_teams.all()).distinct()
         for teamlead in teamleads:
             teams = list(teamlead.traderteam_set.all())
             percents = [t.teamlead_percentage for t in teams if t.teamlead_percentage is not None]
@@ -567,16 +655,45 @@ class SupportMemberViewSet(viewsets.ModelViewSet):
             permission_classes = [HeadSupportPermission | DebugPermission | SupportPermission]
         return [permission() for permission in permission_classes]
 
+    def get_queryset(self):
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        user = self.request.user
+        if not hasattr(user, "supportmember"):
+            return SupportMember.objects.all()
+        member = user.supportmember
+        if sees_all(member):
+            return SupportMember.objects.all()
+        if is_partner_admin(member):
+            return SupportMember.objects.filter(Q(pk=member.pk) | Q(pool_owner=member))
+        return SupportMember.objects.filter(pk=member.pk)
+
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
+        from usermanagement.scope import is_partner_admin, sees_all
+
         obj = self.get_object()
         has_access = False
         if obj.user == request.user:
             has_access = True
 
-        if hasattr(request.user, 'supportmember'):
-            if request.user.supportmember.is_head:
-                has_access = True
+        actor = getattr(request.user, "supportmember", None)
+        if sees_all(actor):
+            has_access = True
+        elif is_partner_admin(actor) and obj.pool_owner_id == actor.id:
+            has_access = True
+            if request.data.get("is_head") or request.data.get("is_partner_admin") or request.data.get("pool_owner"):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "You cannot change this role"})
+            team_ids = request.data.get("controlled_teams")
+            if team_ids is not None:
+                allowed = {str(item) for item in actor.controlled_teams.values_list("id", flat=True)}
+                if any(str(item) not in allowed for item in team_ids):
+                    return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Team is outside your pool"})
+            merchant_ids = request.data.get("controlled_merchants")
+            if merchant_ids is not None:
+                allowed = {str(item) for item in actor.controlled_merchants.values_list("id", flat=True)}
+                if any(str(item) not in allowed for item in merchant_ids):
+                    return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Merchant is outside your pool"})
 
         if not has_access:
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are from support!'})
@@ -588,6 +705,11 @@ class SupportMemberViewSet(viewsets.ModelViewSet):
         serializer = SupportMemberCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
+        from usermanagement.scope import bind_support_to_pool, is_partner_admin
+
+        actor = getattr(request.user, "supportmember", None)
+        if is_partner_admin(actor):
+            bind_support_to_pool(actor, serializer.instance)
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)

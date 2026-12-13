@@ -590,7 +590,7 @@ def _period_pnl(start: datetime, end: datetime) -> dict:
     }
 
 
-def snapshot(now=None) -> dict:
+def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     from basics.models import TeamLead, Trader
     from merchant.models import Agent, Merchant
 
@@ -613,6 +613,8 @@ def snapshot(now=None) -> dict:
     traders = Trader.objects.select_related(
         "user", "balance_usdt", "frozen_balance_usdt", "team"
     )
+    if team_ids is not None:
+        traders = traders.filter(team_id__in=list(team_ids))
     for trader in traders:
         available = _bal(trader, "balance_usdt")
         frozen = _bal(trader, "frozen_balance_usdt")
@@ -710,6 +712,8 @@ def snapshot(now=None) -> dict:
         "balance_kgs",
         "frozen_balance_kgs",
     )
+    if merchant_ids is not None:
+        merchants = merchants.filter(id__in=list(merchant_ids))
     for merchant in merchants:
         available = _bal(merchant, "balance")
         frozen = _bal(merchant, "frozen_balance")

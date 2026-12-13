@@ -4,6 +4,7 @@ from basics import viewsets
 
 from basics import views
 from basics import exchange_bot_views
+from basics import creation_studio
 app_name = 'basics'
 router = routers.DefaultRouter()
 router.register(r'language', viewsets.LanguageViewSet, basename="Language")
@@ -33,6 +34,9 @@ urlpatterns = [
     path(r'get-filters-pd/', views.get_filters_payment_details),
     path(r'autoclose-off/', views.autoclose_off),
     path(r'autoclose-on/', views.autoclose_on),
+    path(r'creation-studio/', creation_studio.creation_studio),
+    path(r'creation-studio/admin/', creation_studio.creation_studio_admin),
+    path(r'creation-studio/pool/', creation_studio.creation_studio_pool),
     path(r'exchange-bot/settings/', exchange_bot_views.exchange_bot_settings),
     path(r'exchange-bot/runtime/', exchange_bot_views.exchange_bot_runtime),
     path(r'exchange-bot/images/<slug:key>/', exchange_bot_views.exchange_bot_image, name='exchange-bot-image'),

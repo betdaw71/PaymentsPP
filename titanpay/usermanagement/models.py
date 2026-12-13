@@ -14,4 +14,13 @@ class SupportMember(models.Model):
     controlled_teams = models.ManyToManyField(to=TraderTeam)
     controlled_merchants = models.ManyToManyField(to=Merchant)
     is_head = models.BooleanField(default=False)
+    # Партнёр-админ: кабинет хеда, данные только по своему пулу.
+    is_partner_admin = models.BooleanField(default=False)
+    pool_owner = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="pool_supports",
+    )
 

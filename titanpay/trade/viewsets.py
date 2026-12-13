@@ -54,6 +54,53 @@ class WithdrawalRequestFilter(django_filters.FilterSet):
         }
 
 
+def support_withdrawal_queryset(support_member: SupportMember):
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    teams = support_member.controlled_teams.all()
+    bosses = Trader.objects.filter(team__in=teams, is_boss=True)
+    balances = Balance.objects.filter(available__in=bosses)
+
+    if not sees_all(support_member) and not is_partner_admin(support_member):
+        return WithdrawalRequest.objects.filter(balance__in=balances)
+
+    if sees_all(support_member):
+        merchants = Merchant.objects.all()
+        teamlead_balances = Balance.objects.filter(teamlead__in=TeamLead.objects.all())
+        from merchant.models import Agent
+
+        agent_balances = Balance.objects.filter(available_agent__in=Agent.objects.all())
+    else:
+        merchants = support_member.controlled_merchants.all()
+        teamlead_balances = Balance.objects.none()
+        agent_balances = Balance.objects.none()
+
+    merchant_balances = Balance.objects.filter(available_merchant__in=merchants)
+    return WithdrawalRequest.objects.filter(
+        Q(balance__in=merchant_balances)
+        | Q(balance__in=balances)
+        | Q(balance__in=teamlead_balances)
+        | Q(balance__in=agent_balances)
+    )
+
+
+def withdrawal_allowed(support_member: SupportMember, withdrawal_request) -> bool:
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    balance = withdrawal_request.balance
+    if balance.available_merchant.exists() or balance.teamlead.exists() or balance.available_agent.exists():
+        if sees_all(support_member):
+            return True
+        if is_partner_admin(support_member) and balance.available_merchant.filter(
+            pk__in=support_member.controlled_merchants.values("pk")
+        ).exists():
+            return True
+        return False
+
+    trader = balance.available.get()
+    return trader.team_id in support_member.controlled_teams.values_list("id", flat=True)
+
+
 class WithdrawalRequestViewset(viewsets.ModelViewSet):
     lookup_field = 'id'
     permission_classes = [IsAuthenticated]
@@ -79,27 +126,10 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
 
         support_member: SupportMember = request.user.supportmember
 
-        teams = support_member.controlled_teams.all()
         withdrawal_request = WithdrawalRequest.objects.get(id=id)
 
-        if (
-            withdrawal_request.balance.available_merchant.exists()
-            or withdrawal_request.balance.teamlead.exists()
-            or withdrawal_request.balance.available_agent.exists()
-        ):
-            if not support_member.is_head:
-                return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support ot do that!'})
-
-            try:
-                withdrawal_request.approve(serializer_data["tx_id"])
-            except ValidationError as e:
-                return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
-
-            return Response(status=status.HTTP_200_OK)
-
-        trader = withdrawal_request.balance.available.get()
-        if trader.team not in teams:
-            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this team!'})
+        if not withdrawal_allowed(support_member, withdrawal_request):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this withdrawal!'})
 
         try:
             withdrawal_request.approve(serializer_data["tx_id"])
@@ -121,27 +151,11 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
 
         support_member: SupportMember = request.user.supportmember
 
-        teams = support_member.controlled_teams.all()
         withdrawal_request = WithdrawalRequest.objects.get(id=id)
 
-        if (
-            withdrawal_request.balance.available_merchant.exists()
-            or withdrawal_request.balance.teamlead.exists()
-            or withdrawal_request.balance.available_agent.exists()
-        ):
-            if not support_member.is_head:
-                return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support ot do that!'})
+        if not withdrawal_allowed(support_member, withdrawal_request):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this withdrawal!'})
 
-            try:
-                withdrawal_request.reject(serializer_data["comment"])
-            except ValidationError as e:
-                return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
-
-            return Response(status=status.HTTP_200_OK)
-
-        trader = withdrawal_request.balance.available.get()
-        if trader.team not in teams:
-            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this team!'})
         try:
             withdrawal_request.reject(serializer_data["comment"])
         except ValidationError as e:
@@ -170,30 +184,7 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
         if not hasattr(self.request.user, 'supportmember'):
             return WithdrawalRequest.objects.none()
 
-        support_member: SupportMember = self.request.user.supportmember
-
-        teams = support_member.controlled_teams.all()
-
-        bosses = Trader.objects.filter(team__in=teams, is_boss=True)
-
-        balances = Balance.objects.filter(available__in=bosses)
-
-        if not support_member.is_head:
-            return WithdrawalRequest.objects.filter(balance__in=balances)
-
-        merchants = Merchant.objects.all()
-        merchant_balances = Balance.objects.filter(available_merchant__in=merchants)
-        teamlead_balances = Balance.objects.filter(teamlead__in=TeamLead.objects.all())
-        from merchant.models import Agent
-
-        agent_balances = Balance.objects.filter(available_agent__in=Agent.objects.all())
-        query = WithdrawalRequest.objects.filter(
-            Q(balance__in=merchant_balances)
-            | Q(balance__in=balances)
-            | Q(balance__in=teamlead_balances)
-            | Q(balance__in=agent_balances)
-        )
-        return query
+        return support_withdrawal_queryset(self.request.user.supportmember)
 
     @action(detail=False, methods=['GET'], permission_classes=[IsAuthenticated], url_path='export')
     def export_withdrawals(self, request):
@@ -368,8 +359,10 @@ class TransactionViewset(viewsets.ModelViewSet):
 
         teams = support_member.controlled_teams.all()
 
-        if support_member.is_head:
-            merchants = Merchant.objects.all()
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        if sees_all(support_member) or is_partner_admin(support_member):
+            merchants = Merchant.objects.all() if sees_all(support_member) else support_member.controlled_merchants.all()
             balances = Balance.objects.filter(
                 Q(available__team__in=teams)
                 | Q(trader_frozen__team__in=teams)
@@ -377,6 +370,8 @@ class TransactionViewset(viewsets.ModelViewSet):
                 | Q(frozen_merchant__in=merchants)
                 | Q(available_merchant_kzt__in=merchants)
                 | Q(frozen_merchant_kzt__in=merchants)
+                | Q(available_merchant_kgs__in=merchants)
+                | Q(frozen_merchant_kgs__in=merchants)
             )
         else:
             balances = Balance.objects.filter(Q(available__team__in=teams) | Q(trader_frozen__team__in=teams))
@@ -440,8 +435,50 @@ class InOrderFilter(django_filters.FilterSet):
         }
 
 
+def _partner_order_filter(support_member: SupportMember, *, merchant_field: str, team_field: str):
+    merchants = support_member.controlled_merchants.all()
+    teams = support_member.controlled_teams.all()
+    query = Q()
+    has_scope = False
+    if merchants.exists():
+        query |= Q(**{merchant_field: merchants})
+        has_scope = True
+    if teams.exists():
+        query |= Q(**{team_field: teams})
+        has_scope = True
+    return query if has_scope else None
+
+
 def _support_in_orders_queryset(support_member: SupportMember):
     """Заявки саппорта, включая Cannot process без payment_details (не прошли роутинг)."""
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    if sees_all(support_member):
+        return InOrder.objects.all()
+
+    if is_partner_admin(support_member):
+        routed = _partner_order_filter(
+            support_member,
+            merchant_field="solution__merchant__in",
+            team_field="payment_details__group__trader__team__in",
+        )
+        merchants = support_member.controlled_merchants.all()
+        parts = []
+        if routed is not None:
+            parts.append(routed)
+        if merchants.exists():
+            parts.append(Q(
+                payment_details__isnull=True,
+                status__name="Cannot process",
+                solution__merchant__in=merchants,
+            ))
+        if not parts:
+            return InOrder.objects.none()
+        query = parts[0]
+        for part in parts[1:]:
+            query |= part
+        return InOrder.objects.filter(query)
+
     if support_member.is_head:
         return InOrder.objects.all()
 
@@ -900,6 +937,19 @@ class OutOrderViewset(viewsets.ModelViewSet):
         if hasattr(self.request.user, 'supportmember'):
             support_member: SupportMember = self.request.user.supportmember
 
+            from usermanagement.scope import is_partner_admin, sees_all
+
+            if sees_all(support_member):
+                return OutOrder.objects.all()
+
+            if is_partner_admin(support_member):
+                query = _partner_order_filter(
+                    support_member,
+                    merchant_field="solution__merchant__in",
+                    team_field="payment_details__group__trader__team__in",
+                )
+                return OutOrder.objects.filter(query) if query is not None else OutOrder.objects.none()
+
             if support_member.is_head:
                 return OutOrder.objects.all()
 
@@ -1240,9 +1290,14 @@ class TraderTeamRatesViewset(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        from usermanagement.scope import is_partner_admin, sees_all
+
         if hasattr(user, 'supportmember'):
-            if user.supportmember.is_head:
+            if sees_all(user.supportmember):
                 return TraderTeamRates.objects.all()
+            if is_partner_admin(user.supportmember):
+                return TraderTeamRates.objects.filter(team__in=user.supportmember.controlled_teams.all())
+            return TraderTeamRates.objects.none()
         elif hasattr(user, 'trader'):
             return TraderTeamRates.objects.filter(team=user.trader.team)
         else:
@@ -1250,6 +1305,13 @@ class TraderTeamRatesViewset(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        from usermanagement.scope import is_partner_admin, partner_owns_team
+
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            team = TraderTeam.objects.filter(id=request.data.get("team")).first()
+            if not partner_owns_team(member, team):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This team is outside your pool"})
         serializer = TraderTeamRatesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

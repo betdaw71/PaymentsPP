@@ -23,7 +23,8 @@ class HeadSupportPermission(BasePermission):
         if request.user.is_superuser:
             return True
         if hasattr(request.user, 'supportmember'):
-            if request.user.supportmember.is_head:
+            member = request.user.supportmember
+            if member.is_head or member.is_partner_admin:
                 return True
         return False
 

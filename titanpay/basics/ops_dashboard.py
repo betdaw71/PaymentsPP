@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, ExpressionWrapper, F, Sum, Value
+from django.db.models import Count, ExpressionWrapper, F, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDay
 
 from basics.cash_register import (
@@ -99,6 +99,8 @@ def snapshot(
     ps: str | None = None,
     direction: str | None = None,
     now: datetime | None = None,
+    merchant_ids=None,
+    trader_ids=None,
 ) -> dict:
     from basics.models import PlatformExpense
     from merchant.models import Merchant
@@ -125,6 +127,21 @@ def snapshot(
     )
     in_qs = _apply_order_filters(in_qs, merchant=merchant, psp=psp, ps=ps)
     out_qs = _apply_order_filters(out_qs, merchant=merchant, psp=psp, ps=ps)
+    if merchant_ids is not None or trader_ids is not None:
+        pool = Q()
+        has_pool = False
+        if merchant_ids:
+            pool |= Q(solution__merchant_id__in=list(merchant_ids))
+            has_pool = True
+        if trader_ids:
+            pool |= Q(payment_details__group__trader_id__in=list(trader_ids))
+            has_pool = True
+        if not has_pool:
+            in_qs = in_qs.none()
+            out_qs = out_qs.none()
+        else:
+            in_qs = in_qs.filter(pool)
+            out_qs = out_qs.filter(pool)
     if direction == "in":
         out_qs = out_qs.none()
     elif direction == "out":
@@ -151,7 +168,14 @@ def snapshot(
         count=Count("id"),
     )
 
-    include_expenses = not merchant and not psp and not ps and direction == "both"
+    include_expenses = (
+        not merchant
+        and not psp
+        and not ps
+        and direction == "both"
+        and merchant_ids is None
+        and trader_ids is None
+    )
     if include_expenses:
         exp = PlatformExpense.objects.filter(created_at__gte=start, created_at__lt=end).aggregate(
             total=Coalesce(Sum("amount"), Value(ZERO, output_field=DEC)),

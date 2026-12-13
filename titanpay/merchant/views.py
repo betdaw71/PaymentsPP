@@ -17,10 +17,12 @@ def get_solutions(request, *args, **kwargs):
     if not hasattr(user, 'supportmember'):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
 
-    if not user.supportmember.is_head:
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    if not sees_all(user.supportmember) and not is_partner_admin(user.supportmember):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support!'})
     data = []
-    merchants = Merchant.objects.all()
+    merchants = Merchant.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_merchants.all()
     for merchant in merchants:
         fee_objs = MerchantSolution.objects.filter(merchant=merchant, status=1)
         fees = MerchantSolutionSerializer(fee_objs, many=True)
