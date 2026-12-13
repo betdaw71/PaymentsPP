@@ -22,22 +22,31 @@ _SUCCESS_STATES = {"finished"}
 _FAIL_STATES = {"canceled", "cancelled", "expired", "failed"}
 
 BANK_BY_PS = {
+    "mts": "mts",
+    "vtb": "vtb",
     "sberbank": "sber",
     "tbank": "tbank",
     "ozon": "ozon",
 }
-DEFAULT_METHOD = {
-    "sber": "m2sber",
-    "tbank": "m2tbank",
-    "ozon": "ozonsbp",
-}
+# Shop method code for a bank and a destination. senderBank is the bank slug.
+# Brazil QR codes in the shop catalog: m2cbrl and m2vbrl.
+# Ozon Tajikistan is m2ontjs. Uzbekistan uses the bank method plus senderBank.
 GEO_METHOD = {
-    ("sber", "TJS"): "m2sber",
+    ("mts", "BRL"): "m2cbrl",
+    ("vtb", "BRL"): "m2vbrl",
     ("sber", "BRL"): "m2cbrl",
-    ("sber", "AMD"): "m2camd",
-    ("tbank", "TJS"): "m2tctjs",
+    ("tbank", "UZS"): "m2tbank",
+    ("ozon", "UZS"): "ozonsbp",
     ("ozon", "TJS"): "m2ontjs",
 }
+TRADER_MDR = {
+    "MTS": Decimal("11.2"),
+    "VTB": Decimal("11.2"),
+    "SberBank": Decimal("11.2"),
+    "TBank": Decimal("9"),
+    "Ozon": Decimal("11.2"),
+}
+MERCHANT_MDR = Decimal("14")
 
 
 def pipay_api_base() -> str:
@@ -84,6 +93,10 @@ def bank_slug(payment_system_name: str) -> str:
     name = (payment_system_name or "").strip().lower()
     if name in BANK_BY_PS:
         return BANK_BY_PS[name]
+    if name in {"mts", "мтс"}:
+        return "mts"
+    if name in {"vtb", "втб"}:
+        return "vtb"
     if "sber" in name:
         return "sber"
     if "tbank" in name or "tinkoff" in name or name == "t-bank":
@@ -99,12 +112,9 @@ def pipay_method_for(payment_system_name: str, cross_border_currency: str) -> tu
         return None
     geo = (cross_border_currency or "").strip().upper()
     overrides = _method_overrides()
-    method = (
-        overrides.get(f"{bank.upper()}:{geo}")
-        or overrides.get(bank.upper())
-        or GEO_METHOD.get((bank, geo))
-        or DEFAULT_METHOD[bank]
-    )
+    method = overrides.get(f"{bank.upper()}:{geo}") or GEO_METHOD.get((bank, geo))
+    if not method:
+        return None
     return method, bank
 
 

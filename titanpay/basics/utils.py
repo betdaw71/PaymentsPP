@@ -62,9 +62,9 @@ def get_garantex_rate():
 def get_usdt_rate(currency_code, payment_system_name):
     # return 1
     if currency_code == 'RUB':
-        if (payment_system_name or "").strip().upper() == "OZONRUB":
-            from payments.grx_client import fetch_rapira_usdt_rub
+        from payments.grx_client import fetch_rapira_usdt_rub, uses_rapira_rate
 
+        if uses_rapira_rate(payment_system_name):
             rapira = fetch_rapira_usdt_rub()
             if rapira is not None:
                 return float(rapira)

@@ -290,8 +290,8 @@ headers = {
         [
             ["amount", "да", "Сумма в валюте операции"],
             ["currency", "да", "Код валюты: KZT, RUB и др."],
-            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT, OZONRUB, QRKZTIP, SberBank, TBank, Ozon и др."],
-            ["cross_border_currency", "для SberBank, TBank, Ozon", "Куда уходит трансгран: UZS, TJS и другие коды из договора. Сумма заявки остаётся в currency."],
+            ["payment_system", "да", "Sber, SBP, C2C, C2CKZT, OZONRUB, QRKZTIP, MTS, VTB, SberBank, TBank, Ozon и др."],
+            ["cross_border_currency", "для MTS, VTB, SberBank, TBank, Ozon", "Куда уходит трансгран: BRL, UZS, TJS. Сумма заявки остаётся в currency."],
             ["merchant_order_id", "да", "Уникальный ID заказа в вашей системе"],
             ["callback_url", "да", "URL для webhook статусов"],
             ["success_url", "нет", "Редирект при успехе (invoice-режим)"],
@@ -335,7 +335,7 @@ headers = {
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
     add_bullet(doc, "OZONRUB — phone, owner, bank. Валюта RUB. Только реквизиты для перевода, без платёжной ссылки. Сумма обычно 5000–150000.")
-    add_bullet(doc, "SberBank, TBank, Ozon — трансгран, валюта RUB. Обязательно cross_border_currency. В ответе phone или card_number, owner, bank и payment_form_url, если есть страница оплаты.")
+    add_bullet(doc, "MTS, VTB, SberBank, TBank, Ozon — трансгран, валюта RUB. Обязательно cross_border_currency: BRL для MTS, VTB и SberBank, UZS для TBank, UZS или TJS для Ozon. В ответе phone или card_number, owner, bank и payment_form_url, если есть страница оплаты.")
     add_bullet(doc, "QRKZTIP — qr_payload, owner, bank. Валюта KZT. qr_payload — ссылка на QR для плательщика. Сумма обычно 4000–2000000.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)

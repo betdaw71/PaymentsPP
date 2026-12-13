@@ -23,9 +23,9 @@ const form = ref({
   client_id: "",
 })
 
-const methods = ["SberBank", "TBank", "Ozon", "Sber", "SBP", "C2C"]
+const methods = ["MTS", "VTB", "SberBank", "TBank", "Ozon", "Sber", "SBP", "C2C"]
 
-const needsGeo = computed(() => ["SberBank", "TBank", "Ozon"].includes(form.value.payment_system))
+const needsGeo = computed(() => ["MTS", "VTB", "SberBank", "TBank", "Ozon"].includes(form.value.payment_system))
 
 const notify = (type, message) => {
   snackbar.value = { enabled: true, type, message }
@@ -109,7 +109,7 @@ const submit = async () => {
         >
           <VTextField
             v-model="form.cross_border_currency"
-            label="Куда трансгран (UZS, TJS)"
+            label="Куда трансгран (BRL, UZS, TJS)"
           />
         </VCol>
         <VCol

@@ -531,16 +531,76 @@ def resolve_grx_webhook_session(*, merchant_payment_id: str | None, provider_id:
     return None
 
 
+def rapira_book_url() -> str:
+    return (
+        getattr(settings, "RAPIRA_BOOK_URL", None) or "https://api.rapira.net/market/exchange-plate-mini"
+    ).strip()
+
+
+def rapira_rates_url() -> str:
+    return (getattr(settings, "GRX_RAPIRA_RATES_URL", None) or "https://api.rapira.net/open/market/rates").strip()
+
+
+def rapira_ps_names() -> set[str]:
+    raw = getattr(settings, "RAPIRA_PS_NAMES", None) or "OZONRUB,MTS,VTB,SberBank,TBank,Ozon"
+    return {part.strip().upper() for part in str(raw).split(",") if part.strip()}
+
+
+def uses_rapira_rate(payment_system_name: str) -> bool:
+    return (payment_system_name or "").strip().upper() in rapira_ps_names()
+
+
+def parse_rapira_red_top(payload) -> Decimal | None:
+    """First SELL row of the USDT/RUB book. On the site that row is the red top price."""
+    ask = payload.get("ask") if isinstance(payload, dict) else None
+    if not isinstance(ask, dict):
+        return None
+    direction = str(ask.get("direction") or "SELL").strip().upper()
+    if direction != "SELL":
+        return None
+    items = ask.get("items") or []
+    if not items or not isinstance(items[0], dict):
+        return None
+    raw = items[0].get("price")
+    try:
+        rate = Decimal(str(raw))
+    except Exception:
+        return None
+    if rate <= 0:
+        return None
+    return rate.quantize(Decimal("0.01"))
+
+
+def fetch_rapira_order_book() -> dict | None:
+    import urllib.parse
+    import urllib.request
+
+    body = urllib.parse.urlencode({"symbol": "USDT/RUB"}).encode("utf-8")
+    request = urllib.request.Request(rapira_book_url(), data=body, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        logger.warning("Rapira order book fetch failed", exc_info=True)
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 def fetch_rapira_usdt_rub() -> Decimal | None:
     import urllib.request
 
-    url = (getattr(settings, "GRX_RAPIRA_RATES_URL", None) or "https://api.rapira.net/open/market/rates").strip()
+    book = fetch_rapira_order_book()
+    if book is not None:
+        rate = parse_rapira_red_top(book)
+        if rate is not None:
+            return rate
+    url = rapira_rates_url()
     try:
         with urllib.request.urlopen(url, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
         return parse_rapira_usdt_rub(payload)
     except Exception:
-        logger.warning("Rapira USDT/RUB fetch failed", exc_info=True)
+        logger.warning("Rapira USDT/RUB ticker fetch failed", exc_info=True)
         return None
 
 

@@ -105,7 +105,7 @@ def resolve_currency_and_payment_system_ids(data: dict) -> dict:
     return data
 
 
-_TRANSGRAN_PS = {"sberbank", "tbank", "ozon"}
+_TRANSGRAN_PS = {"mts", "vtb", "sberbank", "tbank", "ozon"}
 
 
 def take_cross_border_currency(validated_data, payment_system) -> str:
@@ -115,6 +115,11 @@ def take_cross_border_currency(validated_data, payment_system) -> str:
     name = (getattr(payment_system, "name", None) or "").strip().lower()
     if name in _TRANSGRAN_PS and not raw:
         raise ValidationError({"cross_border_currency": "This field is required for this method"})
+    if name in _TRANSGRAN_PS:
+        from payments.pipay_client import pipay_method_for
+
+        if pipay_method_for(getattr(payment_system, "name", None), raw) is None:
+            raise ValidationError({"cross_border_currency": "This destination is not available for this method"})
     return raw
 
 

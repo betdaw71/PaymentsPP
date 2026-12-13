@@ -9,6 +9,7 @@ from payments.grx_client import (
     grx_payment_methods,
     grx_webhook_ip_allowed,
     grx_webhook_outcome,
+    parse_rapira_red_top,
     parse_rapira_usdt_rub,
     totp_code,
 )
@@ -74,6 +75,20 @@ class GrxMappingTests(SimpleTestCase):
             {"data": [{"symbol": "USDT/RUB", "askPrice": "92.150", "bidPrice": "91.900", "close": "92.000"}]}
         )
         self.assertEqual(rate, Decimal("92.150"))
+
+    def test_rapira_red_top_is_first_sell(self):
+        rate = parse_rapira_red_top(
+            {
+                "ask": {
+                    "direction": "SELL",
+                    "lowestPrice": 99999.12,
+                    "highestPrice": 87.46,
+                    "items": [{"price": 87.46, "amount": 10}, {"price": 87.50, "amount": 2}],
+                },
+                "bid": {"direction": "BUY", "items": [{"price": 87.45, "amount": 3}]},
+            }
+        )
+        self.assertEqual(rate, Decimal("87.46"))
 
     def test_totp_stable(self):
         code = totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000)

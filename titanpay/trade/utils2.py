@@ -167,6 +167,7 @@ def _liveness_exempt_trader_usernames() -> set[str]:
 
 def update_ps():
     from django.conf import settings
+    from payments.grx_client import uses_rapira_rate
     from payments.payoutkzt_rate import payoutkzt_ps_name, payoutkzt_xe_markup, store_payoutkzt_rate
 
     pss = PaymentSystem.objects.all()
@@ -220,15 +221,15 @@ def update_ps():
                     source = f"{kzt_p2p_name} (near current)"
                 ps.update_rate(kzt_rate)
                 logging.info("KZT rate %s (%s): %s", ps.name, source, kzt_rate)
-            elif currency == "RUB" and (ps.name or "").strip().upper() == "OZONRUB":
-                from payments.grx_client import fetch_rapira_usdt_rub
+            elif currency == "RUB" and uses_rapira_rate(ps.name):
+                from payments.grx_client import fetch_rapira_usdt_rub, rapira_book_url
 
                 rapira = fetch_rapira_usdt_rub()
                 if rapira is not None:
                     ps.update_rate(rapira)
-                    logging.info("OZONRUB Rapira rate: %s", rapira)
+                    logging.info("Rapira red top %s from %s: %s", ps.name, rapira_book_url(), rapira)
                 elif rub_rate is not None:
-                    logging.warning("OZONRUB Rapira unavailable, keeping Bybit rate %s", rub_rate)
+                    logging.warning("%s Rapira unavailable, keeping Bybit rate %s", ps.name, rub_rate)
                     ps.update_rate(rub_rate)
             elif currency == "RUB" and rub_rate is not None:
                 ps.update_rate(rub_rate)

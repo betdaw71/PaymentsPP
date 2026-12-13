@@ -1,17 +1,18 @@
 """
-Django shell: transgran methods SberBank, TBank, Ozon and merchants galaxycoin, gram.
+Django shell: transgran methods and merchants galaxycoin, gram.
 
-The shop trader is the first cascade slot on each of these methods. Other slots
-already saved on the same method stay after it.
+  MTS, VTB, SberBank  -> Brazil (BRL), shop 11.2%
+  TBank               -> Uzbekistan (UZS), shop 9%
+  Ozon                -> Uzbekistan (UZS) and Tajikistan (TJS), shop 11.2%
+  both merchants      -> 14% on every method
+
+The shop trader is the first cascade slot. The USDT/RUB rate is the first red
+row of the Rapira book.
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_pipay.py
   docker compose exec -T -e APPLY=1 app python manage.py shell < titanpay/basics/shell_setup_pipay.py
 
 Before live traffic set PIPAY_API_TOKEN, PIPAY_SECRET, PIPAY_MERCHANT_ID.
-Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/pipay/
-
-Merchant MDR and shop MDR come from PIPAY_MERCHANT_MDR and PIPAY_TRADER_MDR.
-They are commercial terms for the cabinet, not for the public docs.
 """
 from __future__ import annotations
 
@@ -40,10 +41,12 @@ from basics.models import (
 from basics.shell_merchant_solution import ensure_merchant_solution
 from merchant.models import Merchant
 from payments.models import APIKeys, RoutingCascade, RoutingCascadeSlot
-from payments.pipay_client import pipay_callback_url, pipay_trader_username
+from merchant.models import MerchantSolution
+from payments.grx_client import fetch_rapira_usdt_rub, rapira_book_url
+from payments.pipay_client import MERCHANT_MDR, TRADER_MDR, pipay_callback_url, pipay_trader_username
 from trade.models import Address
 
-PS_NAMES = ("SberBank", "TBank", "Ozon")
+PS_NAMES = tuple(TRADER_MDR)
 FIELDS = {
     "phone": {"regex": r"^.+$", "pattern": "phone"},
     "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
@@ -57,12 +60,6 @@ def _apply() -> bool:
     return os.environ.get("APPLY", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _mdr(name: str, default: str) -> Decimal:
-    return Decimal(os.environ.get(name, default).strip() or default)
-
-
-TRADER_MDR = _mdr("PIPAY_TRADER_MDR", "8")
-MERCHANT_MDR = _mdr("PIPAY_MERCHANT_MDR", "10")
 TRADER_USER = pipay_trader_username()
 TRADER_PASSWORD = os.environ.get("PIPAY_TRADER_PASSWORD", "PipayShop_2026!")
 
@@ -119,9 +116,10 @@ def ensure_trader(language: Language) -> Trader:
         user.set_password(TRADER_PASSWORD)
         user.save()
         print(f"  + user {TRADER_USER}")
+    team_mdr = max(TRADER_MDR.values())
     team, _ = TraderTeam.objects.get_or_create(
         name="Transgran shop",
-        defaults={"rate_in": TRADER_MDR, "rate_out": TRADER_MDR},
+        defaults={"rate_in": team_mdr, "rate_out": team_mdr},
     )
     trader = Trader.objects.filter(user=user).first()
     if trader is None:
@@ -266,6 +264,10 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, system
             mdr_in=MERCHANT_MDR,
             mdr_out=MERCHANT_MDR,
         )
+    MerchantSolution.objects.filter(merchant=merchant, status=1).update(
+        mdr_in=MERCHANT_MDR,
+        mdr_out=MERCHANT_MDR,
+    )
     api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first() if hasattr(merchant, "api_keys") else None
     if api_key is None:
         api_key = APIKeys.create(merchant=merchant)
@@ -286,7 +288,9 @@ def run() -> None:
     print("=" * 60)
     print(f"Transgran setup APPLY={int(_apply())}")
     print(f"methods {', '.join(PS_NAMES)}")
-    print(f"shop mdr {TRADER_MDR}%  merchant mdr {MERCHANT_MDR}%")
+    print(f"shop mdr { {name: str(value) for name, value in TRADER_MDR.items()} }")
+    print(f"merchant mdr {MERCHANT_MDR}% on every method")
+    print(f"rate book {rapira_book_url()} symbol=USDT/RUB ask.items[0]")
     print(f"callback {pipay_callback_url()}")
     print("=" * 60)
     if not _apply():
@@ -303,21 +307,29 @@ def run() -> None:
         for name in PS_NAMES:
             ps = ensure_ps(currency, name)
             systems.append(ps)
+            shop_mdr = TRADER_MDR[name]
             rate, _ = TraderTeamRates.objects.get_or_create(
                 team=trader.team,
                 payment_system=ps,
-                defaults={"mdr_in": TRADER_MDR, "mdr_out": TRADER_MDR},
+                defaults={"mdr_in": shop_mdr, "mdr_out": shop_mdr},
             )
-            rate.mdr_in = TRADER_MDR
-            rate.mdr_out = TRADER_MDR
-            rate.save(update_fields=["mdr_in", "mdr_out"])
+            rate.mdr_in = shop_mdr
+            rate.mdr_out = shop_mdr
+            rate.xe_markup = None
+            rate.save(update_fields=["mdr_in", "mdr_out", "xe_markup"])
+            rapira = fetch_rapira_usdt_rub()
+            if rapira is not None:
+                ps.update_rate(rapira)
+                print(f"  ~ {name} shop {shop_mdr}% rate {rapira}")
+            else:
+                print(f"  ~ {name} shop {shop_mdr}% rate unchanged")
             ensure_group(trader, currency, ps, traffic)
             ensure_first_slot(ps, trader)
         for spec in MERCHANTS:
             ensure_merchant(spec, language, traffic, systems)
     print("Done.")
     print("Set PIPAY_API_TOKEN, PIPAY_SECRET and PIPAY_MERCHANT_ID, then rebuild app.")
-    print("Merchant request: payment_system SberBank|TBank|Ozon and cross_border_currency, for example UZS.")
+    print("Geos: MTS/VTB/SberBank BRL, TBank UZS, Ozon UZS or TJS.")
 
 
 run()
