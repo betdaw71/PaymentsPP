@@ -18,10 +18,12 @@ shell_setup_pipay.py APPLY=1 (this script also refreshes commissions).
 """
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from decimal import Decimal
 
+from django.db import transaction
 from django.test import RequestFactory
 from django.utils import timezone
 
@@ -107,7 +109,8 @@ def create_case(merchant_name: str, ps_name: str, geo: str) -> None:
         print(f"     invalid: {serializer.errors}")
         return
     try:
-        pay_in = serializer.save()
+        with transaction.atomic():
+            pay_in = serializer.save()
     except Exception as exc:
         print(f"     create failed: {exc}")
         return
@@ -119,8 +122,8 @@ def create_case(merchant_name: str, ps_name: str, geo: str) -> None:
     if isinstance(raw, dict):
         result = raw.get("result") if isinstance(raw.get("result"), dict) else {}
         provider_url = str(raw.get("url") or result.get("url") or "")
-        if not page and raw.get("error"):
-            print(f"     shop error: {raw.get('error') or raw.get('message') or raw}")
+        if not (page or provider_url):
+            print(f"     shop body: {json.dumps(raw, ensure_ascii=False)[:800]}")
     status_name = pay_in.status.name if pay_in.status_id else ""
     print(f"     pay_in {pay_in.id} status={status_name}")
     print(f"     page: {page or provider_url or '(no page)'}")
