@@ -37,6 +37,7 @@ urlpatterns = [
     path(r'creation-studio/', creation_studio.creation_studio),
     path(r'creation-studio/admin/', creation_studio.creation_studio_admin),
     path(r'creation-studio/pool/', creation_studio.creation_studio_pool),
+    path(r'exchange-bot/stats/', exchange_bot_views.exchange_bot_stats),
     path(r'exchange-bot/settings/', exchange_bot_views.exchange_bot_settings),
     path(r'exchange-bot/runtime/', exchange_bot_views.exchange_bot_runtime),
     path(r'exchange-bot/images/<slug:key>/', exchange_bot_views.exchange_bot_image, name='exchange-bot-image'),

@@ -1,5 +1,6 @@
 <script setup>
 import instance from "@/services/api"
+import ExchangeBotStats from "@/views/exchange/ExchangeBotStats.vue"
 
 const { t } = useI18n()
 const tab = ref(0)
@@ -13,6 +14,7 @@ const secretInputs = ref({})
 const secretClear = ref({})
 
 const tabs = [
+  { icon: "tabler-chart-bar", title: "Статистика" },
   { icon: "tabler-settings", title: "Основное" },
   { icon: "tabler-key", title: "Ключи" },
   { icon: "tabler-address-book", title: "Контакты" },
@@ -221,7 +223,7 @@ onMounted(load)
           {{ t("exchange_bot") }}
         </h4>
         <p class="mb-0 text-medium-emphasis">
-          Название, тексты экранов, картинки, контакты, методы оплаты и ключи. Ключи после сохранения больше не показываются.
+          Статистика заявок из Telegram, название, тексты экранов, картинки, контакты, методы оплаты и ключи. Ключи после сохранения больше не показываются.
         </p>
       </div>
       <VBtn
@@ -263,6 +265,9 @@ onMounted(load)
         class="mt-6"
         :touch="false"
       >
+        <VWindowItem>
+          <ExchangeBotStats />
+        </VWindowItem>
         <VWindowItem>
           <VCard>
             <VCardText>

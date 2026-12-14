@@ -81,6 +81,21 @@ def _image_file(key: str) -> Path | None:
     return None
 
 
+@api_view(["GET"])
+@permission_classes([HeadSupportPermission])
+def exchange_bot_stats(request):
+    from basics.exchange_bot_stats import snapshot
+
+    secrets = _open_secrets(_record())
+    data = snapshot(
+        token=secrets.get("titanpay_token") or "",
+        preset=request.query_params.get("preset"),
+        date_from=request.query_params.get("date_from") or request.query_params.get("from"),
+        date_to=request.query_params.get("date_to") or request.query_params.get("to"),
+    )
+    return Response(data)
+
+
 @api_view(["GET", "PUT"])
 @permission_classes([HeadSupportPermission])
 def exchange_bot_settings(request):
