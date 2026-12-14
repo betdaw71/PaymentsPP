@@ -1,5 +1,5 @@
 """
-Django shell: transgran methods and merchants galaxycoin, gram.
+Django shell: PiPay methods and merchants galaxycoin, gram.
 
   MTS, VTB, SberBank  -> Brazil (BRL), shop 11.2%
   TBank               -> Uzbekistan (UZS), shop 9%
@@ -113,16 +113,22 @@ def ensure_trader(language: Language, currency: Currency) -> Trader:
 
     user, created = User.objects.get_or_create(
         username=TRADER_USER,
-        defaults={"email": f"{TRADER_USER}@psp.local", "first_name": "Transgran"},
+        defaults={"email": f"{TRADER_USER}@psp.local", "first_name": "PiPay"},
     )
+    if user.first_name in {"", "Transgran"}:
+        user.first_name = "PiPay"
     user.set_password(TRADER_PASSWORD)
-    user.save(update_fields=["password"])
+    user.save(update_fields=["password", "first_name"])
     print(f"  {'+' if created else '~'} user {TRADER_USER}")
     team_mdr = max(TRADER_MDR.values())
-    team, _ = TraderTeam.objects.get_or_create(
-        name="Transgran shop",
-        defaults={"rate_in": team_mdr, "rate_out": team_mdr},
-    )
+    team = TraderTeam.objects.filter(name="PiPay").first() or TraderTeam.objects.filter(name="Transgran shop").first()
+    if team is None:
+        team = TraderTeam.objects.create(name="PiPay", rate_in=team_mdr, rate_out=team_mdr)
+        print("  + team PiPay")
+    elif team.name != "PiPay":
+        team.name = "PiPay"
+        team.save(update_fields=["name"])
+        print("  ~ team Transgran shop -> PiPay")
     trader = Trader.objects.filter(user=user).first()
     if trader is None:
         trader = Trader.objects.create(
@@ -159,7 +165,7 @@ def ensure_group(trader: Trader, currency: Currency, ps: PaymentSystem, traffic:
     group = PaymentDetailsGroup.objects.filter(trader=trader, payment_system=ps, currency=currency).first()
     if group is None:
         group = PaymentDetailsGroup.objects.create(
-            owner=f"Transgran virtual drop {ps.name}",
+            owner=f"PiPay {ps.name}",
             trader=trader,
             currency=currency,
             payment_system=ps,
@@ -182,7 +188,8 @@ def ensure_group(trader: Trader, currency: Currency, ps: PaymentSystem, traffic:
     else:
         group.status = 1
         group.in_active = True
-        group.save(update_fields=["status", "in_active"])
+        group.owner = f"PiPay {ps.name}"
+        group.save(update_fields=["status", "in_active", "owner"])
         print(f"  ~ group {ps.name}")
     if not group.allowed_traffic.filter(pk=traffic.pk).exists():
         group.allowed_traffic.add(traffic)
@@ -298,7 +305,7 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, system
 
 def run() -> None:
     print("=" * 60)
-    print(f"Transgran setup APPLY={int(_apply())}")
+    print(f"PiPay setup APPLY={int(_apply())}")
     print(f"methods {', '.join(PS_NAMES)}")
     print(f"shop mdr { {name: str(value) for name, value in TRADER_MDR.items()} }")
     print(f"merchant mdr {MERCHANT_MDR}% on every method")

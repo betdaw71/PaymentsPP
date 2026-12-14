@@ -867,7 +867,7 @@ GRX_KZT_QR_LOGIN = os.getenv('GRX_KZT_QR_LOGIN', '')
 GRX_KZT_QR_OTP = os.getenv('GRX_KZT_QR_OTP', '')
 GRX_KZT_QR_SIGN_KEY = os.getenv('GRX_KZT_QR_SIGN_KEY', '')
 
-# Transgran shop for SberBank / TBank / Ozon. Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/pipay/
+# PiPay shop for SberBank / TBank / Ozon. Callback: {PUBLIC_API_URL}/api/v1/webhooks/psp/pipay/
 # PIPAY_METHOD_MAP is optional JSON: {"SBER:UZS":"m2sber","TBANK:TJS":"m2tctjs"}
 PIPAY_API_BASE = os.getenv('PIPAY_API_BASE', 'https://pipay.su').rstrip('/')
 PIPAY_API_TOKEN = os.getenv('PIPAY_API_TOKEN', '')
