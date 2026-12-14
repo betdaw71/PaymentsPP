@@ -92,7 +92,7 @@ def main() -> None:
     src = Path(sys.argv[1]).expanduser().resolve()
     banks = parse_banks_xlsx(src)
     ps_map = build_payment_system_map(banks)
-    # каждый код банка → сам себя (если в TitanPay заведут PS = code Syndicate)
+    # каждый код банка → сам себя (если в AvaPay заведут PS = code Syndicate)
     for bank in banks:
         code = bank["code"]
         if code and code not in ("any-bank", "sbp") and code not in ps_map.values():

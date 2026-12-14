@@ -11,7 +11,7 @@ def canonical_json(data: dict) -> bytes:
 
 
 def sha256_keyed(data: dict, private_key: str) -> str:
-    """Подпись TitanPay: sha256(canonical_json + private_key)."""
+    """Подпись AvaPay: sha256(canonical_json + private_key)."""
     return hashlib.sha256(canonical_json(data) + private_key.encode()).hexdigest()
 
 

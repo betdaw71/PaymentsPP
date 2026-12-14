@@ -14,7 +14,7 @@ from exchange_bot.providers.base import (
 from exchange_bot.providers.http_provider import HttpProvider
 from exchange_bot.providers.router import ProviderRouter
 from exchange_bot.providers.sandbox import SandboxProvider
-from exchange_bot.providers.titanpay import TitanPayProvider
+from exchange_bot.providers.titanpay import AvaPayProvider
 
 __all__ = [
     "DealContext",
@@ -29,5 +29,5 @@ __all__ = [
     "Requisite",
     "RequisiteNotReady",
     "SandboxProvider",
-    "TitanPayProvider",
+    "AvaPayProvider",
 ]

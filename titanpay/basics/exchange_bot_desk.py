@@ -26,6 +26,17 @@ SECRET_FIELDS = (
     "tron_api_key",
 )
 
+# Кабинет говорит AvaPay. В базе остаются прежние ключи, чтобы уже сохранённый токен не пропал.
+PUBLIC_NAMES = {
+    "avapay_token": "titanpay_token",
+    "avapay_private_key": "titanpay_private_key",
+    "avapay_base_url": "titanpay_base_url",
+    "avapay_gate": "titanpay_gate",
+    "avapay_currency": "titanpay_currency",
+    "avapay_callback_url": "titanpay_callback_url",
+    "avapay_ftd": "titanpay_ftd",
+}
+
 CONTACT_KEYS = (
     "operator_url",
     "manager_url",
@@ -490,10 +501,19 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
             }
         )
     secret_view = {}
-    for name in SECRET_FIELDS:
-        current = str(secrets.get(name) or "")
-        secret_view[f"{name}_set"] = bool(current)
-        secret_view[f"{name}_hint"] = mask_secret(current)
+    public_secrets = {
+        "bot_token": "bot_token",
+        "avapay_token": "titanpay_token",
+        "avapay_private_key": "titanpay_private_key",
+        "payout_token": "payout_token",
+        "payout_webhook_secret": "payout_webhook_secret",
+        "tron_private_key": "tron_private_key",
+        "tron_api_key": "tron_api_key",
+    }
+    for public, stored in public_secrets.items():
+        current = str(secrets.get(stored) or secrets.get(public) or "")
+        secret_view[f"{public}_set"] = bool(current)
+        secret_view[f"{public}_hint"] = mask_secret(current)
     return {
         "brand": _public_brand(config.get("brand")),
         "bot_username": _public_username(config.get("bot_username")),
@@ -508,11 +528,11 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
         "payout_url": config.get("payout_url") or "",
         "tron_api_url": config.get("tron_api_url") or "https://api.trongrid.io",
         "tron_usdt_contract": config.get("tron_usdt_contract") or "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
-        "titanpay_base_url": config.get("titanpay_base_url") or "",
-        "titanpay_gate": config.get("titanpay_gate") or "",
-        "titanpay_currency": config.get("titanpay_currency") or "RUB",
-        "titanpay_ftd": bool(config.get("titanpay_ftd", False)),
-        "titanpay_callback_url": config.get("titanpay_callback_url") or "",
+        "avapay_base_url": config.get("titanpay_base_url") or config.get("avapay_base_url") or "",
+        "avapay_gate": config.get("titanpay_gate") or config.get("avapay_gate") or "",
+        "avapay_currency": config.get("titanpay_currency") or config.get("avapay_currency") or "RUB",
+        "avapay_ftd": bool(config.get("titanpay_ftd", config.get("avapay_ftd", False))),
+        "avapay_callback_url": config.get("titanpay_callback_url") or config.get("avapay_callback_url") or "",
         "admin_ids": config.get("admin_ids") or "",
         "rates": rates,
         "contacts": contacts,
@@ -526,9 +546,27 @@ def editor_state(config: dict, secrets: dict, image_urls: dict, updated_at: str 
     }
 
 
+def _stored_body(body: dict) -> dict:
+    renamed = dict(body)
+    for public, stored in PUBLIC_NAMES.items():
+        if public in renamed and stored not in renamed:
+            renamed[stored] = renamed[public]
+    incoming = dict(renamed.get("secrets") or {})
+    for public, stored in PUBLIC_NAMES.items():
+        if public in incoming and stored not in incoming:
+            incoming[stored] = incoming[public]
+        clear = f"{public}_clear"
+        stored_clear = f"{stored}_clear"
+        if incoming.get(clear) and stored_clear not in incoming:
+            incoming[stored_clear] = incoming[clear]
+    renamed["secrets"] = incoming
+    return renamed
+
+
 def merge_editor_update(config: dict, secrets: dict, body: dict) -> tuple[dict, dict]:
     if not isinstance(body, dict):
         raise DeskError("ожидался объект с настройками")
+    body = _stored_body(body)
     config = dict(config or {})
     secrets = dict(secrets or {})
     for key in SCALAR_TEXT:

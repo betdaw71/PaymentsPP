@@ -6,7 +6,7 @@
 
 - песочница для локального прогона;
 - HTTP-провайдер с общим JSON-контрактом;
-- TitanPay из этого репозитория (`POST /api/v1/payments/in/invoice/`).
+- AvaPay из этого репозитория (`POST /api/v1/payments/in/invoice/`).
 
 ## Сценарий
 
@@ -44,18 +44,18 @@ cp .env.example .env
 
 Бот работает через long polling. Рядом поднимается HTTP для вебхуков провайдеров: `POST /webhooks/providers/{code}`. Проверка живости: `GET /health`.
 
-Пока не заданы `TITANPAY_BASE_URL` и `EXTRA_PROVIDERS_JSON`, включена песочница. Её реквизиты фиктивные (`example.com`, тестовая карта), на них нельзя платить.
+Пока не заданы `AVAPAY_BASE_URL` и `EXTRA_PROVIDERS_JSON`, включена песочница. Её реквизиты фиктивные (`example.com`, тестовая карта), на них нельзя платить.
 
-## TitanPay
+## AvaPay
 
 Бот ходит как мерчант:
 
 - `POST /api/v1/payments/in/invoice/` с `Authorization: Token` и `Signature`;
 - подпись `sha256(json.dumps(body, sort_keys=True, separators=(",", ":")) + private_key)`;
 - `POST /api/v1/payments/in/invoice/<id>/sent/` по кнопке «Я оплатил»;
-- входящий callback TitanPay на `/webhooks/providers/titanpay`, поле `status`: `Success` — оплата получена, `Failed` и `Declined` — отказ.
+- входящий callback AvaPay на `/webhooks/providers/titanpay`, поле `status`: `Success` — оплата получена, `Failed` и `Declined` — отказ.
 
-Методы задаются строкой `payment_system|название|kind|min|max`, несколько через `;`. Банки — `Название:PaymentSystem` через `|`. Выбранный банк уходит в TitanPay как `payment_system`.
+Методы задаются строкой `payment_system|название|kind|min|max`, несколько через `;`. Банки — `Название:PaymentSystem` через `|`. Выбранный банк уходит в AvaPay как `payment_system`.
 
 Отдельного метода отмены у мерчантского API нет: заявка отменяется в боте, счёт у провайдера доживает до своего срока.
 

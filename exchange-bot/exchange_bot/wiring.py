@@ -11,7 +11,7 @@ from exchange_bot.providers.base import PaymentProvider
 from exchange_bot.providers.http_provider import AiohttpTransport, HttpProvider, HttpTransport
 from exchange_bot.providers.router import ProviderRouter
 from exchange_bot.providers.sandbox import SandboxProvider, offers_from_catalog
-from exchange_bot.providers.titanpay import TitanBank, TitanMethod, TitanPayProvider
+from exchange_bot.providers.titanpay import AvaPayProvider, TitanBank, TitanMethod
 
 
 def build_router(settings: Settings, transport: HttpTransport | None = None) -> ProviderRouter:
@@ -32,7 +32,7 @@ def build_router(settings: Settings, transport: HttpTransport | None = None) -> 
     if settings.titanpay_base_url:
         methods, banks = _titan_catalog(settings)
         providers.append(
-            TitanPayProvider(
+            AvaPayProvider(
                 base_url=settings.titanpay_base_url,
                 token=settings.titanpay_token,
                 private_key=settings.titanpay_private_key,

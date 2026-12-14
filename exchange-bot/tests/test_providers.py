@@ -10,7 +10,7 @@ from exchange_bot.config import Settings, parse_titan_banks, parse_titan_methods
 from exchange_bot.providers.base import InvalidSignature, RequisiteNotReady
 from exchange_bot.providers.http_provider import HttpProvider
 from exchange_bot.providers.signing import hmac_sha256_hex, sha256_keyed
-from exchange_bot.providers.titanpay import TitanPayProvider
+from exchange_bot.providers.titanpay import AvaPayProvider
 from exchange_bot.wiring import build_router
 
 
@@ -67,7 +67,7 @@ async def _titanpay_invoice_and_callback():
             )
         ]
     )
-    provider = TitanPayProvider(
+    provider = AvaPayProvider(
         base_url="https://pay.example",
         token="public",
         private_key="secret",
@@ -199,7 +199,7 @@ def test_declined_invoice_has_no_requisite():
 
 async def _declined_invoice_has_no_requisite():
     transport = FakeTransport([(200, {"id": "inv-x", "status": "Declined", "payment_details": {}})])
-    provider = TitanPayProvider(
+    provider = AvaPayProvider(
         base_url="https://pay.example",
         token="public",
         private_key="secret",

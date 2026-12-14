@@ -37,13 +37,13 @@ class TitanBank:
     payment_system: str
 
 
-class TitanPayProvider(PaymentProvider):
-    """Адаптер мерчантского pay-in API TitanPay (PaymentsPP).
+class AvaPayProvider(PaymentProvider):
+    """Адаптер мерчантского pay-in API AvaPay (PaymentsPP).
 
     Создание: POST /api/v1/payments/in/invoice/
     Авторизация: Authorization: Token <public>, Signature: sha256(canonical json + private key).
     Отметка «я оплатил»: POST /api/v1/payments/in/invoice/<id>/sent/
-    Входящий callback TitanPay приходит с заголовком Signature и полем status.
+    Входящий callback AvaPay приходит с заголовком Signature и полем status.
     """
 
     code = "titanpay"
@@ -126,10 +126,10 @@ class TitanPayProvider(PaymentProvider):
 
     async def issue(self, deal: DealContext) -> Requisite:
         if not self.callback_url:
-            raise ProviderError("TitanPay callback_url is empty")
+            raise ProviderError("AvaPay callback_url is empty")
         payment_system = self._bank_system(deal.bank) or deal.method.upstream_method
         if not payment_system or payment_system == "banks":
-            raise ProviderError("TitanPay payment system is not set for this method")
+            raise ProviderError("AvaPay payment system is not set for this method")
         body = {
             "currency": self.currency,
             "amount": str(deal.pay_amount),
@@ -153,18 +153,18 @@ class TitanPayProvider(PaymentProvider):
             headers=self._auth_headers(body),
         )
         if status >= 400:
-            raise ProviderError(_error_text(payload) or f"TitanPay HTTP {status}")
+            raise ProviderError(_error_text(payload) or f"AvaPay HTTP {status}")
         if str(payload.get("status") or "") in {"Declined", "Failed"}:
-            raise RequisiteNotReady(_error_text(payload) or "TitanPay declined the invoice")
+            raise RequisiteNotReady(_error_text(payload) or "AvaPay declined the invoice")
         requisite = requisite_from_invoice(payload, fallback_amount=deal.pay_amount)
         if not _has_instrument(requisite):
-            raise RequisiteNotReady("TitanPay invoice has no payment details yet")
+            raise RequisiteNotReady("AvaPay invoice has no payment details yet")
         return requisite
 
     async def mark_user_paid(self, *, merchant_order_id: str, provider_order_id: str | None) -> None:
         del merchant_order_id
         if not provider_order_id:
-            raise ProviderError("TitanPay invoice id is missing")
+            raise ProviderError("AvaPay invoice id is missing")
         status, payload = await self.transport.request(
             "POST",
             f"{self.base_url}/api/v1/payments/in/invoice/{provider_order_id}/sent/",
@@ -172,19 +172,19 @@ class TitanPayProvider(PaymentProvider):
             headers=self._auth_headers(None),
         )
         if status >= 400:
-            raise ProviderError(_error_text(payload) or f"TitanPay sent HTTP {status}")
+            raise ProviderError(_error_text(payload) or f"AvaPay sent HTTP {status}")
 
     def parse_webhook(self, body: bytes, headers: Mapping[str, str]) -> ProviderEvent:
         try:
             data = json.loads(body.decode() or "{}")
         except json.JSONDecodeError as exc:
-            raise ProviderError("TitanPay webhook is not json") from exc
+            raise ProviderError("AvaPay webhook is not json") from exc
         if not isinstance(data, dict):
-            raise ProviderError("TitanPay webhook must be an object")
+            raise ProviderError("AvaPay webhook must be an object")
         if self.private_key:
             expected = sha256_keyed(data, self.private_key)
             if not signatures_match(expected, header(headers, "Signature")):
-                raise InvalidSignature("TitanPay callback signature mismatch")
+                raise InvalidSignature("AvaPay callback signature mismatch")
         status_name = str(data.get("status") or "")
         event_type = {
             "Success": "paid",

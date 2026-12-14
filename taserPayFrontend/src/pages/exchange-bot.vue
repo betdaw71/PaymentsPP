@@ -26,8 +26,8 @@ const tabs = [
 
 const secretFields = [
   ["bot_token", "Токен Telegram-бота"],
-  ["titanpay_token", "Публичный токен TitanPay"],
-  ["titanpay_private_key", "Приватный ключ подписи TitanPay"],
+  ["avapay_token", "Публичный токен AvaPay"],
+  ["avapay_private_key", "Приватный ключ подписи AvaPay"],
   ["payout_token", "Токен казначейства"],
   ["payout_webhook_secret", "Секрет вебхука выплат"],
   ["tron_private_key", "Ключ TRON, если не задан у кошелька USDT"],
@@ -411,8 +411,8 @@ onMounted(load)
                   md="6"
                 >
                   <VTextField
-                    v-model="form.titanpay_base_url"
-                    label="Адрес TitanPay"
+                    v-model="form.avapay_base_url"
+                    label="Адрес AvaPay"
                   />
                 </VCol>
                 <VCol
@@ -420,8 +420,8 @@ onMounted(load)
                   md="3"
                 >
                   <VTextField
-                    v-model="form.titanpay_gate"
-                    label="Гейт TitanPay"
+                    v-model="form.avapay_gate"
+                    label="Гейт AvaPay"
                   />
                 </VCol>
                 <VCol
@@ -429,20 +429,20 @@ onMounted(load)
                   md="3"
                 >
                   <VTextField
-                    v-model="form.titanpay_currency"
+                    v-model="form.avapay_currency"
                     label="Валюта"
                   />
                 </VCol>
                 <VCol cols="12">
                   <VTextField
-                    v-model="form.titanpay_callback_url"
+                    v-model="form.avapay_callback_url"
                     label="Callback URL, если не собирается сам"
                   />
                 </VCol>
                 <VCol cols="12">
                   <VSwitch
-                    v-model="form.titanpay_ftd"
-                    label="TitanPay FTD"
+                    v-model="form.avapay_ftd"
+                    label="AvaPay FTD"
                   />
                 </VCol>
                 <VCol
@@ -645,7 +645,7 @@ onMounted(load)
                 >
                   <VTextField
                     v-model="method.payment_system"
-                    label="Система TitanPay"
+                    label="Система AvaPay"
                   />
                 </VCol>
                 <VCol
@@ -661,7 +661,7 @@ onMounted(load)
                 <VCol cols="12">
                   <VTextField
                     v-model="method.banksText"
-                    label="Банки через запятую. Для TitanPay: Сбербанк:Sber"
+                    label="Банки через запятую. Для AvaPay: Сбербанк:Sber"
                   />
                 </VCol>
                 <VCol cols="12">

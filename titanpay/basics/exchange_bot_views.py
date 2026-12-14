@@ -88,7 +88,7 @@ def exchange_bot_stats(request):
 
     secrets = _open_secrets(_record())
     data = snapshot(
-        token=secrets.get("titanpay_token") or "",
+        token=secrets.get("titanpay_token") or secrets.get("avapay_token") or "",
         preset=request.query_params.get("preset"),
         date_from=request.query_params.get("date_from") or request.query_params.get("from"),
         date_to=request.query_params.get("date_to") or request.query_params.get("to"),

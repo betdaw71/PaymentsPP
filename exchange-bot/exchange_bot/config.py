@@ -10,6 +10,29 @@ from exchange_bot.catalog import DEFAULT_RATES
 from exchange_bot.providers.titanpay import TitanBank, TitanMethod
 
 
+def _first_env(*names: str, default: str = "") -> str:
+    for name in names:
+        raw = os.getenv(name)
+        if raw is not None and str(raw).strip() != "":
+            return str(raw).strip()
+    return default
+
+
+def _flag_any(names: tuple[str, ...], default: bool) -> bool:
+    for name in names:
+        raw = os.getenv(name)
+        if raw is not None and raw != "":
+            return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return default
+
+
+def _dec_any(names: tuple[str, ...], default: Decimal) -> Decimal:
+    raw = _first_env(*names)
+    if raw == "":
+        return default
+    return Decimal(raw)
+
+
 def _flag(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None or raw == "":
@@ -46,7 +69,7 @@ def parse_titan_methods(raw: str) -> tuple[TitanMethod, ...]:
         parts = [part.strip() for part in chunk.split("|")]
         if len(parts) < 5:
             raise ValueError(
-                "TITANPAY_METHODS item must be payment_system|title|kind|min|max"
+                "AVAPAY_METHODS item must be payment_system|title|kind|min|max"
             )
         methods.append(
             TitanMethod(
@@ -75,7 +98,7 @@ def parse_titan_banks(raw: str) -> tuple[TitanBank, ...]:
             continue
         title, _, system = chunk.partition(":")
         if not system:
-            raise ValueError("TITANPAY_BANKS item must be Title:PaymentSystem")
+            raise ValueError("AVAPAY_BANKS item must be Title:PaymentSystem")
         banks.append(TitanBank(title=title.strip(), payment_system=system.strip()))
     return tuple(banks)
 
@@ -143,10 +166,10 @@ class Settings:
             rates.update({str(key).upper(): Decimal(str(value)) for key, value in parsed.items()})
         extra_raw = os.getenv("EXTRA_PROVIDERS_JSON", "").strip()
         extra = tuple(json.loads(extra_raw)) if extra_raw else ()
-        titan_url = os.getenv("TITANPAY_BASE_URL", "").strip()
+        titan_url = _first_env("AVAPAY_BASE_URL", "TITANPAY_BASE_URL")
         sandbox_default = not titan_url and not extra
         public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
-        callback = os.getenv("TITANPAY_CALLBACK_URL", "").strip()
+        callback = _first_env("AVAPAY_CALLBACK_URL", "TITANPAY_CALLBACK_URL")
         if not callback and public_base:
             callback = f"{public_base}/webhooks/providers/titanpay"
         return cls(
@@ -173,18 +196,18 @@ class Settings:
             sandbox_discount_percent=_dec("SANDBOX_DISCOUNT_PERCENT", Decimal("2.6")),
             sandbox_webhook_secret=os.getenv("SANDBOX_WEBHOOK_SECRET", "sandbox-secret"),
             titanpay_base_url=titan_url,
-            titanpay_token=os.getenv("TITANPAY_TOKEN", "").strip(),
-            titanpay_private_key=os.getenv("TITANPAY_PRIVATE_KEY", "").strip(),
-            titanpay_gate=os.getenv("TITANPAY_GATE", "").strip(),
+            titanpay_token=_first_env("AVAPAY_TOKEN", "TITANPAY_TOKEN"),
+            titanpay_private_key=_first_env("AVAPAY_PRIVATE_KEY", "TITANPAY_PRIVATE_KEY"),
+            titanpay_gate=_first_env("AVAPAY_GATE", "TITANPAY_GATE"),
             titanpay_callback_url=callback,
-            titanpay_success_url=os.getenv("TITANPAY_SUCCESS_URL", "").strip(),
-            titanpay_failed_url=os.getenv("TITANPAY_FAILED_URL", "").strip(),
-            titanpay_ftd=_flag("TITANPAY_FTD", False),
-            titanpay_currency=os.getenv("TITANPAY_CURRENCY", "RUB").strip() or "RUB",
-            titanpay_methods=parse_titan_methods(os.getenv("TITANPAY_METHODS", "")),
-            titanpay_banks=parse_titan_banks(os.getenv("TITANPAY_BANKS", "")),
-            titanpay_bank_min=_dec("TITANPAY_BANK_MIN", Decimal("1000")),
-            titanpay_bank_max=_dec("TITANPAY_BANK_MAX", Decimal("30000")),
+            titanpay_success_url=_first_env("AVAPAY_SUCCESS_URL", "TITANPAY_SUCCESS_URL"),
+            titanpay_failed_url=_first_env("AVAPAY_FAILED_URL", "TITANPAY_FAILED_URL"),
+            titanpay_ftd=_flag_any(("AVAPAY_FTD", "TITANPAY_FTD"), False),
+            titanpay_currency=_first_env("AVAPAY_CURRENCY", "TITANPAY_CURRENCY", default="RUB") or "RUB",
+            titanpay_methods=parse_titan_methods(_first_env("AVAPAY_METHODS", "TITANPAY_METHODS")),
+            titanpay_banks=parse_titan_banks(_first_env("AVAPAY_BANKS", "TITANPAY_BANKS")),
+            titanpay_bank_min=_dec_any(("AVAPAY_BANK_MIN", "TITANPAY_BANK_MIN"), Decimal("1000")),
+            titanpay_bank_max=_dec_any(("AVAPAY_BANK_MAX", "TITANPAY_BANK_MAX"), Decimal("30000")),
             extra_providers=extra,
             webhook_host=os.getenv("WEBHOOK_HOST", "0.0.0.0"),
             webhook_port=int(os.getenv("WEBHOOK_PORT", "8080")),
@@ -202,6 +225,18 @@ class Settings:
     def apply_remote(self, payload: dict) -> Settings:
         if not payload:
             return self
+        payload = dict(payload)
+        for public, stored in (
+            ("avapay_base_url", "titanpay_base_url"),
+            ("avapay_token", "titanpay_token"),
+            ("avapay_private_key", "titanpay_private_key"),
+            ("avapay_gate", "titanpay_gate"),
+            ("avapay_callback_url", "titanpay_callback_url"),
+            ("avapay_currency", "titanpay_currency"),
+            ("avapay_ftd", "titanpay_ftd"),
+        ):
+            if public in payload and stored not in payload:
+                payload[stored] = payload[public]
         updates: dict = {}
 
         def text(name: str, *, allow_empty: bool) -> None:

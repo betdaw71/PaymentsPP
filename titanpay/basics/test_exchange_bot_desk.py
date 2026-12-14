@@ -53,6 +53,33 @@ def test_old_exchange_bot_username_becomes_rubix():
     assert config["bot_username"] == "rubix_exchange_bot"
 
 
+def test_cabinet_shows_avapay_and_keeps_the_saved_token():
+    state = editor_state(
+        {"titanpay_base_url": "https://pay.example", "titanpay_ftd": True},
+        {"titanpay_token": "public-token"},
+        {},
+    )
+    packed = str(state)
+    assert "titanpay" not in packed
+    assert "TitanPay" not in packed
+    assert state["avapay_base_url"] == "https://pay.example"
+    assert state["avapay_ftd"] is True
+    assert state["secrets"]["avapay_token_set"] is True
+    assert state["secrets"]["avapay_token_hint"].endswith("oken")
+
+    config, secrets = merge_editor_update(
+        {},
+        {},
+        {
+            "avapay_base_url": "https://pay.example",
+            "avapay_currency": "RUB",
+            "secrets": {"avapay_token": "public-token"},
+        },
+    )
+    assert config["titanpay_base_url"] == "https://pay.example"
+    assert secrets["titanpay_token"] == "public-token"
+
+
 def test_disabled_usdt_wallet_is_not_sent_to_the_bot():
     config, secrets = merge_editor_update(
         {},

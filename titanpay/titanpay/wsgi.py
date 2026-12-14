@@ -1,5 +1,5 @@
 """
-WSGI config for titanpay project.
+WSGI config for the AvaPay project.
 
 It exposes the WSGI callable as a module-level variable named ``application``.
 
