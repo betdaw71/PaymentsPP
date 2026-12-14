@@ -875,7 +875,7 @@ PIPAY_SECRET = os.getenv('PIPAY_SECRET', '')
 PIPAY_MERCHANT_ID = os.getenv('PIPAY_MERCHANT_ID', '')
 PIPAY_TRADER_USERNAME = os.getenv('PIPAY_TRADER_USERNAME', 'pipay')
 PIPAY_METHOD_MAP = os.getenv('PIPAY_METHOD_MAP', '')
-# Fynzah (Paayzen) supplies the NSPK QR link for the 1xbet method «ру нспк qr mt».
+# Fynzah (Paayzen) supplies the NSPK QR link for the 1xbet method nspkmt.
 # FYNZAH_NSPK_METHOD is the shop code: nspk, or nspk_m / nspk_std if the cabinet uses those.
 FYNZAH_API_BASE = os.getenv('FYNZAH_API_BASE', 'https://paayzen.com').rstrip('/')
 FYNZAH_API_TOKEN = os.getenv('FYNZAH_API_TOKEN', '')
@@ -888,7 +888,7 @@ FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')
 MELBET_KZT_PS_NAMES = os.getenv('MELBET_KZT_PS_NAMES', 'C2CKZT,PHONEKZT')
 MELBET_KGS_PS_NAMES = os.getenv('MELBET_KGS_PS_NAMES', 'QRKGS,C2CKGS,PHONEKGS')
-# 1xbet, метод «ру нспк qr mt»: ссылка qr.nspk.ru в qr_payload.
+# 1xbet, метод nspkmt: ссылка qr.nspk.ru в qr_payload.
 XBET_NSPK_PS_NAME = os.getenv('XBET_NSPK_PS_NAME', 'NSPKQR')
 # Staging: force C2CKZT pay-in routing to this trader (non-PSP local test)
 MELBET_KZT_TEST_TRADER_USERNAME = os.getenv('MELBET_KZT_TEST_TRADER_USERNAME', '')

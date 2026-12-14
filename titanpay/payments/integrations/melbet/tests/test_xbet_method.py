@@ -8,12 +8,13 @@ from payments.integrations.melbet.mapping import normalize_merchant_method, reso
 
 class XbetNspkMethodTests(SimpleTestCase):
     def test_their_method_name_maps_to_nspk_qr(self):
-        self.assertEqual(normalize_merchant_method("ру нспк qr mt"), "ru_nspk_qr_mt")
-        self.assertEqual(normalize_merchant_method("RU NSPK QR MT"), "ru_nspk_qr_mt")
+        self.assertEqual(normalize_merchant_method("nspkmt"), "nspkmt")
+        self.assertEqual(normalize_merchant_method("NSPKMT"), "nspkmt")
+        self.assertEqual(normalize_merchant_method("ру нспк qr mt"), "nspkmt")
         config = SimpleNamespace(
-            method_map={"ru_nspk_qr_mt": {"payment_system": "NSPKQR", "currency": "RUB"}},
+            method_map={"nspkmt": {"payment_system": "NSPKQR", "currency": "RUB"}},
         )
-        entry = resolve_method_entry(config, currency="RUB", method="ру нспк qr mt")
+        entry = resolve_method_entry(config, currency="RUB", method="nspkmt")
         self.assertEqual(entry["payment_system"], "NSPKQR")
 
     def test_existing_latin_methods_stay_put(self):

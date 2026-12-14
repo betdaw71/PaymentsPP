@@ -1,4 +1,4 @@
-"""Кабинет 1xbet и канал «ру нспк qr mt» на типовой интеграции.
+"""Кабинет 1xbet и канал nspkmt на типовой интеграции.
 
 1xbet ходит как мерчант по спецификации PSP:
   POST /api/v1/integrations/1xbet/deposit/
@@ -6,7 +6,7 @@
   POST /api/v1/integrations/1xbet/withdrawal/
 Заголовки: x-api-key, x-signature = HMAC-SHA256 hex от сырого тела (для GET тело пустое).
 
-Метод в их запросе: «ру нспк qr mt», валюта RUB.
+Метод в их запросе: nspkmt, валюта RUB.
 Ссылку НСПК выдаёт кабинет Fynzah (basics/shell_setup_fynzah.py). Пока группы нет, депозит вернёт 400.
 
 Запуск:
@@ -31,8 +31,8 @@ MERCHANT_USERNAME = os.environ.get("XBET_MERCHANT_USERNAME", "1xbet")
 DEFAULT_PASSWORD = os.environ.get("XBET_MERCHANT_PASSWORD", "OneXbet_Merchant_2026!")
 PS_NAME = os.environ.get("XBET_NSPK_PS_NAME", "NSPKQR")
 METHOD_MAP = {
-    "ru_nspk_qr_mt": {"payment_system": PS_NAME, "currency": "RUB"},
-    "ru_nspk_qr_mt_rub": {"payment_system": PS_NAME, "currency": "RUB"},
+    "nspkmt": {"payment_system": PS_NAME, "currency": "RUB"},
+    "nspkmt_rub": {"payment_system": PS_NAME, "currency": "RUB"},
     "default_rub": {"payment_system": PS_NAME, "currency": "RUB"},
 }
 LIMITS = {
@@ -58,7 +58,7 @@ def _deposit_address(username: str) -> str:
 @transaction.atomic
 def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
-    print(f"{MERCHANT_USERNAME} — RUB / {PS_NAME} / ру нспк qr mt")
+    print(f"{MERCHANT_USERNAME} — RUB / {PS_NAME} / nspkmt")
     print("=" * 60)
 
     language, _ = Language.objects.get_or_create(name="English")
@@ -165,7 +165,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
     print("  POST /api/v1/integrations/1xbet/deposit/")
     print("  GET  /api/v1/integrations/1xbet/transactions/<transaction_id>/")
-    print("  method: ру нспк qr mt    currency: RUB")
+    print("  method: nspkmt    currency: RUB")
     print(f"  x-api-key: {config.public_key}")
     if fresh_keys:
         print(f"  secret:    {fresh_keys[1]}")

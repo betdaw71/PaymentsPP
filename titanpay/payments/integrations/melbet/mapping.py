@@ -4,9 +4,11 @@ import re
 
 from payments.integrations.melbet.models import MelbetIntegrationConfig
 
-# 1xbet шлёт метод так, как он назван в их канале. В карте методов хранится один ключ.
-_NSPK_QR_METHOD = "ru_nspk_qr_mt"
+# 1xbet шлёт метод nspkmt. Старые формулировки канала тоже сводятся к этому ключу.
+_NSPK_QR_METHOD = "nspkmt"
 _NSPK_QR_ALIASES = {
+    "nspkmt",
+    "nspk mt",
     "ру нспк qr mt",
     "ru nspk qr mt",
     "ру_нспк_qr_mt",
