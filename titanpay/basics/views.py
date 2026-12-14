@@ -386,6 +386,10 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
             "phone": {"type": "text", "unique": True, "cash": False},
             "bank_name": dict(_KGS_BANK_FIELD),
         }
+    if name == "NSPKQR":
+        return {
+            "qr_payload": {"type": "text", "unique": False, "cash": False},
+        }
     if name == "QRKGS":
         # ELQR: фото QR (+ опционально телефон / банк).
         return {

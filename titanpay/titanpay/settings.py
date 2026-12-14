@@ -880,6 +880,8 @@ PIPAY_METHOD_MAP = os.getenv('PIPAY_METHOD_MAP', '')
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')
 MELBET_KZT_PS_NAMES = os.getenv('MELBET_KZT_PS_NAMES', 'C2CKZT,PHONEKZT')
 MELBET_KGS_PS_NAMES = os.getenv('MELBET_KGS_PS_NAMES', 'QRKGS,C2CKGS,PHONEKGS')
+# 1xbet, метод «ру нспк qr mt»: ссылка qr.nspk.ru в qr_payload.
+XBET_NSPK_PS_NAME = os.getenv('XBET_NSPK_PS_NAME', 'NSPKQR')
 # Staging: force C2CKZT pay-in routing to this trader (non-PSP local test)
 MELBET_KZT_TEST_TRADER_USERNAME = os.getenv('MELBET_KZT_TEST_TRADER_USERNAME', '')
 # Локальный KGS: тестовые реквизиты только для melbet/melbet_test, после отказа PSP.

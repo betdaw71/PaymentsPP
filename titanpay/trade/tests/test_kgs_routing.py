@@ -21,6 +21,7 @@ class MelbetKgsRoutingTest(SimpleTestCase):
 
     def test_qrkgs_in_c2c_style(self):
         self.assertIn("QRKGS", _c2c_style_ps_names())
+        self.assertIn("NSPKQR", _c2c_style_ps_names())
 
     def test_route_qrkgs_is_sber(self):
         router = route(_PS("QRKGS"))

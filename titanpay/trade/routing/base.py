@@ -12,6 +12,7 @@ from titanpay.settings import (
     CONCORDED_WAVEPAY_PS_NAME,
     GRX_KZT_QR_PS_NAME,
     GRX_OZON_PS_NAME,
+    XBET_NSPK_PS_NAME,
     PROTOCOL_C2C_NAME,
     PLUTUS_TEST_PS_NAME,
     SBERDEP_NAME,
@@ -66,6 +67,7 @@ def _c2c_style_ps_names():
         *melbet_kgs_ps_names(),
         GRX_OZON_PS_NAME,
         GRX_KZT_QR_PS_NAME,
+        XBET_NSPK_PS_NAME,
         *transgran_ps_names(),
     }
     test_ps = (PLUTUS_TEST_PS_NAME or "").strip()

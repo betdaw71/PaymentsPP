@@ -1,6 +1,19 @@
 from __future__ import annotations
 
+import re
+
 from payments.integrations.melbet.models import MelbetIntegrationConfig
+
+# 1xbet шлёт метод так, как он назван в их канале. В карте методов хранится один ключ.
+_NSPK_QR_METHOD = "ru_nspk_qr_mt"
+_NSPK_QR_ALIASES = {
+    "ру нспк qr mt",
+    "ru nspk qr mt",
+    "ру_нспк_qr_mt",
+    "ru_nspk_qr_mt",
+    "nspk qr",
+    "nspk_qr",
+}
 
 TERMINAL_CALLBACK_STATUSES = frozenset({"Success", "Failed", "Declined", "Expired"})
 
@@ -44,6 +57,13 @@ def sender_bank_for_melbet_method(melbet_method: str | None) -> str | None:
     return None
 
 
+def normalize_merchant_method(method: str | None) -> str:
+    text = re.sub(r"\s+", " ", (method or "").strip().lower())
+    if text in _NSPK_QR_ALIASES or text.replace(" ", "_") in _NSPK_QR_ALIASES:
+        return _NSPK_QR_METHOD
+    return re.sub(r"[^a-z0-9_]+", "_", text.replace(" ", "_")).strip("_")
+
+
 def resolve_method_entry(
     config: MelbetIntegrationConfig,
     *,
@@ -54,7 +74,7 @@ def resolve_method_entry(
     cur = (currency or "").strip().upper()
     if not cur:
         raise ValueError("currency is required")
-    meth = (method or "").strip().lower()
+    meth = normalize_merchant_method(method)
 
     lookup_keys: list[str] = []
     if meth:

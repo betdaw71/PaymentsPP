@@ -1,0 +1,27 @@
+from types import SimpleNamespace
+
+from django.test import SimpleTestCase
+from django.urls import reverse
+
+from payments.integrations.melbet.mapping import normalize_merchant_method, resolve_method_entry
+
+
+class XbetNspkMethodTests(SimpleTestCase):
+    def test_their_method_name_maps_to_nspk_qr(self):
+        self.assertEqual(normalize_merchant_method("ру нспк qr mt"), "ru_nspk_qr_mt")
+        self.assertEqual(normalize_merchant_method("RU NSPK QR MT"), "ru_nspk_qr_mt")
+        config = SimpleNamespace(
+            method_map={"ru_nspk_qr_mt": {"payment_system": "NSPKQR", "currency": "RUB"}},
+        )
+        entry = resolve_method_entry(config, currency="RUB", method="ру нспк qr mt")
+        self.assertEqual(entry["payment_system"], "NSPKQR")
+
+    def test_existing_latin_methods_stay_put(self):
+        self.assertEqual(normalize_merchant_method("card2card_kzt"), "card2card_kzt")
+
+    def test_1xbet_deposit_url(self):
+        self.assertEqual(reverse("onexbet:deposit"), "/api/v1/integrations/1xbet/deposit/")
+        self.assertEqual(
+            reverse("onexbet:status", kwargs={"transaction_id": "11111111-1111-1111-1111-111111111111"}),
+            "/api/v1/integrations/1xbet/transactions/11111111-1111-1111-1111-111111111111/",
+        )
