@@ -250,8 +250,13 @@ def pipay_requisite_for_payin(pay_in: Any) -> dict | None:
 
 
 def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
+    from payments.pipay_checkout import our_payment_url
+
     req = pipay_requisite_for_payin(pay_in)
     if req:
+        req = dict(req)
+        # Player and merchant stay on our domain. The shop page is not the link we give out.
+        req["payment_form_url"] = our_payment_url(pay_in)
         representation["payment_details"] = req
     return representation
 

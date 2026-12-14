@@ -138,6 +138,9 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
     data["transfer_currency"] = xfer_cur
     data["page_mode"] = mode
     data["melbet_method"] = _melbet_method(pay_in)
+    from payments.pipay_checkout import checkout_for_payin
+
+    data["pipay_checkout"] = checkout_for_payin(pay_in)
     data["show_fx_note"] = mode == "h2h"
     data["show_lang_kk"] = mode == "h2h"
     if not data.get("expires_at") and pay_in.created_at and getattr(pay_in, "payment_system", None):

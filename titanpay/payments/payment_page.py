@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
@@ -41,6 +42,11 @@ def payment_page(request, pay_in_id):
         **_page_config(),
     }
     template = "payment_page/pay_melbet.html" if uses_melbet_hosted_page(pay_in.merchant) else "payment_page/pay.html"
+    try:
+        if pay_in.pipay_session is not None:
+            template = "payment_page/pay_pipay.html"
+    except ObjectDoesNotExist:
+        pass
     return render(request, template, ctx)
 
 
