@@ -253,15 +253,15 @@ def get_user_filter_support(request, *args, **kwargs):
 
             users += [{"name": agent.user.username} for agent in Agent.objects.select_related("user")]
         else:
-            from merchant.models import Agent
-
             users += [
                 {"name": agent.user.username}
-                for agent in Agent.objects.filter(merchants__in=merchants).select_related("user").distinct()
+                for agent in user.supportmember.controlled_agents.select_related("user")
+                if agent.user_id
             ]
             users += [
                 {"name": teamlead.user.username}
-                for teamlead in TeamLead.objects.filter(traderteam_set__in=teams).select_related("user").distinct()
+                for teamlead in user.supportmember.controlled_teamleads.select_related("user")
+                if teamlead.user_id
             ]
 
     return Response(status=status.HTTP_200_OK, data={"users": users})

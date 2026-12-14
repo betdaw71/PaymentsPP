@@ -8,7 +8,7 @@ from basics.utils import generate_address, check_pd_data
 from usermanagement.models import SupportMember
 from titanpay.settings import C2CTRY_NAME
 from trade.models import Address
-from merchant.models import Merchant
+from merchant.models import Agent, Merchant
 from django.contrib.auth.models import User
 from django.db.utils import IntegrityError
 
@@ -213,11 +213,21 @@ class SupportMemberSerializer(serializers.ModelSerializer):
     email = serializers.SerializerMethodField()
     first_name = serializers.SerializerMethodField()
     last_name = serializers.SerializerMethodField()
+    is_partner_admin = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = SupportMember
-        fields = ('id', 'telegram', 'phone', 'is_head', 'language', 'controlled_teams', 'controlled_merchants', 'username', 'email', 'first_name', 'last_name')
-        extra_kwargs = {"controlled_teams": {"required": False, "allow_null": True}, "controlled_merchants": {"required": False, "allow_null": True}}
+        fields = (
+            'id', 'telegram', 'phone', 'is_head', 'is_partner_admin', 'language',
+            'controlled_teams', 'controlled_merchants', 'controlled_agents', 'controlled_teamleads',
+            'username', 'email', 'first_name', 'last_name',
+        )
+        extra_kwargs = {
+            "controlled_teams": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_merchants": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_agents": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_teamleads": {"required": False, "allow_null": True, "allow_empty": True},
+        }
 
     def get_username(self, obj):
         return obj.user.username
@@ -242,12 +252,14 @@ class SupportMemberCreateSerializer(serializers.ModelSerializer):
     user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), validators=[UniqueValidator(queryset=SupportMember.objects.all()), UniqueValidator(queryset=Trader.objects.all()), UniqueValidator(queryset=Merchant.objects.all())])
     telegram = serializers.CharField(required=True)
     phone = serializers.CharField()
-    controlled_teams = serializers.PrimaryKeyRelatedField(queryset=TraderTeam.objects.all(), many=True)
-    controlled_merchants = serializers.PrimaryKeyRelatedField(queryset=Merchant.objects.all(), many=True)
+    controlled_teams = serializers.PrimaryKeyRelatedField(queryset=TraderTeam.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_merchants = serializers.PrimaryKeyRelatedField(queryset=Merchant.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_agents = serializers.PrimaryKeyRelatedField(queryset=Agent.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_teamleads = serializers.PrimaryKeyRelatedField(queryset=TeamLead.objects.all(), many=True, required=False, allow_empty=True)
 
     class Meta:
         model = SupportMember
-        fields = ('user', 'telegram', 'phone', 'controlled_teams', 'controlled_merchants')
+        fields = ('user', 'telegram', 'phone', 'controlled_teams', 'controlled_merchants', 'controlled_agents', 'controlled_teamleads')
 
 
 class PaymentDetailsSberSerializer(serializers.ModelSerializer):

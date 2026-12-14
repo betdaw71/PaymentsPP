@@ -57,31 +57,29 @@ class WithdrawalRequestFilter(django_filters.FilterSet):
 def support_withdrawal_queryset(support_member: SupportMember):
     from usermanagement.scope import is_partner_admin, sees_all
 
+    ids = set()
     teams = support_member.controlled_teams.all()
     bosses = Trader.objects.filter(team__in=teams, is_boss=True)
-    balances = Balance.objects.filter(available__in=bosses)
-
-    if not sees_all(support_member) and not is_partner_admin(support_member):
-        return WithdrawalRequest.objects.filter(balance__in=balances)
+    ids.update(Balance.objects.filter(available__in=bosses).values_list("id", flat=True))
 
     if sees_all(support_member):
-        merchants = Merchant.objects.all()
-        teamlead_balances = Balance.objects.filter(teamlead__in=TeamLead.objects.all())
-        from merchant.models import Agent
+        ids.update(Balance.objects.filter(available_merchant__isnull=False).values_list("id", flat=True))
+        ids.update(Balance.objects.filter(teamlead__isnull=False).values_list("id", flat=True))
+        ids.update(Balance.objects.filter(available_agent__isnull=False).values_list("id", flat=True))
+    elif is_partner_admin(support_member):
+        ids.update(
+            Balance.objects.filter(available_merchant__in=support_member.controlled_merchants.all()).values_list("id", flat=True)
+        )
+        ids.update(
+            Balance.objects.filter(teamlead__in=support_member.controlled_teamleads.all()).values_list("id", flat=True)
+        )
+        ids.update(
+            Balance.objects.filter(available_agent__in=support_member.controlled_agents.all()).values_list("id", flat=True)
+        )
 
-        agent_balances = Balance.objects.filter(available_agent__in=Agent.objects.all())
-    else:
-        merchants = support_member.controlled_merchants.all()
-        teamlead_balances = Balance.objects.none()
-        agent_balances = Balance.objects.none()
-
-    merchant_balances = Balance.objects.filter(available_merchant__in=merchants)
-    return WithdrawalRequest.objects.filter(
-        Q(balance__in=merchant_balances)
-        | Q(balance__in=balances)
-        | Q(balance__in=teamlead_balances)
-        | Q(balance__in=agent_balances)
-    )
+    if not ids:
+        return WithdrawalRequest.objects.none()
+    return WithdrawalRequest.objects.filter(balance_id__in=ids)
 
 
 def withdrawal_allowed(support_member: SupportMember, withdrawal_request) -> bool:
@@ -91,9 +89,13 @@ def withdrawal_allowed(support_member: SupportMember, withdrawal_request) -> boo
     if balance.available_merchant.exists() or balance.teamlead.exists() or balance.available_agent.exists():
         if sees_all(support_member):
             return True
-        if is_partner_admin(support_member) and balance.available_merchant.filter(
-            pk__in=support_member.controlled_merchants.values("pk")
-        ).exists():
+        if not is_partner_admin(support_member):
+            return False
+        if balance.available_merchant.filter(pk__in=support_member.controlled_merchants.values("pk")).exists():
+            return True
+        if balance.teamlead.filter(pk__in=support_member.controlled_teamleads.values("pk")).exists():
+            return True
+        if balance.available_agent.filter(pk__in=support_member.controlled_agents.values("pk")).exists():
             return True
         return False
 

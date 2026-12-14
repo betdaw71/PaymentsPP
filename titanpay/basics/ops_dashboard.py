@@ -252,6 +252,16 @@ def snapshot(
         payins = payins.filter(payment_system__name=ps)
     if psp:
         payins = payins.filter(order__payment_details__group__trader__user__username=psp)
+    if merchant_ids is not None or trader_ids is not None:
+        pool = Q()
+        has_pool = False
+        if merchant_ids:
+            pool |= Q(merchant_id__in=list(merchant_ids))
+            has_pool = True
+        if trader_ids:
+            pool |= Q(order__payment_details__group__trader_id__in=list(trader_ids))
+            has_pool = True
+        payins = payins.filter(pool) if has_pool else payins.none()
     if direction == "out":
         created = declined = issued = success = 0
     else:
@@ -367,27 +377,31 @@ def snapshot(
     by_psp.sort(key=lambda r: Decimal(r["usd"]), reverse=True)
 
     # Filter options (active merchants / PSPs with traffic)
-    merchant_names = sorted(
-        Merchant.objects.filter(user__isnull=False).values_list("user__username", flat=True).distinct()
+    merchant_qs = Merchant.objects.filter(user__isnull=False)
+    if merchant_ids is not None:
+        merchant_qs = merchant_qs.filter(id__in=list(merchant_ids))
+    merchant_names = sorted(merchant_qs.values_list("user__username", flat=True).distinct())
+    psp_orders = InOrder.objects.filter(
+        completion_date__gte=start - timedelta(days=30),
+        payment_details__group__trader__user__isnull=False,
     )
+    ps_orders = InOrder.objects.filter(completion_date__gte=start - timedelta(days=30)).exclude(
+        solution__payment_system__name__isnull=True
+    )
+    if trader_ids is not None:
+        psp_orders = psp_orders.filter(payment_details__group__trader_id__in=list(trader_ids))
+        ps_orders = ps_orders.filter(
+            Q(payment_details__group__trader_id__in=list(trader_ids))
+            | Q(solution__merchant_id__in=list(merchant_ids or []))
+        )
     psp_names = sorted(
         {
             *(r["name"] for r in by_psp if r["name"] != "(none)"),
-            *InOrder.objects.filter(
-                completion_date__gte=start - timedelta(days=30),
-                payment_details__group__trader__user__isnull=False,
-            )
-            .values_list("payment_details__group__trader__user__username", flat=True)
-            .distinct()[:200],
+            *psp_orders.values_list("payment_details__group__trader__user__username", flat=True).distinct()[:200],
         }
     )
     ps_names = sorted(
-        set(
-            InOrder.objects.filter(completion_date__gte=start - timedelta(days=30))
-            .exclude(solution__payment_system__name__isnull=True)
-            .values_list("solution__payment_system__name", flat=True)
-            .distinct()[:100]
-        )
+        set(ps_orders.values_list("solution__payment_system__name", flat=True).distinct()[:100])
     )
 
     return {

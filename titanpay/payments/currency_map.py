@@ -88,7 +88,7 @@ class _Agg:
         }
 
 
-def snapshot(*, scope: str = "today") -> dict:
+def snapshot(*, scope: str = "today", merchant_ids=None, team_ids=None) -> dict:
     from basics.models import PaymentSystem
     from trade.models import InOrder
 
@@ -97,6 +97,16 @@ def snapshot(*, scope: str = "today") -> dict:
         creation_date__gte=start,
         solution__payment_system__currency__isnull=False,
     )
+    if merchant_ids is not None or team_ids is not None:
+        pool = Q()
+        has_pool = False
+        if merchant_ids:
+            pool |= Q(solution__merchant_id__in=list(merchant_ids))
+            has_pool = True
+        if team_ids:
+            pool |= Q(payment_details__group__trader__team_id__in=list(team_ids))
+            has_pool = True
+        base = base.filter(pool) if has_pool else base.none()
     sym = "solution__payment_system__currency__symbol"
     cur_name = "solution__payment_system__currency__name"
     ps_name = "solution__payment_system__name"
@@ -115,7 +125,25 @@ def snapshot(*, scope: str = "today") -> dict:
         row = cell(symbol, name)
         return row["total"], row["methods"].setdefault(ps or "—", _Agg())
 
-    for system in PaymentSystem.objects.select_related("currency").exclude(currency__isnull=True):
+    catalog = PaymentSystem.objects.select_related("currency").exclude(currency__isnull=True)
+    if merchant_ids is not None or team_ids is not None:
+        from basics.models import PaymentDetailsGroup, TraderTeamRates
+        from merchant.models import MerchantSolution
+
+        allowed = set()
+        if merchant_ids:
+            allowed.update(
+                MerchantSolution.objects.filter(merchant_id__in=list(merchant_ids)).values_list("payment_system_id", flat=True)
+            )
+        if team_ids:
+            allowed.update(
+                PaymentDetailsGroup.objects.filter(trader__team_id__in=list(team_ids)).values_list("payment_system_id", flat=True)
+            )
+            allowed.update(
+                TraderTeamRates.objects.filter(team_id__in=list(team_ids)).values_list("payment_system_id", flat=True)
+            )
+        catalog = catalog.filter(id__in=allowed)
+    for system in catalog:
         symbol = (system.currency.symbol or "").strip().upper()
         if symbol:
             method(symbol, system.currency.name, system.name)

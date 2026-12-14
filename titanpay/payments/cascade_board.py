@@ -162,7 +162,7 @@ def _provider_rate(trader, payment_system_id, rate_map) -> str | None:
     return None
 
 
-def _stats_by_trader(payment_system, merchant, start) -> dict:
+def _stats_by_trader(payment_system, merchant, start, merchant_ids=None) -> dict:
     from trade.models import InOrder
 
     qs = InOrder.objects.filter(
@@ -172,6 +172,8 @@ def _stats_by_trader(payment_system, merchant, start) -> dict:
     )
     if merchant is not None:
         qs = qs.filter(solution__merchant=merchant)
+    elif merchant_ids is not None:
+        qs = qs.filter(solution__merchant_id__in=list(merchant_ids))
     rows = qs.values("payment_details__group__trader_id").annotate(
         orders=Count("id"),
         success=Count("id", filter=Q(status__name=SUCCESS)),
@@ -183,11 +185,14 @@ def _stats_by_trader(payment_system, merchant, start) -> dict:
     }
 
 
-def _merchant_stats(payment_system, start) -> dict:
+def _merchant_stats(payment_system, start, merchant_ids=None) -> dict:
     from trade.models import InOrder
 
+    orders = InOrder.objects.filter(solution__payment_system=payment_system, creation_date__gte=start)
+    if merchant_ids is not None:
+        orders = orders.filter(solution__merchant_id__in=list(merchant_ids))
     rows = (
-        InOrder.objects.filter(solution__payment_system=payment_system, creation_date__gte=start)
+        orders
         .values("solution__merchant_id")
         .annotate(
             orders=Count("id"),
@@ -238,6 +243,8 @@ def board(
     currency: str = "",
     merchant_username: str = "",
     scope: str = "today",
+    merchant_ids=None,
+    team_ids=None,
 ) -> dict:
     from basics.models import PaymentDetailsGroup, PaymentSystem, TraderTeamRates
     from merchant.models import MerchantSolution
@@ -261,6 +268,28 @@ def board(
             .select_related("currency")
             .order_by("name")
         )
+
+    scoped = merchant_ids is not None or team_ids is not None
+    allowed_teams = set(team_ids or [])
+    if scoped:
+        allowed_ps = set()
+        if merchant_ids:
+            allowed_ps.update(
+                MerchantSolution.objects.filter(merchant_id__in=list(merchant_ids)).values_list("payment_system_id", flat=True)
+            )
+        if team_ids:
+            allowed_ps.update(
+                PaymentDetailsGroup.objects.filter(trader__team_id__in=list(team_ids)).values_list("payment_system_id", flat=True)
+            )
+            allowed_ps.update(
+                TraderTeamRates.objects.filter(team_id__in=list(team_ids)).values_list("payment_system_id", flat=True)
+            )
+        missing = allowed_ps - {system.id for system in systems}
+        if missing:
+            systems += list(
+                PaymentSystem.objects.filter(id__in=missing).select_related("currency").order_by("name")
+            )
+        systems = [system for system in systems if system.id in allowed_ps]
 
     def symbol_of(system) -> str:
         return ((system.currency.symbol if system.currency_id and system.currency else "") or "").strip().upper()
@@ -325,10 +354,12 @@ def board(
         (row.team_id, row.payment_system_id): row.mdr_in
         for row in TraderTeamRates.objects.filter(payment_system=ps)
     }
-    trader_stats = _stats_by_trader(ps, merchant, start)
-    merchant_stats = _merchant_stats(ps, start)
+    trader_stats = _stats_by_trader(ps, merchant, start, merchant_ids=merchant_ids)
+    merchant_stats = _merchant_stats(ps, start, merchant_ids=merchant_ids)
 
     solutions = MerchantSolution.objects.filter(payment_system=ps, status=1).select_related("merchant__user")
+    if merchant_ids is not None:
+        solutions = solutions.filter(merchant_id__in=list(merchant_ids))
     by_merchant = {}
     for solution in solutions:
         row = by_merchant.setdefault(
@@ -369,6 +400,11 @@ def board(
         PaymentDetailsGroup.objects.filter(payment_system=ps)
         .select_related("trader", "trader__user", "trader__team")
     )
+    if team_ids is not None:
+        groups = [
+            group for group in groups
+            if group.trader_id and group.trader is not None and group.trader.team_id in allowed_teams
+        ]
     active_trader_ids = {
         group.trader_id
         for group in groups
@@ -456,10 +492,17 @@ def board(
             "volume": _money(stat.get("volume")),
         }
 
+    def in_pool(kind, obj) -> bool:
+        if team_ids is None or obj is None:
+            return obj is not None
+        if kind == "team":
+            return obj.id in allowed_teams
+        return getattr(obj, "team_id", None) in allowed_teams
+
     used = set()
     slots = []
     for kind, obj in ordered_steps:
-        if obj is None:
+        if not in_pool(kind, obj):
             continue
         key = (kind if kind == "team" else kind, obj.id)
         if key in used:
@@ -472,7 +515,7 @@ def board(
 
     pool = []
     for key, obj in catalog.items():
-        if key in used or obj is None:
+        if key in used or not in_pool(key[0], obj):
             continue
         row = slot_row(key[0], obj)
         row["position"] = 0

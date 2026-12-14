@@ -333,7 +333,7 @@ class BalanceViewset(viewsets.ModelViewSet):
         agents = Agent.objects.select_related("user", "balance").prefetch_related("merchants__user")
         member = getattr(request.user, "supportmember", None)
         if is_partner_admin(member):
-            agents = agents.filter(merchants__in=member.controlled_merchants.all()).distinct()
+            agents = agents.filter(pk__in=member.controlled_agents.values("pk"))
         rows = []
         for agent in agents:
             rows.append({
@@ -355,6 +355,8 @@ class BalanceViewset(viewsets.ModelViewSet):
             data = snapshot(
                 team_ids=list(member.controlled_teams.values_list("id", flat=True)),
                 merchant_ids=list(member.controlled_merchants.values_list("id", flat=True)),
+                agent_ids=list(member.controlled_agents.values_list("id", flat=True)),
+                teamlead_ids=list(member.controlled_teamleads.values_list("id", flat=True)),
             )
         else:
             data = snapshot()
@@ -394,17 +396,24 @@ class BalanceViewset(viewsets.ModelViewSet):
     def cascade(self, request):
         from payments.cascade_board import board
 
-        from usermanagement.scope import partner_merchant_username_allowed
+        from usermanagement.scope import is_partner_admin, partner_merchant_username_allowed
 
         merchant_username = request.query_params.get("merchant") or ""
         member = getattr(request.user, "supportmember", None)
         if not partner_merchant_username_allowed(member, merchant_username):
             return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
+        pool = {}
+        if is_partner_admin(member):
+            pool = {
+                "merchant_ids": list(member.controlled_merchants.values_list("id", flat=True)),
+                "team_ids": list(member.controlled_teams.values_list("id", flat=True)),
+            }
         data = board(
             ps_id=request.query_params.get("ps") or "",
             currency=request.query_params.get("currency") or "",
             merchant_username=merchant_username,
             scope=request.query_params.get("scope") or "today",
+            **pool,
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
@@ -412,23 +421,54 @@ class BalanceViewset(viewsets.ModelViewSet):
     def currency_map(self, request):
         from payments.currency_map import snapshot as currency_snapshot
 
-        data = currency_snapshot(scope=request.query_params.get("scope") or "today")
+        from usermanagement.scope import is_partner_admin
+
+        member = getattr(request.user, "supportmember", None)
+        pool = {}
+        if is_partner_admin(member):
+            pool = {
+                "merchant_ids": list(member.controlled_merchants.values_list("id", flat=True)),
+                "team_ids": list(member.controlled_teams.values_list("id", flat=True)),
+            }
+        data = currency_snapshot(scope=request.query_params.get("scope") or "today", **pool)
         return Response(status=status.HTTP_200_OK, data=data)
 
     @action(detail=False, methods=['POST'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cascade-save")
     def cascade_save(self, request):
         from payments.cascade_board import save_cascade
 
-        from usermanagement.scope import partner_merchant_username_allowed
+        from usermanagement.scope import is_partner_admin, partner_may_edit_shared_cascade, partner_merchant_username_allowed
 
         merchant_username = request.data.get("merchant") or ""
         member = getattr(request.user, "supportmember", None)
+        if not partner_may_edit_shared_cascade(member, merchant_username):
+            return Response(status=status.HTTP_400_BAD_REQUEST, data={"error": "Select one of your merchants"})
         if not partner_merchant_username_allowed(member, merchant_username):
             return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
+        items = request.data.get("items") or []
+        if is_partner_admin(member):
+            from basics.models import Trader as PoolTrader
+
+            allowed_teams = {str(item) for item in member.controlled_teams.values_list("id", flat=True)}
+            trader_teams = {
+                str(row.id): str(row.team_id)
+                for row in PoolTrader.objects.filter(id__in=[raw.get("id") for raw in items if isinstance(raw, dict)])
+            }
+            kept = []
+            for raw in items:
+                if not isinstance(raw, dict):
+                    continue
+                kind = str(raw.get("kind") or "").strip().lower()
+                item_id = str(raw.get("id") or "")
+                if kind == "team" and item_id in allowed_teams:
+                    kept.append(raw)
+                elif kind in {"psp", "human"} and trader_teams.get(item_id) in allowed_teams:
+                    kept.append(raw)
+            items = kept
         data = save_cascade(
             ps_id=request.data.get("payment_system") or request.data.get("ps") or "",
             merchant_username=merchant_username,
-            items=request.data.get("items") or [],
+            items=items,
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
@@ -436,10 +476,12 @@ class BalanceViewset(viewsets.ModelViewSet):
     def cascade_reset(self, request):
         from payments.cascade_board import reset_cascade
 
-        from usermanagement.scope import partner_merchant_username_allowed
+        from usermanagement.scope import partner_may_edit_shared_cascade, partner_merchant_username_allowed
 
         merchant_username = request.data.get("merchant") or ""
         member = getattr(request.user, "supportmember", None)
+        if not partner_may_edit_shared_cascade(member, merchant_username):
+            return Response(status=status.HTTP_400_BAD_REQUEST, data={"error": "Select one of your merchants"})
         if not partner_merchant_username_allowed(member, merchant_username):
             return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This merchant is outside your pool"})
         data = reset_cascade(
@@ -458,7 +500,7 @@ class BalanceViewset(viewsets.ModelViewSet):
         )
         member = getattr(request.user, "supportmember", None)
         if is_partner_admin(member):
-            teamleads = teamleads.filter(traderteam_set__in=member.controlled_teams.all()).distinct()
+            teamleads = teamleads.filter(pk__in=member.controlled_teamleads.values("pk"))
         for teamlead in teamleads:
             teams = list(teamlead.traderteam_set.all())
             percents = [t.teamlead_percentage for t in teams if t.teamlead_percentage is not None]
@@ -694,6 +736,16 @@ class SupportMemberViewSet(viewsets.ModelViewSet):
                 allowed = {str(item) for item in actor.controlled_merchants.values_list("id", flat=True)}
                 if any(str(item) not in allowed for item in merchant_ids):
                     return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Merchant is outside your pool"})
+            agent_ids = request.data.get("controlled_agents")
+            if agent_ids is not None:
+                allowed = {str(item) for item in actor.controlled_agents.values_list("id", flat=True)}
+                if any(str(item) not in allowed for item in agent_ids):
+                    return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Agent is outside your pool"})
+            teamlead_ids = request.data.get("controlled_teamleads")
+            if teamlead_ids is not None:
+                allowed = {str(item) for item in actor.controlled_teamleads.values_list("id", flat=True)}
+                if any(str(item) not in allowed for item in teamlead_ids):
+                    return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Teamlead is outside your pool"})
 
         if not has_access:
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are from support!'})

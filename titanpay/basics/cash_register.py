@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
-from django.db.models import Case, Count, DecimalField, ExpressionWrapper, F, Sum, Value, When
+from django.db.models import Case, Count, DecimalField, ExpressionWrapper, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -263,12 +263,16 @@ def cash_register_include_trader_wallets() -> bool:
     return str(raw).strip().lower() not in {"0", "false", "no", "off"}
 
 
-def iter_cash_wallet_targets() -> list[tuple[str, str]]:
-    """Адреса для on-chain USDT в кассе: платформенный + watched кошельки трейдеров."""
+def iter_cash_wallet_targets(trader_team_ids=None) -> list[tuple[str, str]]:
+    """Адреса для on-chain USDT в кассе: платформенный + watched кошельки трейдеров.
+
+    trader_team_ids задан — только кошельки этих команд, без общего платформенного.
+    """
     from django.conf import settings
 
     seen: set[str] = set()
     out: list[tuple[str, str]] = []
+    own_wallets = trader_team_ids is not None
 
     def _add(address: str, label: str) -> None:
         addr = (address or "").strip()
@@ -277,12 +281,13 @@ def iter_cash_wallet_targets() -> list[tuple[str, str]]:
         seen.add(addr)
         out.append((addr, label))
 
-    platform = (getattr(settings, "CASH_REGISTER_TRC20_WALLET", "") or "").strip()
-    _add(platform, "platform_wallet")
+    if not own_wallets:
+        platform = (getattr(settings, "CASH_REGISTER_TRC20_WALLET", "") or "").strip()
+        _add(platform, "platform_wallet")
 
-    extra = (getattr(settings, "CASH_REGISTER_EXTRA_WALLETS", "") or "").strip()
-    for part in extra.split(","):
-        _add(part, "owner_wallet")
+        extra = (getattr(settings, "CASH_REGISTER_EXTRA_WALLETS", "") or "").strip()
+        for part in extra.split(","):
+            _add(part, "owner_wallet")
 
     if cash_register_include_trader_wallets():
         try:
@@ -293,6 +298,8 @@ def iter_cash_wallet_targets() -> list[tuple[str, str]]:
                 .select_related("trader__user")
                 .order_by("address_public")
             )
+            if own_wallets:
+                qs = qs.filter(trader__team_id__in=list(trader_team_ids))
             for w in qs:
                 uname = w.trader.user.username if w.trader_id and w.trader.user_id else "?"
                 _add(w.address_public, f"trader:{uname}")
@@ -301,13 +308,13 @@ def iter_cash_wallet_targets() -> list[tuple[str, str]]:
     return out
 
 
-def fetch_cash_wallets_usdt() -> tuple[Decimal, list[dict]]:
+def fetch_cash_wallets_usdt(trader_team_ids=None) -> tuple[Decimal, list[dict]]:
     """Сумма USDT TRC-20: платформа + кошельки трейдеров (как ты считаешь в TronLink)."""
     import time
 
     rows: list[dict] = []
     total = ZERO
-    targets = iter_cash_wallet_targets()
+    targets = iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
     for i, (address, label) in enumerate(targets):
         if i:
             # TronGrid free tier легко ловит 429 на втором адресе
@@ -518,17 +525,35 @@ def melbet_funding_gap(start: datetime, end: datetime) -> Decimal:
     return money(gap)
 
 
-def _period_pnl(start: datetime, end: datetime) -> dict:
+def _period_pnl(start: datetime, end: datetime, merchant_ids=None, team_ids=None) -> dict:
     from basics.models import PlatformExpense
     from trade.models import InOrder, OutOrder
 
     mdr_usd = melbet_fiat_merchant_fee_usd_expr()
     trader_fee_usd = melbet_fiat_trader_fee_usd_expr()
-    in_agg = InOrder.objects.filter(
+    in_qs = InOrder.objects.filter(
         status__name="Completed",
         completion_date__gte=start,
         completion_date__lt=end,
-    ).aggregate(
+    )
+    out_qs = OutOrder.objects.filter(
+        status__name="Completed",
+        completion_date__gte=start,
+        completion_date__lt=end,
+    )
+    scoped = merchant_ids is not None or team_ids is not None
+    if scoped:
+        pool = Q()
+        has_pool = False
+        if merchant_ids:
+            pool |= Q(solution__merchant_id__in=list(merchant_ids))
+            has_pool = True
+        if team_ids:
+            pool |= Q(payment_details__group__trader__team_id__in=list(team_ids))
+            has_pool = True
+        in_qs = in_qs.filter(pool) if has_pool else in_qs.none()
+        out_qs = out_qs.filter(pool) if has_pool else out_qs.none()
+    in_agg = in_qs.aggregate(
         merchant_fee=Coalesce(Sum(mdr_usd), Value(ZERO, output_field=DEC)),
         trader_fee=Coalesce(Sum(trader_fee_usd), Value(ZERO, output_field=DEC)),
         agent_fee=Coalesce(Sum("agent_fee"), Value(ZERO, output_field=DEC)),
@@ -539,20 +564,19 @@ def _period_pnl(start: datetime, end: datetime) -> dict:
         turnover=Coalesce(Sum("usd_amount"), Value(ZERO, output_field=DEC)),
         count=Count("id"),
     )
-    out_agg = OutOrder.objects.filter(
-        status__name="Completed",
-        completion_date__gte=start,
-        completion_date__lt=end,
-    ).aggregate(
+    out_agg = out_qs.aggregate(
         merchant_fee=Coalesce(Sum(mdr_usd), Value(ZERO, output_field=DEC)),
         trader_fee=Coalesce(Sum(trader_fee_usd), Value(ZERO, output_field=DEC)),
         turnover=Coalesce(Sum("usd_amount"), Value(ZERO, output_field=DEC)),
         count=Count("id"),
     )
-    expenses = PlatformExpense.objects.filter(created_at__gte=start, created_at__lt=end).aggregate(
-        total=Coalesce(Sum("amount"), Value(ZERO, output_field=DEC)),
-        count=Count("id"),
-    )
+    if scoped:
+        expenses = {"total": ZERO, "count": 0}
+    else:
+        expenses = PlatformExpense.objects.filter(created_at__gte=start, created_at__lt=end).aggregate(
+            total=Coalesce(Sum("amount"), Value(ZERO, output_field=DEC)),
+            count=Count("id"),
+        )
     payin_mdr = money(in_agg["merchant_fee"])
     payin_fx = money(in_agg["fx_spread"])
     payin_trader = money(in_agg["trader_fee"])
@@ -560,7 +584,7 @@ def _period_pnl(start: datetime, end: datetime) -> dict:
     payout_mdr = money(out_agg["merchant_fee"])
     payout_trader = money(out_agg["trader_fee"])
     expense_total = money(expenses["total"])
-    rate_gap = melbet_funding_gap(start, end)
+    rate_gap = ZERO if scoped else melbet_funding_gap(start, end)
     net = money(
         payin_mdr
         + payin_fx
@@ -590,7 +614,7 @@ def _period_pnl(start: datetime, end: datetime) -> dict:
     }
 
 
-def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
+def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None) -> dict:
     from basics.models import TeamLead, Trader
     from merchant.models import Agent, Merchant
 
@@ -784,7 +808,10 @@ def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
 
     agent_rows = []
     agent_total = ZERO
-    for agent in Agent.objects.select_related("user", "balance", "frozen_balance"):
+    agents = Agent.objects.select_related("user", "balance", "frozen_balance")
+    if agent_ids is not None:
+        agents = agents.filter(id__in=list(agent_ids))
+    for agent in agents:
         available = _bal(agent, "balance")
         frozen = _bal(agent, "frozen_balance")
         agent_total += money(available + frozen)
@@ -796,7 +823,10 @@ def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
 
     teamlead_rows = []
     teamlead_total = ZERO
-    for teamlead in TeamLead.objects.select_related("user", "balance", "frozen_balance"):
+    teamleads = TeamLead.objects.select_related("user", "balance", "frozen_balance")
+    if teamlead_ids is not None:
+        teamleads = teamleads.filter(id__in=list(teamlead_ids))
+    for teamlead in teamleads:
         available = _bal(teamlead, "balance")
         frozen = _bal(teamlead, "frozen_balance")
         teamlead_total += money(available + frozen)
@@ -808,15 +838,22 @@ def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
 
     # On-chain USDT: платформенный кошелёк + WatchedDepositWallet трейдеров
     # (физическая ликвидность; долг трейдеру по ЛК уже в liabilities.traders_owed).
-    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt()
+    own_wallets = team_ids is not None or merchant_ids is not None
+    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(
+        trader_team_ids=team_ids if own_wallets else None
+    )
 
     # Маржа сделок физически оседает на Balance type=2 (агрегатор) — в A−L не входит,
     # иначе двойной счёт с пассивами. Показываем в memo для сверки с дневным NET.
+    # У партнёра это общий кошелёк площадки, в его кассу он не входит.
     from basics.models import Balance as BalanceModel
 
-    aggregator_total = money(
-        BalanceModel.objects.filter(type=2).aggregate(s=Sum("amount"))["s"] or 0
-    )
+    if own_wallets:
+        aggregator_total = ZERO
+    else:
+        aggregator_total = money(
+            BalanceModel.objects.filter(type=2).aggregate(s=Sum("amount"))["s"] or 0
+        )
 
     # trader_total — пассив (долг живым трейдерам), не актив
     assets_total = money(psp_total + receivable_total + wallet_usdt)
@@ -874,8 +911,8 @@ def snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             ),
         },
         "pnl": {
-            "day": _period_pnl(day_start, end),
-            "month": _period_pnl(month_start, end),
+            "day": _period_pnl(day_start, end, merchant_ids=merchant_ids, team_ids=team_ids),
+            "month": _period_pnl(month_start, end, merchant_ids=merchant_ids, team_ids=team_ids),
         },
     }
 

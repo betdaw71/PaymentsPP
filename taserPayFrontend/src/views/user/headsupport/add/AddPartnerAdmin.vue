@@ -3,10 +3,12 @@ import { useBaseStore } from "@/stores/useBaseStore"
 
 const baseStore = useBaseStore()
 const isLoading = ref(false)
-const studio = ref({ admins: [], merchants: [], teams: [] })
+const studio = ref({ admins: [], merchants: [], teams: [], agents: [], teamleads: [] })
 const selectedId = ref(null)
 const merchantIds = ref([])
 const teamIds = ref([])
+const agentIds = ref([])
+const teamleadIds = ref([])
 
 const form = ref({
   username: "",
@@ -46,6 +48,8 @@ const selectAdmin = id => {
   const admin = studio.value.admins.find(item => item.id === id)
   merchantIds.value = admin ? [...admin.merchant_ids] : []
   teamIds.value = admin ? [...admin.team_ids] : []
+  agentIds.value = admin ? [...(admin.agent_ids || [])] : []
+  teamleadIds.value = admin ? [...(admin.teamlead_ids || [])] : []
 }
 
 const createAdmin = async () => {
@@ -79,6 +83,8 @@ const savePool = async () => {
     admin_id: selectedId.value,
     merchant_ids: merchantIds.value,
     team_ids: teamIds.value,
+    agent_ids: agentIds.value,
+    teamlead_ids: teamleadIds.value,
   })
   isLoading.value = false
   if (response.error) {
@@ -194,6 +200,24 @@ onMounted(loadStudio)
               item-title="name"
               item-value="id"
               :label="$t('controlled_teams')"
+              class="mb-4"
+            />
+            <VSelect
+              v-model="agentIds"
+              multiple
+              :items="studio.agents"
+              item-title="username"
+              item-value="id"
+              :label="$t('controlled_agents')"
+              class="mb-4"
+            />
+            <VSelect
+              v-model="teamleadIds"
+              multiple
+              :items="studio.teamleads"
+              item-title="username"
+              item-value="id"
+              :label="$t('controlled_teamleads')"
               class="mb-4"
             />
             <VBtn

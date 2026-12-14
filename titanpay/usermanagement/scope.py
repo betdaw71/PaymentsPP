@@ -54,14 +54,20 @@ def bind_support_to_pool(owner, support):
     support.save(update_fields=["is_head", "is_partner_admin", "pool_owner"])
     support.controlled_merchants.set(owner.controlled_merchants.all())
     support.controlled_teams.set(owner.controlled_teams.all())
+    support.controlled_agents.set(owner.controlled_agents.all())
+    support.controlled_teamleads.set(owner.controlled_teamleads.all())
 
 
 def sync_owned_supports(owner):
     merchants = owner.controlled_merchants.all()
     teams = owner.controlled_teams.all()
+    agents = owner.controlled_agents.all()
+    teamleads = owner.controlled_teamleads.all()
     for support in SupportMember.objects.filter(pool_owner=owner):
         support.controlled_merchants.set(merchants)
         support.controlled_teams.set(teams)
+        support.controlled_agents.set(agents)
+        support.controlled_teamleads.set(teamleads)
 
 
 def partner_owns_merchant(member, merchant) -> bool:
@@ -81,10 +87,17 @@ def partner_owns_team(member, team) -> bool:
 
 
 def partner_merchant_username_allowed(member, username: str) -> bool:
-    """Пустое имя — общий каскад. Чужой мерчант партнёру недоступен."""
+    """Чужой мерчант партнёру недоступен. Пустое имя — доска без выбранного мерчанта, её сужает пул."""
     if not is_partner_admin(member):
         return True
     name = (username or "").strip()
     if not name:
         return True
     return member.controlled_merchants.filter(user__username=name).exists()
+
+
+def partner_may_edit_shared_cascade(member, username: str) -> bool:
+    """Общий каскад без мерчанта пишет правила всей площадки. Партнёр его не меняет."""
+    if not is_partner_admin(member):
+        return True
+    return bool((username or "").strip())

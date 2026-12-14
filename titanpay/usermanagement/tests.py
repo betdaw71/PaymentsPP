@@ -168,3 +168,142 @@ class PartnerAdminPoolTests(TestCase):
 
         head_visible = set(_support_in_orders_queryset(self.head).values_list("id", flat=True))
         self.assertIn(foreign.id, head_visible)
+
+    def test_head_can_save_merchants_without_teams(self):
+        partner_user = User.objects.create_user(username="smart3", password="PartnerAdmin1!", email="smart3@test.com")
+        partner = SupportMember.objects.create(user=partner_user, language=self.language, is_partner_admin=True)
+        partner.controlled_teams.add(self.team)
+
+        saved = self.head_client.patch(
+            f"/api/v1/base/support-member/{partner.id}/",
+            {"controlled_teams": [], "controlled_merchants": [str(self.mine.id)]},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        partner.refresh_from_db()
+        self.assertFalse(partner.controlled_teams.exists())
+        self.assertEqual(set(partner.controlled_merchants.values_list("user__username", flat=True)), {"mine"})
+
+        studio = self.head_client.post(
+            "/api/v1/base/creation-studio/pool/",
+            {"admin_id": str(partner.id), "merchant_ids": [str(self.mine.id)], "team_ids": []},
+            format="json",
+        )
+        self.assertEqual(studio.status_code, 200, studio.content)
+        self.assertEqual(studio.json()["team_ids"], [])
+
+    def test_withdrawals_list_survives_empty_teams_and_missing_user(self):
+        from trade.models import WithdrawalRequest
+        from trade.serializers import WithdrawalRequestSupportSerializer
+        from trade.viewsets import support_withdrawal_queryset
+
+        partner_user = User.objects.create_user(username="smart4", password="PartnerAdmin1!", email="smart4@test.com")
+        partner = SupportMember.objects.create(user=partner_user, language=self.language, is_partner_admin=True)
+        partner.controlled_merchants.add(self.mine)
+        WithdrawalRequest.objects.create(balance=self.mine.balance, address_to="TAddr", from_user=None, amount=Decimal("1"))
+
+        rows = support_withdrawal_queryset(partner)
+        self.assertEqual(rows.count(), 1)
+        payload = WithdrawalRequestSupportSerializer(rows.first()).data
+        self.assertEqual(payload["from_user"], "")
+
+        listed = self._client(partner_user).get("/api/v1/trade/withdrawal-request/")
+        self.assertEqual(listed.status_code, 200, listed.content)
+
+    def test_conversion_cascade_map_and_cash_stay_inside_the_pool(self):
+        from unittest.mock import patch as mock_patch
+
+        from basics.cash_register import iter_cash_wallet_targets, snapshot as cash_snapshot
+        from basics.ops_dashboard import snapshot as ops_snapshot
+        from django.test import override_settings
+        from django.utils import timezone
+        from merchant.models import Agent
+        from payments.cascade_board import board
+        from payments.currency_map import snapshot as map_snapshot
+        from payments.models import PayIn
+
+        partner_user = User.objects.create_user(username="smart5", password="PartnerAdmin1!", email="smart5@test.com")
+        partner = SupportMember.objects.create(user=partner_user, language=self.language, is_partner_admin=True)
+        partner.controlled_merchants.add(self.mine)
+        partner.controlled_teams.add(self.team)
+        self.ps.in_on = True
+        self.ps.save(update_fields=["in_on"])
+        mine_solution = self._solution(self.mine)
+        other_solution = self._solution(self.other)
+        PayIn.objects.create(
+            amount=Decimal("10"),
+            currency=self.currency,
+            payment_system=self.ps,
+            merchant_order_id="mine-order",
+            callback_url="https://example.test/cb",
+            merchant=self.mine,
+        )
+        PayIn.objects.create(
+            amount=Decimal("20"),
+            currency=self.currency,
+            payment_system=self.ps,
+            merchant_order_id="other-order",
+            callback_url="https://example.test/cb",
+            merchant=self.other,
+        )
+        status_row = InOrderStatus.objects.create(name="Created")
+        InOrder.objects.create(
+            status=status_row,
+            solution=mine_solution,
+            arbitrage_comment="",
+            pic="https://example.test/a",
+            amount=Decimal("10"),
+        )
+        InOrder.objects.create(
+            status=status_row,
+            solution=other_solution,
+            arbitrage_comment="",
+            pic="https://example.test/b",
+            amount=Decimal("20"),
+        )
+
+        now = timezone.now()
+        ops = ops_snapshot(now=now, merchant_ids=[self.mine.id], trader_ids=[])
+        self.assertEqual(ops["conversion"]["created"], 1)
+        self.assertEqual(ops["filter_options"]["merchants"], ["mine"])
+
+        board_data = board(merchant_ids=[self.mine.id], team_ids=[self.team.id])
+        self.assertEqual([row["username"] for row in board_data["merchants"]], ["mine"])
+
+        mapped = map_snapshot(merchant_ids=[self.mine.id], team_ids=[self.team.id])
+        names = [
+            row["name"]
+            for currency in mapped["currencies"]
+            for row in currency["merchants"]
+        ]
+        self.assertIn("mine", names)
+        self.assertNotIn("other", names)
+
+        own_agent_user = User.objects.create_user(username="own-agent", password="AgentPass1!")
+        other_agent_user = User.objects.create_user(username="other-agent", password="AgentPass1!")
+        own_agent = Agent.objects.create(user=own_agent_user, language=self.language, balance=Balance.objects.create(type=0, amount=Decimal("5")))
+        Agent.objects.create(user=other_agent_user, language=self.language, balance=Balance.objects.create(type=0, amount=Decimal("9")))
+        partner.controlled_agents.add(own_agent)
+
+        with mock_patch("basics.cash_register.fetch_cash_wallets_usdt", return_value=(Decimal("0"), [])):
+            cash = cash_snapshot(
+                team_ids=[self.team.id],
+                merchant_ids=[self.mine.id],
+                agent_ids=[own_agent.id],
+                teamlead_ids=[],
+            )
+        self.assertEqual([row["username"] for row in cash["liabilities"]["agents"]], ["own-agent"])
+        self.assertEqual(cash["liabilities"]["teamleads"], [])
+        self.assertEqual(cash["memo"]["platform_aggregator"], "0.00")
+
+        with override_settings(CASH_REGISTER_TRC20_WALLET="TPlatformWallet", CASH_REGISTER_EXTRA_WALLETS="", CASH_REGISTER_INCLUDE_TRADER_WALLETS="0"):
+            self.assertEqual(iter_cash_wallet_targets(trader_team_ids=[]), [])
+            self.assertIn(("TPlatformWallet", "platform_wallet"), iter_cash_wallet_targets())
+
+        agents = self._client(partner_user).get("/api/v1/base/balance/support-agent/")
+        self.assertEqual(agents.status_code, 200, agents.content)
+        self.assertEqual([row["username"] for row in agents.json()], ["own-agent"])
+
+        teams = self._client(partner_user).get("/api/v1/base/trading-team/support/")
+        self.assertEqual(teams.status_code, 200, teams.content)
+        self.assertEqual([row["team_name"] for row in teams.json()["data"]], ["Mine team"])

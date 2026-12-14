@@ -745,7 +745,8 @@ class WithdrawalRequestSupportSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)
-        representation['from_user'] = instance.from_user.username
+        user = instance.from_user
+        representation['from_user'] = user.username if user is not None else ""
 
         return representation
 

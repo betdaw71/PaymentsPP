@@ -8,9 +8,9 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from basics.models import Language, TraderTeam
+from basics.models import Language, TeamLead, TraderTeam
 from basics.permissions import HeadSupportPermission
-from merchant.models import Merchant
+from merchant.models import Agent, Merchant
 from usermanagement.models import SupportMember
 from usermanagement.scope import is_partner_admin, sees_all, sync_owned_supports
 
@@ -32,6 +32,8 @@ def _admin_row(member: SupportMember) -> dict:
         "phone": member.phone,
         "merchant_ids": [str(item) for item in member.controlled_merchants.values_list("id", flat=True)],
         "team_ids": [str(item) for item in member.controlled_teams.values_list("id", flat=True)],
+        "agent_ids": [str(item) for item in member.controlled_agents.values_list("id", flat=True)],
+        "teamlead_ids": [str(item) for item in member.controlled_teamleads.values_list("id", flat=True)],
     }
 
 
@@ -51,6 +53,16 @@ def creation_studio(request):
             "teams": [
                 {"id": str(item.id), "name": item.name}
                 for item in TraderTeam.objects.order_by("name")
+            ],
+            "agents": [
+                {"id": str(item.id), "username": item.user.username}
+                for item in Agent.objects.select_related("user").order_by("user__username")
+                if item.user_id
+            ],
+            "teamleads": [
+                {"id": str(item.id), "username": item.user.username}
+                for item in TeamLead.objects.select_related("user").order_by("user__username")
+                if item.user_id
             ],
         }
     )
@@ -104,12 +116,23 @@ def creation_studio_pool(request):
         return Response(status=status.HTTP_404_NOT_FOUND, data={"error": "Partner admin not found"})
     merchant_ids = request.data.get("merchant_ids") or []
     team_ids = request.data.get("team_ids") or []
+    agent_ids = request.data.get("agent_ids") or []
+    teamlead_ids = request.data.get("teamlead_ids") or []
     merchants = Merchant.objects.filter(id__in=merchant_ids)
     teams = TraderTeam.objects.filter(id__in=team_ids)
-    if merchants.count() != len(set(map(str, merchant_ids))) or teams.count() != len(set(map(str, team_ids))):
-        return Response(status=status.HTTP_400_BAD_REQUEST, data={"error": "Unknown merchant or team"})
+    agents = Agent.objects.filter(id__in=agent_ids)
+    teamleads = TeamLead.objects.filter(id__in=teamlead_ids)
+    if (
+        merchants.count() != len(set(map(str, merchant_ids)))
+        or teams.count() != len(set(map(str, team_ids)))
+        or agents.count() != len(set(map(str, agent_ids)))
+        or teamleads.count() != len(set(map(str, teamlead_ids)))
+    ):
+        return Response(status=status.HTTP_400_BAD_REQUEST, data={"error": "Unknown merchant, team, agent or teamlead"})
     member.controlled_merchants.set(merchants)
     member.controlled_teams.set(teams)
+    member.controlled_agents.set(agents)
+    member.controlled_teamleads.set(teamleads)
     sync_owned_supports(member)
     member.refresh_from_db()
     return Response(_admin_row(member))
