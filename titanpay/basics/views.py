@@ -51,7 +51,9 @@ def get_trading_team_support(request, *args, **kwargs):
     if not hasattr(user, 'supportmember'):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'details': 'You are not a support member'})
 
-    teams = user.supportmember.controlled_teams.all()
+    from usermanagement.scope import visible_teams
+
+    teams = visible_teams(user.supportmember)
     data = []
     for team in teams:
         fees = TraderTeamRates.objects.filter(team=team)
@@ -143,7 +145,9 @@ def get_balances_stats(request, *args, **kwargs):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
     data = {"data": []}
     total, total_frozen, total_earned = 0, 0, 0
-    teams = user.supportmember.controlled_teams.all()
+    from usermanagement.scope import visible_teams
+
+    teams = visible_teams(user.supportmember)
 
     currencies = Currency.objects.filter(trader__team__in=teams).distinct()
     for currency in currencies:
@@ -177,6 +181,39 @@ def get_balances_stats(request, *args, **kwargs):
 
         data["data"].append(sub_currency_data)
 
+    unassigned = Trader.objects.filter(team__in=teams, currency__isnull=True).exclude(
+        team__in=teams.filter(trader__currency__isnull=False)
+    ).select_related(
+        "user", "balance_usdt", "frozen_balance_usdt", "team"
+    )
+    if unassigned.exists():
+        bucket = {"currency": "—", "data": []}
+        by_team = {}
+        for trader in unassigned:
+            row = by_team.setdefault(trader.team_id, {
+                "team_name": trader.team.name if trader.team_id else "",
+                "data": [],
+                "insurance_deposit": trader.team.insurance_deposit if trader.team_id else 0,
+            })
+            available = trader.balance_usdt.amount if trader.balance_usdt_id else 0
+            frozen = trader.frozen_balance_usdt.amount if trader.frozen_balance_usdt_id else 0
+            row["data"].append({
+                "username": trader.user.username,
+                "available_balance_amount": available,
+                "frozen_balance_amount": frozen,
+                "credit_limit": trader.credit_limit,
+                "working_deposit": trader.working_deposit,
+            })
+            total += available
+            total_frozen += frozen
+        for row in by_team.values():
+            row["total_amount"] = sum(item["available_balance_amount"] for item in row["data"])
+            row["total_frozen"] = sum(item["frozen_balance_amount"] for item in row["data"])
+            bucket["data"].append(row)
+        bucket["total_amount"] = sum(item["total_amount"] for item in bucket["data"])
+        bucket["total_frozen"] = sum(item["total_frozen"] for item in bucket["data"])
+        data["data"].append(bucket)
+
     data["total_amount"] = total
     data["total_frozen"] = total_frozen
 
@@ -193,7 +230,9 @@ def get_balance_filter_support(request, *args, **kwargs):
     if not hasattr(user, 'supportmember'):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
 
-    teams = user.supportmember.controlled_teams.all()
+    from usermanagement.scope import visible_teams
+
+    teams = visible_teams(user.supportmember)
     traders = Trader.objects.filter(team__in=teams)
     data = {"teams": [{"name": team.name} for team in teams], "traders": [{"name": trader.user.username} for trader in traders],
             "system": [{"name": "Blockchain", "value": 3}, {"name": "Aggregator Balance", "value": 2}]}
@@ -237,7 +276,9 @@ def get_user_filter_support(request, *args, **kwargs):
     if not hasattr(user, 'supportmember'):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
 
-    teams = user.supportmember.controlled_teams.all()
+    from usermanagement.scope import visible_teams
+
+    teams = visible_teams(user.supportmember)
     traders = Trader.objects.filter(team__in=teams, is_boss=True)
     users = [{"name": trader.user.username} for trader in traders]
 
@@ -449,11 +490,13 @@ def get_filters_payment_details(request, *args, **kwargs):
             data["traders"] = [{"name": trader.user.username} for trader in traders]
 
     if hasattr(user, 'supportmember'):
+        from usermanagement.scope import visible_teams
+
         support_member = user.supportmember
-        teams = support_member.controlled_teams.all()
+        teams = visible_teams(support_member)
 
         data["status"] = [{"name": "Inactive", "value": 0}, {"name": "Active", "value": 1}, {"name": "Archived", "value": 2}, {"name": "Blocked by support", "value": 3}, {"name": "Arb Blocked", "value": 4}, {"name": "Auto Blocked", "value": 5}, {"name": "Blocked", "value": 6}, {"name": "Setup", "value": 7}]
-        teams = user.supportmember.controlled_teams.all()
+        teams = visible_teams(user.supportmember)
         data["teams"] = [{"name": team.name} for team in teams]
         data["traffic_type"] = [{"name": traffic.name} for traffic in traffic_types]
         traders = Trader.objects.filter(team__in=teams)

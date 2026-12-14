@@ -107,15 +107,17 @@ def ensure_ps(currency: Currency, name: str) -> PaymentSystem:
     return ps
 
 
-def ensure_trader(language: Language) -> Trader:
+def ensure_trader(language: Language, currency: Currency) -> Trader:
+    from usermanagement.models import SupportMember
+    from usermanagement.scope import sees_all
+
     user, created = User.objects.get_or_create(
         username=TRADER_USER,
         defaults={"email": f"{TRADER_USER}@psp.local", "first_name": "Transgran"},
     )
-    if created:
-        user.set_password(TRADER_PASSWORD)
-        user.save()
-        print(f"  + user {TRADER_USER}")
+    user.set_password(TRADER_PASSWORD)
+    user.save(update_fields=["password"])
+    print(f"  {'+' if created else '~'} user {TRADER_USER}")
     team_mdr = max(TRADER_MDR.values())
     team, _ = TraderTeam.objects.get_or_create(
         name="Transgran shop",
@@ -129,6 +131,8 @@ def ensure_trader(language: Language) -> Trader:
             balance_usdt=Balance.objects.create(type=0, amount=Decimal("100000")),
             frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
             language=language,
+            currency=currency,
+            is_boss=True,
             blocked=False,
             manual_mode=True,
             credit_limit=Decimal("50000"),
@@ -136,10 +140,18 @@ def ensure_trader(language: Language) -> Trader:
         print(f"  + trader {TRADER_USER}")
     else:
         trader.team = team
+        trader.currency = currency
+        trader.is_boss = True
         trader.manual_mode = True
         trader.blocked = False
-        trader.save(update_fields=["team", "manual_mode", "blocked"])
+        trader.save(update_fields=["team", "currency", "is_boss", "manual_mode", "blocked"])
         print(f"  ~ trader {TRADER_USER}")
+    for member in SupportMember.objects.filter(is_head=True).select_related("user"):
+        if not sees_all(member):
+            continue
+        member.controlled_teams.add(team)
+        print(f"  + team on head {member.user.username}")
+    print(f"  login {TRADER_USER} password {TRADER_PASSWORD} team {team.name}")
     return trader
 
 
@@ -302,7 +314,7 @@ def run() -> None:
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
     with transaction.atomic():
-        trader = ensure_trader(language)
+        trader = ensure_trader(language, currency)
         systems = []
         for name in PS_NAMES:
             ps = ensure_ps(currency, name)

@@ -133,7 +133,9 @@ class TraderTeamViewset(viewsets.ModelViewSet):
         team = TraderTeam.objects.get(id=id)
         support = self.request.user.supportmember
 
-        if team not in support.controlled_teams.all():
+        from usermanagement.scope import team_allowed
+
+        if not team_allowed(support, team):
             return Response(status=status.HTTP_403_FORBIDDEN, data={'details': 'Not your team!'})
 
         serializer = RatesSerializer(data=request.data)
@@ -222,8 +224,10 @@ class TraderViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def block(self, request, id=None):
         support_member: SupportMember = request.user.supportmember
+        from usermanagement.scope import team_allowed
+
         trader = Trader.objects.get(id=id)
-        if trader.team not in support_member.controlled_teams.all():
+        if not team_allowed(support_member, trader.team):
             return Response(status=status.HTTP_403_FORBIDDEN,
                             data={'error': 'This trader is not under your control!'})
         trader.blocked = True
@@ -236,8 +240,10 @@ class TraderViewSet(viewsets.ModelViewSet):
         if not hasattr(request.user, 'supportmember'):
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
         support_member: SupportMember = request.user.supportmember
+        from usermanagement.scope import team_allowed
+
         trader = Trader.objects.get(id=id)
-        if trader.team not in support_member.controlled_teams.all():
+        if not team_allowed(support_member, trader.team):
             return Response(status=status.HTTP_403_FORBIDDEN,
                             data={'error': 'This trader is not under your control!'})
         trader.blocked = False
@@ -794,11 +800,14 @@ class PaymentDetailsGroupViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if hasattr(user, 'supportmember'):
 
+            from usermanagement.scope import visible_teams
+
             support = user.supportmember
+            groups = PaymentDetailsGroup.objects.filter(trader__team__in=visible_teams(support)).select_related('currency', 'trader', 'payment_system')
             if self.action == 'list':
-                return PaymentDetailsGroup.objects.filter(trader__team__in=support.controlled_teams.all()).select_related('currency', 'trader', 'payment_system')
+                return groups
             elif self.action == 'retrieve':
-                return PaymentDetailsGroup.objects.filter(trader__team__in=support.controlled_teams.all()).select_related('currency', 'trader', 'payment_system')
+                return groups
             else:
                 return PaymentDetailsGroup.objects.none()
         elif hasattr(user, 'merchant'):
@@ -979,8 +988,10 @@ class PaymentDetailsGroupViewSet(viewsets.ModelViewSet):
                     detail.save()
 
         if hasattr(request.user, 'supportmember'):
+            from usermanagement.scope import team_allowed
+
             support_member: SupportMember = request.user.supportmember
-            if group.trader.team not in support_member.controlled_teams.all():
+            if not team_allowed(support_member, group.trader.team):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
             if new_status not in [0, 1, 2, 3]:

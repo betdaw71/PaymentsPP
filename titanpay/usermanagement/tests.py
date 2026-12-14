@@ -307,3 +307,10 @@ class PartnerAdminPoolTests(TestCase):
         teams = self._client(partner_user).get("/api/v1/base/trading-team/support/")
         self.assertEqual(teams.status_code, 200, teams.content)
         self.assertEqual([row["team_name"] for row in teams.json()["data"]], ["Mine team"])
+
+    def test_head_sees_a_team_that_was_not_assigned_to_him(self):
+        listed = self.head_client.get("/api/v1/base/trading-team/support/")
+        self.assertEqual(listed.status_code, 200, listed.content)
+        names = {row["team_name"] for row in listed.json()["data"]}
+        self.assertEqual(names, {"Mine team", "Other team"})
+        self.assertFalse(self.head.controlled_teams.exists())

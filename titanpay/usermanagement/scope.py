@@ -22,6 +22,25 @@ def is_desk_admin(member) -> bool:
     return bool(member.is_head) or bool(member.is_partner_admin)
 
 
+def visible_teams(member):
+    """Хед видит все команды. Остальные — только назначенные."""
+    from basics.models import TraderTeam
+
+    if sees_all(member):
+        return TraderTeam.objects.all()
+    if member is None:
+        return TraderTeam.objects.none()
+    return member.controlled_teams.all()
+
+
+def team_allowed(member, team) -> bool:
+    if sees_all(member):
+        return team is not None
+    if member is None or team is None:
+        return False
+    return member.controlled_teams.filter(pk=team.pk).exists()
+
+
 def support_role(member) -> int:
     if is_partner_admin(member):
         return 9
