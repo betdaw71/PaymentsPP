@@ -875,6 +875,14 @@ PIPAY_SECRET = os.getenv('PIPAY_SECRET', '')
 PIPAY_MERCHANT_ID = os.getenv('PIPAY_MERCHANT_ID', '')
 PIPAY_TRADER_USERNAME = os.getenv('PIPAY_TRADER_USERNAME', 'pipay')
 PIPAY_METHOD_MAP = os.getenv('PIPAY_METHOD_MAP', '')
+# Fynzah (Paayzen) supplies the NSPK QR link for the 1xbet method «ру нспк qr mt».
+# FYNZAH_NSPK_METHOD is the shop code: nspk, or nspk_m / nspk_std if the cabinet uses those.
+FYNZAH_API_BASE = os.getenv('FYNZAH_API_BASE', 'https://paayzen.com').rstrip('/')
+FYNZAH_API_TOKEN = os.getenv('FYNZAH_API_TOKEN', '')
+FYNZAH_SECRET = os.getenv('FYNZAH_SECRET', '')
+FYNZAH_MERCHANT_ID = os.getenv('FYNZAH_MERCHANT_ID', '')
+FYNZAH_TRADER_USERNAME = os.getenv('FYNZAH_TRADER_USERNAME', 'fynzah')
+FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
 
 # Melbet KZT ledger: usernames with C2CKZT settlement (prod + melbet_test sandbox)
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')

@@ -1,0 +1,293 @@
+"""Fynzah (Paayzen) pay-in for NSPK QR. POST https://paayzen.com/api/v2/payments.
+
+Auth matches the shop contract: Authorization Bearer plus Signature, the
+HMAC-SHA256 hex of the exact compact JSON body. The payable link (NSPK or the
+shop page) is what 1xbet receives. Credentials stay in env and are never logged.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+from decimal import Decimal
+from typing import Any
+
+import requests
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+_SUCCESS_STATES = {"finished"}
+_FAIL_STATES = {"canceled", "cancelled", "expired", "failed"}
+_LINK_KEYS = (
+    "address",
+    "url",
+    "qr",
+    "qrUrl",
+    "qr_url",
+    "paymentUrl",
+    "payment_url",
+    "nspk",
+    "deeplink",
+)
+
+
+def fynzah_api_base() -> str:
+    return (getattr(settings, "FYNZAH_API_BASE", None) or "https://paayzen.com").rstrip("/")
+
+
+def fynzah_callback_url() -> str:
+    base = (getattr(settings, "PUBLIC_API_URL", None) or "https://api.avapay.net").rstrip("/")
+    return f"{base}/api/v1/webhooks/psp/fynzah/"
+
+
+def fynzah_trader_username() -> str:
+    return (getattr(settings, "FYNZAH_TRADER_USERNAME", None) or "fynzah").strip() or "fynzah"
+
+
+def fynzah_method_code() -> str:
+    """Shop method for «НСПК QR». Override with FYNZAH_NSPK_METHOD (nspk, nspk_m, nspk_std)."""
+    code = (getattr(settings, "FYNZAH_NSPK_METHOD", None) or "nspk").strip()
+    return code or "nspk"
+
+
+def is_fynzah_trader(trader) -> bool:
+    user = getattr(trader, "user", None) if trader is not None else None
+    name = (getattr(user, "username", None) or "").strip().lower()
+    return bool(name) and name == fynzah_trader_username().lower()
+
+
+def _credentials() -> tuple[str, str, str]:
+    token = (getattr(settings, "FYNZAH_API_TOKEN", None) or "").strip()
+    secret = (getattr(settings, "FYNZAH_SECRET", None) or "").strip()
+    merchant_id = (getattr(settings, "FYNZAH_MERCHANT_ID", None) or "").strip()
+    return token, secret, merchant_id
+
+
+def _sign(secret: str, raw: bytes) -> str:
+    return hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+
+
+def fynzah_signature_ok(raw: bytes, signature: str) -> bool:
+    secret = (getattr(settings, "FYNZAH_SECRET", None) or "").strip()
+    given = (signature or "").strip().lower()
+    if not secret or not given:
+        return False
+    expected = _sign(secret, raw)
+    return hmac.compare_digest(expected, given)
+
+
+def _http_link(value: Any) -> str:
+    text = str(value or "").strip()
+    if text.startswith("https://") or text.startswith("http://"):
+        return text
+    return ""
+
+
+def _result_of(payload: dict) -> dict:
+    result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+    if result:
+        return result
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    return data
+
+
+def fynzah_payment_link(payload: dict) -> str:
+    """Prefer an NSPK link. The shop page is the fallback when address is not a URL."""
+    if not isinstance(payload, dict):
+        return ""
+    result = _result_of(payload)
+    found: list[str] = []
+    for source in (result, payload):
+        for key in _LINK_KEYS:
+            link = _http_link(source.get(key))
+            if link and link not in found:
+                found.append(link)
+    for link in found:
+        lowered = link.lower()
+        if "nspk" in lowered or "qr." in lowered:
+            return link
+    for link in found:
+        if "paayzen.com/pay" not in link.lower():
+            return link
+    return found[0] if found else ""
+
+
+def fynzah_map_requisite(payload: dict) -> dict:
+    link = fynzah_payment_link(payload)
+    if not link:
+        return {}
+    result = _result_of(payload)
+    out: dict[str, str] = {"payment_form_url": link, "qr_payload": link}
+    owner = str(result.get("recipient") or result.get("holder") or "").strip()
+    bank = str(result.get("bankName") or result.get("bank") or "").strip()
+    if owner:
+        out["owner"] = owner
+    if bank and not _http_link(bank):
+        out["bank"] = bank
+    try:
+        from basics.qr_payload import _make_qr_data_uri
+
+        image = _make_qr_data_uri(link)
+        if image:
+            out["qr_image_url"] = image
+    except Exception:
+        logger.exception("fynzah qr image")
+    return out
+
+
+def fynzah_requisite_for_payin(pay_in) -> dict | None:
+    session = getattr(pay_in, "fynzah_session", None)
+    if session is None:
+        return None
+    return fynzah_map_requisite(session.create_response or {})
+
+
+def enrich_payin_payment_details(representation: dict, pay_in) -> dict:
+    req = fynzah_requisite_for_payin(pay_in)
+    if not req:
+        return representation
+    details = representation.get("payment_details")
+    merged = dict(details) if isinstance(details, dict) else {}
+    merged.update(req)
+    representation["payment_details"] = merged
+    return representation
+
+
+def fynzah_webhook_outcome(body: dict) -> str | None:
+    result = _result_of(body) if isinstance(body, dict) else {}
+    state = str((body or {}).get("state") or result.get("state") or "").strip().lower()
+    status_flag = (body or {}).get("status")
+    if state in _SUCCESS_STATES and status_flag not in (False, 0, "false", "0"):
+        return "success"
+    if state in _FAIL_STATES:
+        return "fail"
+    return None
+
+
+def resolve_fynzah_webhook_session(order_id: str | None, provider_id: str | None):
+    from payments.models import FynzahPayInSession
+
+    if order_id:
+        session = (
+            FynzahPayInSession.objects.filter(external_id=str(order_id)[:128])
+            .select_related("pay_in")
+            .first()
+        )
+        if session is not None:
+            return session
+    if provider_id:
+        return (
+            FynzahPayInSession.objects.filter(provider_payment_id=str(provider_id)[:128])
+            .select_related("pay_in")
+            .first()
+        )
+    return None
+
+
+def _payer(pay_in, client_ip: str | None) -> dict:
+    client = getattr(pay_in, "client", None)
+    user_id = str(getattr(client, "client_id", None) or pay_in.id)
+    payer: dict[str, str] = {"userId": user_id[:64]}
+    phone = str(getattr(client, "phone", None) or "").strip()
+    email = str(getattr(client, "email", None) or "").strip()
+    if phone:
+        payer["phone"] = phone[:32]
+    # Some nspk providers accept a payment only when phone and email are both set.
+    if not email and user_id:
+        email = f"{user_id[:40]}@payer.avapay.net"
+    if email:
+        payer["email"] = email[:120]
+    ip = (client_ip or "").strip()
+    if ip:
+        payer["userIp"] = ip[:64]
+    order = getattr(pay_in, "order", None)
+    solution = getattr(order, "solution", None) if order is not None else None
+    if solution is not None and getattr(solution, "ftd", None) is not None:
+        payer["type"] = "ftd" if solution.ftd else "std"
+    return payer
+
+
+def fynzah_create_payment(pay_in, *, client_ip: str | None = None) -> dict | None:
+    token, secret, merchant_id = _credentials()
+    if not token or not secret or not merchant_id:
+        logger.warning("fynzah: FYNZAH_API_TOKEN, FYNZAH_SECRET or FYNZAH_MERCHANT_ID is empty")
+        return None
+    amount = pay_in.amount
+    if isinstance(amount, Decimal):
+        amount_value = float(amount)
+    else:
+        amount_value = float(amount or 0)
+    body = {
+        "orderId": str(pay_in.id),
+        "merchantId": merchant_id,
+        "amount": amount_value,
+        "method": fynzah_method_code(),
+        "currency": "RUB",
+        "callbackUri": fynzah_callback_url(),
+        "payer": _payer(pay_in, client_ip),
+    }
+    raw = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Signature": _sign(secret, raw),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    url = f"{fynzah_api_base()}/api/v2/payments"
+    try:
+        response = requests.post(url, data=raw, headers=headers, timeout=25)
+    except requests.RequestException:
+        logger.exception("fynzah create request failed pay_in=%s", pay_in.id)
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        logger.warning("fynzah create non-json status=%s pay_in=%s", response.status_code, pay_in.id)
+        return None
+    if response.status_code >= 400 or not isinstance(payload, dict) or payload.get("status") is False:
+        logger.warning(
+            "fynzah create rejected status=%s pay_in=%s error=%s",
+            response.status_code,
+            pay_in.id,
+            str(payload.get("error") or payload.get("message") or "")[:180],
+        )
+        return None
+    if not fynzah_payment_link(payload):
+        logger.warning("fynzah create without payment link pay_in=%s state=%s", pay_in.id, _result_of(payload).get("state"))
+        return None
+    return payload
+
+
+def try_attach_fynzah_session(pay_in, *, client_ip: str | None = None) -> bool:
+    from payments.models import FynzahPayInSession
+    from payments.psp_payin import payin_routed_group_matches_ps
+
+    order = getattr(pay_in, "order", None)
+    details = getattr(order, "payment_details", None) if order is not None else None
+    group = getattr(details, "group", None) if details is not None else None
+    trader = getattr(group, "trader", None) if group is not None else None
+    if not is_fynzah_trader(trader):
+        return False
+    if not payin_routed_group_matches_ps(pay_in):
+        return False
+    existing = getattr(pay_in, "fynzah_session", None)
+    if existing is not None and fynzah_payment_link(existing.create_response or {}):
+        return True
+    payload = fynzah_create_payment(pay_in, client_ip=client_ip)
+    if not payload:
+        return False
+    result = _result_of(payload)
+    provider_id = str(result.get("id") or "")[:128]
+    FynzahPayInSession.objects.update_or_create(
+        pay_in=pay_in,
+        defaults={
+            "external_id": str(pay_in.id)[:128],
+            "provider_payment_id": provider_id,
+            "method_code": fynzah_method_code()[:32],
+            "create_response": payload,
+            "last_notified_state": str(result.get("state") or "")[:64],
+        },
+    )
+    return True

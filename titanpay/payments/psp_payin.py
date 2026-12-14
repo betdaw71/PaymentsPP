@@ -66,6 +66,7 @@ def is_psp_trader(trader) -> bool:
     from payments import prisma_client as pric
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
+    from payments import fynzah_client as fzc
 
     return (
         fc.is_fairpay_trader(trader)
@@ -87,6 +88,7 @@ def is_psp_trader(trader) -> bool:
         or pric.is_prisma_trader(trader)
         or grxc.is_grx_trader(trader)
         or pipc.is_pipay_trader(trader)
+        or fzc.is_fynzah_trader(trader)
     )
 
 
@@ -938,6 +940,7 @@ def psp_trader_usernames() -> frozenset[str]:
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
     from payments import pipay_client as pipc
+    from payments import fynzah_client as fzc
 
     names = {
         fc.fairpay_trader_username(),
@@ -963,6 +966,7 @@ def psp_trader_usernames() -> frozenset[str]:
         nxc.nexus_local_trader_username(),
         pric.prisma_trader_username(),
         pipc.pipay_trader_username(),
+        fzc.fynzah_trader_username(),
         "payplat1",
         "gipay1",
         "layerone1",
@@ -1027,6 +1031,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
     from payments import prisma_client as pric
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
+    from payments import fynzah_client as fzc
 
     for getter in (
         fc.fairpay_requisite_for_payin,
@@ -1048,6 +1053,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
         nxc.nexus_requisite_for_payin,
         grxc.grx_requisite_for_payin,
         pipc.pipay_requisite_for_payin,
+        fzc.fynzah_requisite_for_payin,
     ):
         req = getter(pay_in)
         if requisite_payload_has_fields(req):
@@ -1075,6 +1081,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     from payments import prisma_client as pric
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
+    from payments import fynzah_client as fzc
 
     representation = fc.enrich_payin_payment_details(representation, pay_in)
     representation = ec.enrich_payin_payment_details(representation, pay_in)
@@ -1085,7 +1092,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     representation = pltc.enrich_payin_payment_details(representation, pay_in)
     representation = asc.enrich_payin_payment_details(representation, pay_in)
     representation = syc.enrich_payin_payment_details(representation, pay_in)
-    return pipc.enrich_payin_payment_details(
+    representation = pipc.enrich_payin_payment_details(
         grxc.enrich_payin_payment_details(
         nxc.enrich_payin_payment_details(
         pric.enrich_payin_payment_details(
@@ -1113,7 +1120,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     ),
         pay_in,
     )
-
+    return fzc.enrich_payin_payment_details(representation, pay_in)
 
 def payin_routed_group(pay_in: Any):
     """PaymentDetailsGroup, подобранная роутингом для pay-in."""
@@ -1194,6 +1201,7 @@ def _psp_provider_for_trader(trader):
     from payments import prisma_client as pric
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
+    from payments import fynzah_client as fzc
 
     if pc.is_protocol_trader(trader):
         return "protocol", pc.try_attach_protocol_session
@@ -1225,6 +1233,8 @@ def _psp_provider_for_trader(trader):
         return "grx", grxc.try_attach_grx_session
     if pipc.is_pipay_trader(trader):
         return "pipay", pipc.try_attach_pipay_session
+    if fzc.is_fynzah_trader(trader):
+        return "fynzah", fzc.try_attach_fynzah_session
     if syc.is_syndicate_trader(trader):
         return "syndicate", syc.try_attach_syndicate_session
     if fc.is_fairpay_trader(trader):

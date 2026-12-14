@@ -7,7 +7,7 @@
 Заголовки: x-api-key, x-signature = HMAC-SHA256 hex от сырого тела (для GET тело пустое).
 
 Метод в их запросе: «ру нспк qr mt», валюта RUB.
-Реквизит — ссылка НСПК в qr_payload группы NSPKQR. Пока группы нет, депозит вернёт 400.
+Ссылку НСПК выдаёт кабинет Fynzah (basics/shell_setup_fynzah.py). Пока группы нет, депозит вернёт 400.
 
 Запуск:
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_1xbet_nspk.py

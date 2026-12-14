@@ -358,13 +358,20 @@ def create_melbet_withdrawal(
 
 
 def deposit_response(pay_in: PayIn) -> dict:
-    # Всегда наша Melbet-страница: для QR рисует qr_image_url / виджет-кнопку,
-    # для card/phone — реквизиты. Не уводим на чужой PayPlat widget (ломал UX).
+    # Наша страница остаётся redirect_url. Ссылку НСПК (или другую внешнюю)
+    # отдаём отдельно, чтобы мерчант мог показать QR без лишнего перехода.
     redirect_url = generate_link(pay_in.id, pay_in.payment_system.name)
-    return {
+    body = {
         "transaction_id": str(pay_in.id),
         "redirect_url": redirect_url,
     }
+    from payments.psp_payin import requisite_for_payin
+
+    req = requisite_for_payin(pay_in) or {}
+    link = str(req.get("payment_form_url") or "").strip()
+    if link and link.rstrip("/") != str(redirect_url).rstrip("/"):
+        body["destination_account_number"] = link
+    return body
 
 
 def withdrawal_response(pay_out: PayOut) -> dict:
