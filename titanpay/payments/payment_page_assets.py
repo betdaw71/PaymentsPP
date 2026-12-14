@@ -22,14 +22,25 @@ _KNOWN = {
 }
 
 
+def _asset_type(filename: str) -> str | None:
+    if filename in _KNOWN:
+        return _KNOWN[filename]
+    if filename.startswith("click-") and filename.endswith(".png"):
+        return "image/png"
+    if filename.startswith("click-") and filename.endswith(".svg"):
+        return "image/svg+xml"
+    return None
+
+
 def serve_payment_page_asset(request, filename: str):
     safe = Path(filename).name
-    if safe not in _KNOWN:
+    content_type = _asset_type(safe)
+    if content_type is None:
         raise Http404("Asset not found")
     path = _ASSETS_DIR / safe
     if not path.is_file():
         raise Http404("Asset not found")
-    response = FileResponse(path.open("rb"), content_type=_KNOWN[safe])
+    response = FileResponse(path.open("rb"), content_type=content_type)
     response["Cache-Control"] = "public, max-age=86400"
     return response
 

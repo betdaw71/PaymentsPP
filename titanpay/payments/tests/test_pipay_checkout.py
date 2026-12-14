@@ -26,33 +26,41 @@ class PipayCheckoutTests(SimpleTestCase):
     def test_checkout_uses_provider_requisites(self):
         ozon = checkout_from_result(
             {
-                "address": "+998920581282",
+                "address": "+998924779358",
                 "bankName": "Octobank",
-                "recipient": "ALEKHANDR ISAMHODDJAEV",
+                "recipient": "ABDIRRAKHIMBEY ISKANDAROV",
                 "amount": "5000.00",
                 "method": "ozonsbp",
             },
             method="ozonsbp",
             amount="5000",
         )
-        self.assertEqual(ozon["kind"], "phone")
-        self.assertEqual(ozon["button"], "Открыть Ozon Банк")
-        self.assertIn("phone=998920581282", ozon["browser_url"])
+        self.assertEqual(ozon["kicker"], "Оплата с Ozon в 1 клик")
+        self.assertEqual(ozon["amount_label"], "5 000 ₽")
+        self.assertEqual(ozon["fields"][0]["value"], "+998 92 477 93 58")
+        self.assertEqual(ozon["fields"][1]["value"], "ISKANDAROV")
+        self.assertEqual(ozon["fields"][2]["value"], "ABDIRRAKHIMBEY")
+        self.assertEqual(ozon["bank_logo"], "click-octobank.svg")
+        self.assertTrue(ozon["qr_image"].startswith("data:image/png;base64,"))
+        self.assertIn("phone=998924779358", ozon["browser_url"])
         self.assertNotIn("fast-payments.org", ozon["browser_url"])
 
         card = checkout_from_result(
             {
-                "address": "9860140311629939",
+                "address": "9860146686070716",
                 "bankName": "Garant Bank",
-                "recipient": "TURSUNKULOVA DILDORAHON",
+                "recipient": "ABDUGANIEVA HAVOJON",
                 "amount": "5000.00",
             },
             method="m2tbank",
             amount="5000",
         )
-        self.assertEqual(card["kind"], "card")
-        self.assertEqual(card["requisite"], "9860 1403 1162 9939")
-        self.assertIn("targetCardNumber=9860140311629939", card["ios_url"])
+        self.assertEqual(card["kicker"], "Оплата с Т‑Банка в 1 клик")
+        self.assertEqual(card["fields"][0]["value"], "9860 1466 8607 0716")
+        self.assertEqual(card["fields"][1]["label"], "Имя получателя")
+        self.assertEqual(card["fields"][1]["value"], "HAVOJON")
+        self.assertEqual(card["fields"][2]["value"], "ABDUGANIEVA")
+        self.assertIn("targetCardNumber=9860146686070716", card["ios_url"])
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):
