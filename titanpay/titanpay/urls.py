@@ -61,6 +61,7 @@ urlpatterns = [
     path('api/v1/payments/', include('payments.urls', 'payments')),
     path('api/v1/integrations/melbet/', include('payments.integrations.melbet.urls', 'melbet')),
     path('api/v1/integrations/1xbet/', include('payments.integrations.onexbet.urls', 'onexbet')),
+    path('api/v1/', include('payments.integrations.express.urls', 'express')),
     path('api/v1/bot/', include('bots.urls', 'bots')),
     path('api/v1/sms/', include('sms.urls', 'sms')),
     path('api/v1/webhooks/psp/fairpay/', FairpayWebhookView.as_view(), name='webhook-fairpay'),

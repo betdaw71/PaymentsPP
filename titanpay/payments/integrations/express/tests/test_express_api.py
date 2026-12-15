@@ -1,0 +1,175 @@
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from basics.models import Balance, Language
+from merchant.models import Merchant
+from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
+from payments.integrations.express.signing import dumps_body, sign_webhook
+
+
+class ExpressSignTest(TestCase):
+    def test_worked_example(self):
+        payload = {
+            "id": "0f3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e",
+            "event": "status_changed",
+            "status": "success",
+        }
+        url = "https://example.net/callback/sx/1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d/"
+        body, digest = sign_webhook(payload, url, "example-secret-123")
+        self.assertEqual(
+            body,
+            '{"id": "0f3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e", "event": "status_changed", "status": "success"}',
+        )
+        self.assertEqual(digest, "2eeebf606242f15c502948b60bb8a3af0a444b664ee34ac21a93565b6140cf76")
+        self.assertEqual(body, dumps_body(payload))
+
+
+class ExpressApiTest(TestCase):
+    def setUp(self):
+        language, _ = Language.objects.get_or_create(name="English")
+        user = User.objects.create(username="express-test")
+        balance = Balance.objects.create(type=0, amount=Decimal("123.45"))
+        frozen = Balance.objects.create(type=1, amount=Decimal("0"))
+        merchant = Merchant.objects.create(
+            user=user,
+            language=language,
+            balance=balance,
+            frozen_balance=frozen,
+        )
+        self.config = ExpressIntegrationConfig.objects.create(
+            merchant=merchant,
+            bearer_token="bearer-test-token",
+            webhook_secret="example-secret-123",
+            active=True,
+        )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="rub-sbp",
+            currency="RUB",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("150000"),
+            total_fee=Decimal("10"),
+            usdt_rate=Decimal("100"),
+            kind=ExpressMethod.KIND_SBP,
+            active=True,
+        )
+        self.client = APIClient()
+        self.headers = {"HTTP_AUTHORIZATION": "Bearer bearer-test-token"}
+
+    def test_settings_and_balance(self):
+        settings = self.client.get("/api/v1/payment_settings/", **self.headers)
+        self.assertEqual(settings.status_code, 200)
+        row = settings.json()[0]
+        self.assertEqual(row["payment_settings"], "rub-sbp")
+        self.assertEqual(row["currency"], "RUB")
+        self.assertEqual(row["total_fee"], "10")
+        self.assertFalse(row["receipt_required"])
+        balance = self.client.get("/api/v1/balance/", **self.headers)
+        self.assertEqual(balance.json()["available_balance"], "123.45")
+        denied = self.client.get("/api/v1/balance/")
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(denied.json()["result"], "error")
+
+    @patch("payments.integrations.express.callbacks.send_order_webhook")
+    def test_test_order_is_idempotent_and_cancelable(self, _webhook):
+        body = {
+            "id": "0123456789abcdef0123456789abcdef",
+            "payment_settings": "rub-sbp",
+            "needed_amount": "5000",
+            "user_uid": "9a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "user_orders": 3,
+            "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+            "test": True,
+        }
+        first = self.client.post("/api/v1/exchange/", body, format="json", **self.headers)
+        second = self.client.post("/api/v1/exchange/", body, format="json", **self.headers)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["id"], body["id"])
+        self.assertEqual(first.json()["status"], "payment_wait")
+        self.assertEqual(first.json()["payment_amount"], "5000")
+        self.assertEqual(first.json()["credentials"], "+79990123456")
+        self.assertEqual(first.json()["bank_name"], "Test Bank")
+        self.assertEqual(first.json()["recipient_name"], "Test Recipient")
+        self.assertEqual(second.json(), first.json())
+        status = self.client.get(f"/api/v1/exchange/{body['id']}/", **self.headers)
+        self.assertEqual(status.json()["status"], "payment_wait")
+        canceled = self.client.post(f"/api/v1/exchange/{body['id']}/cancel/", {}, format="json", **self.headers)
+        self.assertEqual(canceled.json()["status"], "canceled")
+        again = self.client.post(f"/api/v1/exchange/{body['id']}/cancel/", {}, format="json", **self.headers)
+        self.assertEqual(again.json()["status"], "canceled")
+
+    @patch("payments.integrations.express.callbacks.requests.post")
+    def test_mark_paid_signs_like_python_dumps(self, post):
+        post.return_value.status_code = 200
+        post.return_value.text = "OK"
+        from payments.integrations.express.services import get_order, mark_order_paid
+
+        order_id = "abcdef0123456789abcdef0123456789"
+        self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": order_id,
+                "payment_settings": "rub-sbp",
+                "needed_amount": "5000",
+                "webhook": "https://example.net/callback/sx/1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        mark_order_paid(get_order(self.config, order_id))
+        sent = post.call_args
+        raw = sent.kwargs["data"]
+        payload = json.loads(raw)
+        self.assertEqual(payload["status"], "success")
+        self.assertEqual(payload["paid_amount"], "5000")
+        self.assertEqual(payload["net_usdt"], "45")
+        url = "https://example.net/callback/sx/1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d/"
+        expect = hmac.new(b"example-secret-123", raw + url.encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(sent.kwargs["headers"]["SIGN"], expect)
+        got = self.client.get(f"/api/v1/exchange/{order_id}/", **self.headers)
+        self.assertEqual(got.json()["net_usdt"], "45")
+
+    def test_receipt_and_test_withdrawal(self):
+        order_id = "fedcba9876543210fedcba9876543210"
+        self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": order_id,
+                "payment_settings": "rub-sbp",
+                "needed_amount": "1000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        upload = SimpleUploadedFile("receipt.jpg", b"\xff\xd8\xff" + b"a" * 32, content_type="image/jpeg")
+        saved = self.client.post(
+            f"/api/v1/exchange/{order_id}/upload-receipt/",
+            {"receipt_file": upload, "kind": "receipt"},
+            **self.headers,
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.json()["accepted"])
+        wallet = "T" + "A" * 33
+        request_id = "11111111111111111111111111111111"
+        body = {"amount": "5", "wallet": wallet, "client_request_id": request_id, "test": True}
+        first = self.client.post("/api/v1/balance/withdrawal/", body, format="json", **self.headers)
+        second = self.client.post("/api/v1/balance/withdrawal/", body, format="json", **self.headers)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["status"], "pending")
+        self.assertNotIn("txid", first.json())
+        self.assertEqual(second.json()["id"], first.json()["id"])
+        listed = self.client.get("/api/v1/balance/withdrawal/", **self.headers)
+        self.assertEqual(len(listed.json()), 1)
+        one = self.client.get(f"/api/v1/balance/withdrawal/?client_request_id={request_id}", **self.headers)
+        self.assertEqual(one.json()["client_request_id"], request_id)

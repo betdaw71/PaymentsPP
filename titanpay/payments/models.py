@@ -97,6 +97,10 @@ class PayIn(models.Model):
         status_name = data.get("status") if isinstance(data, dict) else None
         if try_send_melbet_payin_callback(self, status_name=status_name):
             return
+        from payments.integrations.express.callbacks import try_send_express_payin_callback
+
+        if try_send_express_payin_callback(self, status_name=status_name):
+            return
         data["id"] = str(self.id)
         data["order_id"] = self.merchant_order_id
         data["amount"] = float(self.amount)
