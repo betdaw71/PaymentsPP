@@ -23,19 +23,29 @@
     }
 
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html {
+      scroll-behavior: smooth;
+      overflow-x: hidden;
+    }
     body {
       margin: 0;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.6;
+      overflow-x: hidden;
     }
 
-    .layout { display: flex; min-height: 100vh; }
+    .layout {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+      max-width: 100vw;
+    }
 
     .sidebar {
       width: var(--sidebar-width);
+      flex: 0 0 var(--sidebar-width);
       background: var(--surface);
       border-right: 1px solid var(--border);
       padding: 24px 18px;
@@ -99,7 +109,9 @@
     }
 
     .content {
-      flex: 1;
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
       padding: 32px 40px 80px;
       max-width: 980px;
     }
@@ -143,6 +155,8 @@
       padding: 24px 28px;
       margin-bottom: 20px;
       box-shadow: var(--shadow);
+      max-width: 100%;
+      overflow-x: auto;
     }
 
     section h2 {
@@ -157,11 +171,21 @@
 
     .lead { color: var(--text-muted); margin-top: 0; }
 
+    .table-scroll {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 12px 0;
+    }
+
     table {
       width: 100%;
+      min-width: 0;
       border-collapse: collapse;
+      table-layout: fixed;
       font-size: 0.92rem;
-      margin: 12px 0;
+      margin: 0;
     }
 
     th, td {
@@ -169,7 +193,14 @@
       padding: 10px 12px;
       text-align: left;
       vertical-align: top;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
     }
+
+    th:first-child,
+    td:first-child { width: 30%; }
+    th:nth-child(2),
+    td:nth-child(2) { width: 16%; }
 
     th { background: #f9fafb; font-weight: 600; }
 
@@ -179,6 +210,13 @@
       border-radius: 6px;
       font-size: 0.88em;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow-wrap: break-word;
+      word-break: normal;
+      white-space: normal;
+    }
+
+    td:first-child code {
+      white-space: nowrap;
     }
 
     pre {
@@ -187,6 +225,7 @@
       padding: 16px;
       border-radius: 10px;
       overflow-x: auto;
+      max-width: 100%;
       font-size: 0.84rem;
       line-height: 1.5;
       position: relative;
@@ -197,6 +236,9 @@
       background: none;
       padding: 0;
       color: inherit;
+      white-space: pre;
+      word-break: normal;
+      overflow-wrap: normal;
     }
 
     .copy-btn {
@@ -306,12 +348,16 @@
       .layout { flex-direction: column; }
       .sidebar {
         width: 100%;
+        flex: none;
         height: auto;
         position: relative;
         border-right: none;
         border-bottom: 1px solid var(--border);
       }
-      .content { padding: 20px 16px 60px; }
+      .content { padding: 20px 16px 60px; max-width: none; }
+      section { padding: 18px 16px; }
+      table { font-size: 0.86rem; }
+      th, td { padding: 8px 10px; }
     }
 
     @media print {
@@ -557,8 +603,8 @@ headers = {
           <tr><th>Поле</th><th>Обяз.</th><th>Описание</th></tr>
           <tr><td><code>amount</code></td><td>да</td><td>Сумма в валюте операции (строка или число)</td></tr>
           <tr><td><code>currency</code></td><td>да</td><td>Код валюты, напр. <code>KZT</code>, <code>RUB</code></td></tr>
-          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из справочника / договора (напр. <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>, <code>QRKZTIP</code>, <code>MTS</code>, <code>VTB</code>, <code>SberBank</code>, <code>TBank</code>, <code>Ozon</code>)</td></tr>
-          <tr><td><code>cross_border_currency</code></td><td>для MTS, VTB, SberBank, TBank, Ozon</td><td>Куда уходит трансгран: <code>BRL</code> для MTS, VTB и SberBank, <code>UZS</code> для TBank, <code>UZS</code> или <code>TJS</code> для Ozon. Сумма заявки остаётся в <code>currency</code></td></tr>
+          <tr><td><code>payment_system</code></td><td>да</td><td>Имя метода из договора: <code>Sber</code>, <code>SBP</code>, <code>C2C</code>, <code>C2CKZT</code>, <code>QRKZTIP</code>, <code>MTS</code>, <code>VTB</code>, <code>SberBank</code>, <code>TBank</code>, <code>Ozon</code></td></tr>
+          <tr><td><code>cross_border_currency</code></td><td>трансгран</td><td>Гео перевода: <code>BRL</code> (MTS, VTB, SberBank), <code>UZS</code> (TBank / Ozon), <code>TJS</code> (Ozon). Сумма остаётся в <code>currency</code></td></tr>
           <tr><td><code>merchant_order_id</code></td><td>да</td><td>Уникальный ID заказа в вашей системе</td></tr>
           <tr><td><code>callback_url</code></td><td>да</td><td>URL для webhook статусов</td></tr>
           <tr><td><code>success_url</code></td><td>нет</td><td>Редирект при успехе (invoice-режим)</td></tr>
@@ -954,6 +1000,14 @@ headers = {
   </div>
 
   <script>
+    document.querySelectorAll('table').forEach((table) => {
+      if (table.parentElement && table.parentElement.classList.contains('table-scroll')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'table-scroll';
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    });
+
     document.querySelectorAll('pre').forEach((block) => {
       const btn = document.createElement('button');
       btn.className = 'copy-btn';
