@@ -57,9 +57,8 @@ def send_order_webhook(order: ExpressOrder, event: str = "status_changed") -> No
 def try_send_express_payin_callback(pay_in, status_name: str | None = None) -> bool:
     try:
         order = pay_in.express_order
-    except ExpressOrder.DoesNotExist:
-        return False
-    except AttributeError:
+    except Exception:
+        # A missing Express row, or the table before migrate, must leave every other merchant callback alone.
         return False
     mapped = map_payin_status(status_name or (pay_in.status.name if pay_in.status_id else ""))
     fields = ["status", "updated_at"]

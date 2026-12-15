@@ -61,7 +61,6 @@ urlpatterns = [
     path('api/v1/payments/', include('payments.urls', 'payments')),
     path('api/v1/integrations/melbet/', include('payments.integrations.melbet.urls', 'melbet')),
     path('api/v1/integrations/1xbet/', include('payments.integrations.onexbet.urls', 'onexbet')),
-    path('api/v1/', include('payments.integrations.express.urls', 'express')),
     path('api/v1/bot/', include('bots.urls', 'bots')),
     path('api/v1/sms/', include('sms.urls', 'sms')),
     path('api/v1/webhooks/psp/fairpay/', FairpayWebhookView.as_view(), name='webhook-fairpay'),
@@ -97,6 +96,8 @@ urlpatterns = [
     path('api/v1/webhooks/psp/pipay/', PipayWebhookView.as_view(), name='webhook-pipay'),
     path('api/v1/webhooks/psp/fynzah', FynzahWebhookView.as_view(), name='webhook-fynzah-no-slash'),
     path('api/v1/webhooks/psp/fynzah/', FynzahWebhookView.as_view(), name='webhook-fynzah'),
+    # Express paths are checked after every other /api/v1/ route, so those handlers stay in place.
+    path('api/v1/', include('payments.integrations.express.urls', 'express')),
     path('prometheus-X60iSjSJB4PA2mdqDnA1mRBZbmGpapdMpwZ6L29c', include('django_prometheus.urls')),
     path(
         "payment-page-assets/<str:filename>",

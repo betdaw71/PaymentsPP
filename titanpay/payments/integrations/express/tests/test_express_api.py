@@ -6,13 +6,34 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
+from django.urls import Resolver404, resolve
 from rest_framework.test import APIClient
 
 from basics.models import Balance, Language
 from merchant.models import Merchant
 from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
 from payments.integrations.express.signing import dumps_body, sign_webhook
+
+
+class ExpressRoutesLeaveOtherApisTest(SimpleTestCase):
+    def test_existing_routes_still_resolve(self):
+        expected = {
+            "/api/v1/payments/balance/": "payments:merchant-balance",
+            "/api/v1/integrations/melbet/deposit/": "melbet:deposit",
+            "/api/v1/integrations/1xbet/deposit/": "onexbet:deposit",
+            "/api/v1/webhooks/psp/fynzah/": "webhook-fynzah",
+            "/api/v1/bot/check_user/": "bots:bots.views.check_user",
+            "/api/v1/payment_settings/": "express:payment-settings",
+            "/api/v1/exchange/": "express:exchange",
+            "/api/v1/balance/": "express:balance",
+        }
+        for path, name in expected.items():
+            self.assertEqual(resolve(path).view_name, name, path)
+
+    def test_unknown_api_path_is_not_captured_by_express(self):
+        with self.assertRaises(Resolver404):
+            resolve("/api/v1/payments/does-not-exist/")
 
 
 class ExpressSignTest(TestCase):
