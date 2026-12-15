@@ -173,11 +173,10 @@ class RegisterMerchantSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(write_only=True, required=True)
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     password2 = serializers.CharField(write_only=True, required=True)
-    address = serializers.CharField(write_only=True, required=True)
 
     class Meta:
         model = User
-        fields = ('username', 'first_name', 'password', 'password2', 'email', 'address')
+        fields = ('username', 'first_name', 'password', 'password2', 'email')
 
     def validate(self, attrs):
         if attrs['password'] != attrs['password2']:
