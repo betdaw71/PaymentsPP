@@ -19,8 +19,6 @@ const merchantDataBase = {
   password2: "",
   email: "",
   first_name: "",
-
-  // address: null,
 }
 
 
@@ -32,6 +30,34 @@ const teams = ref ([])
 
 const isNewPasswordVisible = ref (false)
 const isConfirmPasswordVisible = ref (false)
+
+const formatApiError = error => {
+  if (!error) {
+    return 'Something went wrong'
+  }
+
+  if (typeof error === 'string') {
+    return error
+  }
+
+  if (error.message) {
+    return error.message
+  }
+
+  if (typeof error === 'object') {
+    const messages = Object.entries (error).flatMap (([field, value]) => {
+      const text = Array.isArray (value) ? value.join (', ') : String (value)
+
+      return `${field}: ${text}`
+    })
+
+    if (messages.length) {
+      return messages.join ('; ')
+    }
+  }
+
+  return 'Something went wrong'
+}
 
 const createUser = () => {
   isLoading.value = true
@@ -55,7 +81,7 @@ const createUser = () => {
       snackbar.value = {
         enabled: true,
         type: 'error',
-        message: error.message,
+        message: formatApiError (error),
       }
       isLoading.value = false
     },
