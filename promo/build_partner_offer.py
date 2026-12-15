@@ -832,6 +832,69 @@ def write_internal():
     wb.save(INTERNAL_XLSX)
 
 
+def write_neutral():
+    """Contact-free copy: logo only, no site, no messenger, no named manager."""
+    text = HTML.read_text()
+    text = text.replace(
+        """        <img src="logo.png" alt="AvaPay" />
+        <div>
+          <h1>AvaPay</h1>
+          <p>Payment Solution · PSP</p>
+        </div>""",
+        '        <img src="logo.png" alt="AvaPay" />',
+    )
+    text = text.replace(
+        """        <strong>Коммерческое предложение</strong>
+        для партнёров<br />
+        promo.avapay.net
+        <a class="pdf-download" href="AvaPay-partner-offer.pdf" download>Скачать PDF</a><a class="pdf-download" href="AvaPay-partner-rates.xlsx" download>Скачать ставки Excel</a>""",
+        """        <strong>Коммерческое предложение</strong>
+        для партнёров""",
+    )
+    text = text.replace(
+        "Офферы разложены по регионам. QR Kaspi стоит первым. Детали подключения и онбординг — через персонального менеджера в Telegram.",
+        "Офферы разложены по регионам. QR Kaspi стоит первым.",
+    )
+    text = text.replace(
+        """        <h3>Онбординг через <span class="hl">@avapay_manager</span> — без веб-форм</h3>
+        <p>Быстрый старт: обсуждение гео, ставок, лимитов и интеграции напрямую с менеджером.</p>
+      </div>
+      <a class="btn" href="https://t.me/avapay_manager" style="background:#fff;color:var(--primary)">Написать в Telegram</a>""",
+        """        <h3>Онбординг без веб-форм</h3>
+        <p>Гео, ставки, лимиты и интеграция согласуются отдельно.</p>
+      </div>""",
+    )
+    text = text.replace(
+        "<li><strong>Онбординг:</strong> персональный менеджер, без веб-форм</li>",
+        "<li><strong>Онбординг:</strong> без веб-форм</li>",
+    )
+    text = text.replace(
+        "<li><strong>Поддержка:</strong> 24/7 по рабочим гео · эскалация через менеджера</li>",
+        "<li><strong>Поддержка:</strong> 24/7 по рабочим гео</li>",
+    )
+    text = text.replace(
+        '        <p class="info-contact">Telegram: @avapay_manager · avapay.net</p>\n',
+        "",
+    )
+    text = text.replace(
+        "<li><span><strong>Напишите менеджеру</strong> в Telegram — укажите гео и тип трафика</span></li>",
+        "<li><span><strong>Согласуйте гео</strong> и тип трафика</span></li>",
+    )
+    text = text.replace(
+        "<p>Напишите менеджеру: укажите страны, объёмы и тип трафика — подготовим индивидуальные условия.</p>\n        <div>\n          <a class=\"btn\" href=\"https://t.me/avapay_manager\">@avapay_manager</a>\n          <a class=\"btn btn-outline\" href=\"https://avapay.net/\">Платформа avapay.net</a>\n        </div>",
+        "<p>Укажите страны, объёмы и тип трафика — условия подключения согласуются отдельно.</p>",
+    )
+    leaked = []
+    for needle in ("t.me", "avapay.net", "promo.avapay", "@avapay", "Telegram", "telegram"):
+        if needle in text:
+            leaked.append(needle)
+    if leaked:
+        raise SystemExit(f"neutral copy still has: {leaked}")
+    out = ROOT / "partner-offer-neutral.html"
+    out.write_text(text)
+    print("neutral", out)
+
+
 def splice():
     text = HTML.read_text()
     start = text.find('    <div class="offer-page offer-page--lead">')
@@ -865,6 +928,7 @@ if __name__ == "__main__":
     splice()
     write_client()
     write_internal()
+    write_neutral()
     print("html", HTML.stat().st_size)
     print("client", CLIENT_XLSX)
     print("internal", INTERNAL_XLSX)
