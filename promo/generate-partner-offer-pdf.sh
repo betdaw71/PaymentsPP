@@ -14,9 +14,19 @@ if [[ -z "$CHROME" || ! -x "$CHROME" ]]; then
   exit 1
 fi
 
-timeout 40 "$CHROME" --headless --disable-gpu --no-pdf-header-footer --no-sandbox \
+rm -rf "${TMPDIR:-/tmp}/chrome-offer-pdf"
+mkdir -p "${TMPDIR:-/tmp}/chrome-crash"
+status=0
+timeout 90 "$CHROME" --headless --disable-gpu --no-pdf-header-footer --no-sandbox \
   --crash-dumps-dir="${TMPDIR:-/tmp}/chrome-crash" \
   --user-data-dir="${TMPDIR:-/tmp}/chrome-offer-pdf" \
-  --print-to-pdf="$OUT" "file://$HTML" || [[ -s "$OUT" ]]
+  --print-to-pdf="$OUT" "file://$HTML" || status=$?
+# Chrome often writes the PDF and then stays on the DevTools port until timeout.
+if [[ $status -eq 124 && -s "$OUT" ]]; then
+  status=0
+fi
+if [[ $status -ne 0 ]]; then
+  exit $status
+fi
 
 echo "Wrote $OUT ($(wc -c <"$OUT" | tr -d ' ') bytes)"

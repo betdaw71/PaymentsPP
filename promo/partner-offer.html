@@ -401,6 +401,7 @@
     .pdf-download {
       display: inline-block;
       margin-top: 10px;
+      margin-right: 14px;
       font-size: 0.85rem;
       font-weight: 600;
       color: var(--primary);
@@ -680,7 +681,24 @@
 
       /* Слайд 1: плотные карточки без внутренних дыр */
       .print-sheet:first-of-type {
+        display: block;
         gap: 3px;
+      }
+
+      .section-head--in-grid {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .rates-card--flow {
+        break-inside: auto;
+        page-break-inside: auto;
+      }
+
+      .rates-card--flow tr,
+      .rates-card--flow thead {
+        break-inside: avoid;
+        page-break-inside: avoid;
       }
 
       .doc-cover--compact .doc-header {
@@ -900,8 +918,8 @@
 
       .rates-card--flow {
         height: auto;
-        break-inside: avoid;
-        page-break-inside: avoid;
+        break-inside: auto;
+        page-break-inside: auto;
       }
 
       .rates-card--flow .rates-table td,
@@ -933,7 +951,7 @@
         <strong>Коммерческое предложение</strong>
         для партнёров<br />
         promo.avapay.net
-        <a class="pdf-download" href="AvaPay-partner-offer.pdf" download>Скачать PDF</a>
+        <a class="pdf-download" href="AvaPay-partner-offer.pdf" download>Скачать PDF</a><a class="pdf-download" href="AvaPay-partner-rates.xlsx" download>Скачать ставки Excel</a>
       </div>
     </header>
 
@@ -942,7 +960,7 @@
       <h2>Условия по приёму и выплатам в ключевых гео</h2>
       <p class="lead">
         AvaPay предлагает стабильные рельсы для pay-in и pay-out: P2P, C2C, QR, CVU, IBAN и локальные методы.
-        Ниже — актуальные офферы по странам. Детали подключения и онбординг — через персонального менеджера в Telegram.
+        Офферы разложены по регионам. QR Kaspi стоит первым. Детали подключения и онбординг — через персонального менеджера в Telegram.
       </p>
     </section>
 
@@ -956,1133 +974,1146 @@
 
     </div>
 
-    <div class="offer-page offer-page--lead">
-      <section class="section-head section-head--in-grid">
-        <p class="section-title">Офферы</p>
-        <h2>Ставки и лимиты по странам</h2>
-      </section>
+    <div class="offer-page offer-page--flow">
 
-      <!-- Kyrgyzstan Local -->
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Центральная Азия и Кавказ</p>
+        <h2>Kaspi, локальные рельсы и банки</h2>
+      </section>
+      
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇿 Казахстан · QR Kaspi</h3>
+          <div class="offer-badges"><span class="badge primary">QR Kaspi · QR ИП</span><span class="badge">KZT</span><span class="badge">VIP / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10,5%</dd></div><div><dt>Лимиты</dt><dd>5 000 – 500 000 KZT</dd></div><div><dt>Метод</dt><dd>QR Kaspi (QR ИП)</dd></div></dl></div>
+            <div class="offer-block"><h4>Условия</h4><dl><div><dt>Трафик</dt><dd>VIP / Trusted, 10+ dep</dd></div><div><dt>Курс</dt><dd>XE + 5%</dd></div><div><dt>Баланс</dt><dd>USDT</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> T+1 · 5 USDT за вывод</p>
+        </div>
+      </article>
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇰🇬 Кыргызстан · Local</h3>
-          <div class="offer-badges">
-            <span class="badge primary">H2H · ELQR · Phone · Card</span>
-            <span class="badge">KGS</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">H2H · ELQR · Phone · Card</span><span class="badge">KGS</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>7% (USDT)</dd></div>
-                <div><dt>Лимиты</dt><dd>500 – 1 000 000 KGS</dd></div>
-                <div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,2% (USDT)</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 1 000 000 KGS</dd></div>
-                <div><dt>Out info</dt><dd>QR, 1–3 чека по сумме</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7% (USDT)</dd></div><div><dt>Лимиты</dt><dd>500 – 1 000 000 KGS</dd></div><div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,2% (USDT)</dd></div><div><dt>Лимиты</dt><dd>5 000 – 1 000 000 KGS</dd></div><div><dt>Out info</dt><dd>QR, 1–3 чека по сумме</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Курс и сеттл</h4>
-            <p>XE + 2% (маржа +2%) · баланс USDT · конверсия ~50% · MID лимиты без ограничений</p>
-          </div>
+          <div class="offer-full"><h4>Курс</h4><p>XE + 2% (маржа +2%) · баланс USDT · конверсия ~50% · MID лимиты без ограничений</p></div>
           <p class="settle-note"><strong>Сеттл:</strong> USDT · 0% · T+0 · от 3 000 USDT</p>
         </div>
       </article>
-
-      <!-- Kazakhstan cross from Kyrgyzstan -->
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇬 Кыргызстан · Bakai</h3>
+          <div class="offer-badges"><span class="badge primary">Bakai Bank</span><span class="badge">KGS</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7,5%</dd></div><div><dt>Метод</dt><dd>P2P Bakai Bank</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Метод</dt><dd>P2P Bakai Bank</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2% · FTD / Trusted</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇬 Кыргызстан · Phone</h3>
+          <div class="offer-badges"><span class="badge primary">KGS Phone</span><span class="badge">KGS</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7%</dd></div><div><dt>Метод</dt><dd>перевод по номеру</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Метод</dt><dd>перевод по номеру</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2%</p>
+        </div>
+      </article>
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇰🇿 Казахстан · Cross (из KG)</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P · Card · Phone</span>
-            <span class="badge">KZT</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">P2P · Card · Phone</span><span class="badge">KZT</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8%</dd></div>
-                <div><dt>Лимиты</dt><dd>3 000 – 250 000 KZT</dd></div>
-                <div><dt>Банки</dt><dd>локальные</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 000 – 150 000 KZT</dd></div>
-                <div><dt>Курс</dt><dd>XE + 5%</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8%</dd></div><div><dt>Лимиты</dt><dd>3 000 – 250 000 KZT</dd></div><div><dt>Банки</dt><dd>локальные</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Лимиты</dt><dd>20 000 – 150 000 KZT</dd></div><div><dt>Курс</dt><dd>XE + 5%</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Формат</h4>
-            <p>P2P Kazakhstan cross from Kyrgyzstan · Card / Phone</p>
-          </div>
+          <div class="offer-full"><h4>Формат</h4><p>P2P Kazakhstan cross from Kyrgyzstan · Card / Phone</p></div>
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · без доп. комиссии за сеттл</p>
         </div>
       </article>
-
-      <!-- Kazakhstan Local -->
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇰🇿 Казахстан · Local</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P · Card · Phone</span>
-            <span class="badge">KZT</span>
-            <span class="badge">FTD / Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">P2P · Card · Phone</span><span class="badge">KZT</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>10%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 000 – 500 000 KZT</dd></div>
-                <div><dt>Банки</dt><dd>локальные</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3%</dd></div>
-                <div><dt>Лимиты</dt><dd>30 000 – 500 000 KZT</dd></div>
-                <div><dt>Курс</dt><dd>XE + 5%</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10%</dd></div><div><dt>Лимиты</dt><dd>20 000 – 500 000 KZT</dd></div><div><dt>Банки</dt><dd>локальные</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3%</dd></div><div><dt>Лимиты</dt><dd>30 000 – 500 000 KZT</dd></div><div><dt>Курс</dt><dd>XE + 5%</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Поддержка</h4>
-            <p>Локальный KZT · Support 24/7 · Card / Phone</p>
-          </div>
+          <div class="offer-full"><h4>Поддержка</h4><p>Локальный KZT · Support 24/7 · Card / Phone</p></div>
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · без доп. комиссии за сеттл</p>
         </div>
       </article>
-
-      <!-- Uzbekistan -->
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇺🇿 Узбекистан</h3>
-          <div class="offer-badges">
-            <span class="badge primary">HUMO · Uzcard</span>
-            <span class="badge">UZS</span>
-            <span class="badge">P2P</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">HUMO · Uzcard</span><span class="badge">UZS</span><span class="badge">P2P</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>7%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 5 000 000 UZS</dd></div>
-                <div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 000 – 45 000 000 UZS</dd></div>
-                <div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7%</dd></div><div><dt>Лимиты</dt><dd>5 000 – 5 000 000 UZS</dd></div><div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Лимиты</dt><dd>10 000 – 45 000 000 UZS</dd></div><div><dt>Методы</dt><dd>HUMO, Uzcard</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Курс</h4>
-            <p>HTX, зелёный стакан, строки 2–8</p>
-          </div>
+          <div class="offer-full"><h4>Курс</h4><p>HTX, зелёный стакан, строки 2–8</p></div>
           <p class="settle-note"><strong>Сеттл:</strong> по согласованию · HUMO / Uzcard</p>
         </div>
       </article>
-
-      <!-- Azerbaijan -->
-      <article class="offer-card">
-        <div class="offer-head">
-          <h3>🇦🇿 Азербайджан</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P</span>
-            <span class="badge">AZN</span>
-            <span class="badge">FTD / STD</span>
-          </div>
-        </div>
-        <div class="offer-body">
-          <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>9%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 5 000 AZN</dd></div>
-                <div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>100 – 1 000 AZN</dd></div>
-                <div><dt>Курс</dt><dd>1,76 fix</dd></div>
-              </dl>
-            </div>
-          </div>
-          <div class="offer-full">
-            <h4>Трафик</h4>
-            <p>Gambling / Betting · FTD / STD</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> комиссия 0% · T+0</p>
-        </div>
-      </article>
-
-      <!-- Tajikistan -->
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇹🇯 Таджикистан</h3>
-          <div class="offer-badges">
-            <span class="badge primary">IBT · Alif · Spitamen</span>
-            <span class="badge">TJS</span>
-            <span class="badge">P2P</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">IBT · Alif · Spitamen</span><span class="badge">TJS</span><span class="badge">P2P</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div>
-                <div><dt>Банки</dt><dd>IBT, DC, Alif…</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div>
-                <div><dt>Банки</dt><dd>те же методы</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div><div><dt>Банки</dt><dd>IBT, DC, Alif…</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Лимиты</dt><dd>150 – 35 000 TJS</dd></div><div><dt>Банки</dt><dd>те же методы</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Методы и курс</h4>
-            <p>IBT, Dushanbe City, Alif, Spitamen, Orionbank, Eskhata · Bybit 2–4 average</p>
-          </div>
+          <div class="offer-full"><h4>Методы и курс</h4><p>IBT, Dushanbe City, Alif, Spitamen, Orionbank, Eskhata · Bybit 2–4 average</p></div>
+          
         </div>
       </article>
-    </div>
-    </section>
-
-    <section class="print-sheet print-sheet--flow">
-    <div class="offer-page offer-page--flow">
-      <section class="section-head section-head--in-grid">
-        <p class="section-title">Европа</p>
-        <h2>EC + EEA · приём и выплаты</h2>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇿 Азербайджан · P2P</h3>
+          <div class="offer-badges"><span class="badge primary">P2P</span><span class="badge">AZN</span><span class="badge">FTD / STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>9%</dd></div><div><dt>Лимиты</dt><dd>10 – 5 000 AZN</dd></div><div><dt>Интеграция</dt><dd>H2H / Redirect</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2,5%</dd></div><div><dt>Лимиты</dt><dd>100 – 1 000 AZN</dd></div><div><dt>Курс</dt><dd>1,76 fix</dd></div></dl></div>
+          </div>
+          <div class="offer-full"><h4>Трафик</h4><p>Gambling / Betting · FTD / STD</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> комиссия 0% · T+0</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇿 Азербайджан · Cards</h3>
+          <div class="offer-badges"><span class="badge primary">Cards</span><span class="badge">AZN</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10,5%</dd></div><div><dt>Метод</dt><dd>Cards</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3%</dd></div><div><dt>Метод</dt><dd>Cards</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5% · T+0</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇿 Азербайджан · банки</h3>
+          <div class="offer-badges"><span class="badge primary">Unibank · Leobank · ABB</span><span class="badge">AZN</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,7%</dd></div><div><dt>Метод</dt><dd>P2P / C2C</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>Банки</dt><dd>Unibank, Leobank, ABB, Bank of Baku</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2%</p>
+        </div>
+      </article>
+      <section class="rates-card rates-card--flow">
+        <h3>Сводка · Центральная Азия и Кавказ</h3>
+        <table class="rates-table">
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇰🇿 QR Kaspi</td><td>10,5%</td><td>—</td><td>T+1 · 5 USDT</td></tr><tr><td>🇰🇬 Local</td><td>7% (USDT)</td><td>3,2% (USDT)</td><td>XE + 2% · T+0 · 0%</td></tr><tr><td>🇰🇬 Bakai</td><td>7,5%</td><td>4,5%</td><td>2%</td></tr><tr><td>🇰🇬 Phone</td><td>7%</td><td>4%</td><td>2%</td></tr><tr><td>🇰🇿 Cross</td><td>8%</td><td>2%</td><td>XE + 5% · T+0</td></tr><tr><td>🇰🇿 Local</td><td>10%</td><td>3%</td><td>XE + 5% · T+0</td></tr><tr><td>🇺🇿 Узбекистан</td><td>7%</td><td>4,5%</td><td>по согласованию</td></tr><tr><td>🇹🇯 Таджикистан</td><td>8,5%</td><td>4,5%</td><td>Bybit 2–4</td></tr><tr><td>🇦🇿 P2P</td><td>9%</td><td>2,5%</td><td>0% · T+0</td></tr><tr><td>🇦🇿 Cards</td><td>10,5%</td><td>3%</td><td>2,5%</td></tr><tr><td>🇦🇿 Банки</td><td>8,7%</td><td>3,5%</td><td>2%</td></tr></tbody>
+        </table>
       </section>
 
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Европа</p>
+        <h2>EC + EEA, локальные методы и карты</h2>
+      </section>
+      
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇪🇺 Open Banking</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Pay-in · PISP · PSD2</span>
-            <span class="badge">EUR</span>
-            <span class="badge">HR · EC + EEA</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Pay-in · PISP · PSD2</span><span class="badge">EUR</span><span class="badge">HR · EC + EEA</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,5%</dd></div>
-                <div><dt>TRX fee</dt><dd>0,50 EUR</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 10 000 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>EUR → IBAN</dt><dd>0%</dd></div>
-                <div><dt>EUR → USDT</dt><dd>1,5% · Kraken</dd></div>
-                <div><dt>Срок</dt><dd>T+1</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>TRX fee</dt><dd>0,50 EUR</dd></div><div><dt>Лимиты</dt><dd>10 – 10 000 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>EUR → IBAN</dt><dd>0%</dd></div><div><dt>EUR → USDT</dt><dd>1,5% · Kraken</dd></div><div><dt>Срок</dt><dd>T+1</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Покрытие</h4>
-            <p>SEPA Instant / Open Banking (PSD2) · 1 636 банков / 28 стран · monthly minimum 3 000 EUR · boarding индивидуально, KYB-пакет</p>
-          </div>
-          <p class="settle-note">Refund fee: 20 EUR за транзакцию · Investigation fee: 100 EUR/час</p>
+          <div class="offer-full"><h4>Покрытие</h4><p>SEPA Instant / Open Banking (PSD2) · 1 636 банков / 28 стран · monthly minimum 3 000 EUR · boarding индивидуально, KYB-пакет</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> Refund 20 EUR · Investigation 100 EUR/час</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇪🇺 Cards / Apple Pay / Google Pay</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Visa / Mastercard</span>
-            <span class="badge">EUR / USD</span>
-            <span class="badge">Trusted only</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Visa / Mastercard</span><span class="badge">EUR / USD</span><span class="badge">Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>EU</dt><dd>7,0% + 0,35 EUR</dd></div>
-                <div><dt>non-EU</dt><dd>7,5% + 0,35 EUR</dd></div>
-                <div><dt>Лимиты</dt><dd>5 – 2 500 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Срок и комиссия</dt><dd>T+3 · 1%</dd></div>
-                <div><dt>Chargeback</dt><dd>100 EUR</dd></div>
-                <div><dt>Refund</dt><dd>10 EUR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>EU</dt><dd>7,3% + 0,60 EUR</dd></div><div><dt>WW</dt><dd>8,3% + 0,60 EUR</dd></div><div><dt>Лимиты</dt><dd>5 – 2 500 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Срок и комиссия</dt><dd>T+3 · 2%</dd></div><div><dt>Chargeback</dt><dd>100 EUR</dd></div><div><dt>Refund</dt><dd>10 EUR</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Лимиты</h4>
-            <p>На карту 5 000 EUR/день · 15 000 EUR/мес · rolling reserve 10% / 180 дней, cap 100 000 EUR · 10 успешных/день · 60/мес · 15 неуспешных/день · 3 уникальные карты/мес · H2H</p>
-          </div>
+          <div class="offer-full"><h4>Лимиты</h4><p>На карту 5 000 EUR/день · 15 000 EUR/мес · rolling reserve 10% / 180 дней, cap 100 000 EUR · H2H</p></div>
+          
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇪🇺 Cards — FTD</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Visa / Mastercard</span>
-            <span class="badge">EUR</span>
-            <span class="badge">FTD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Visa / Mastercard</span><span class="badge">EUR</span><span class="badge">FTD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>WW</dt><dd>9,6% + 0,40 EUR</dd></div>
-                <div><dt>Decline</dt><dd>0,30 EUR</dd></div>
-                <div><dt>Лимиты</dt><dd>6 – 2 200 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Срок и комиссия</dt><dd>T+7 · 1,5%</dd></div>
-                <div><dt>Chargeback</dt><dd>100 EUR</dd></div>
-                <div><dt>Refund</dt><dd>10 EUR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>WW</dt><dd>10,3% + 0,60 EUR</dd></div><div><dt>Decline</dt><dd>0,30 EUR</dd></div><div><dt>Лимиты</dt><dd>6 – 2 200 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Срок и комиссия</dt><dd>T+7 · 2%</dd></div><div><dt>Chargeback</dt><dd>100 EUR</dd></div><div><dt>Refund</dt><dd>10 EUR</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Лимиты</h4>
-            <p>На карту 4 500 EUR/день · 65 000 EUR/мес · 30 000 EUR/нед · rolling reserve 10% / 180 дней · 15 / 60 / 200 транзакций в день / неделю / месяц · H2H</p>
-          </div>
+          <div class="offer-full"><h4>Лимиты</h4><p>На карту 4 500 EUR/день · 65 000 EUR/мес · rolling reserve 10% / 180 дней · H2H</p></div>
+          
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇳🇱 iDEAL</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Local bank transfer</span>
-            <span class="badge">EUR</span>
-            <span class="badge">Trusted / AFF FTD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Local bank transfer</span><span class="badge">EUR</span><span class="badge">Trusted / FTD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Trusted</dt><dd>5,2% + 0,4 EUR</dd></div>
-                <div><dt>AFF FTD</dt><dd>7,7% + 0,4 EUR</dd></div>
-                <div><dt>Лимиты</dt><dd>5 – 5 000 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Срок и комиссия</dt><dd>T+3 · 1%</dd></div>
-                <div><dt>Курс</dt><dd>Kraken</dd></div>
-                <div><dt>Refund</dt><dd>15 EUR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Trusted</dt><dd>5,2% + 0,4 EUR</dd></div><div><dt>FTD</dt><dd>8% + 0,50 EUR</dd></div><div><dt>Лимиты</dt><dd>5 – 5 000 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Срок и комиссия</dt><dd>T+4 · 2%</dd></div><div><dt>Курс</dt><dd>Kraken</dd></div><div><dt>Refund</dt><dd>15 EUR</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Покрытие:</strong> Нидерланды · интеграция Redirect</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> Нидерланды · Redirect</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇧🇪 Bancontact</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Local card / bank</span>
-            <span class="badge">EUR</span>
-            <span class="badge">AFF FTD / Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Local card / bank</span><span class="badge">EUR</span><span class="badge">Trusted / FTD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Trusted</dt><dd>5,7% + 0,4 EUR</dd></div>
-                <div><dt>AFF FTD</dt><dd>7,2% + 0,4 EUR</dd></div>
-                <div><dt>Лимиты</dt><dd>5 – 5 000 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Срок и комиссия</dt><dd>T+3 · 1%</dd></div>
-                <div><dt>Курс</dt><dd>Kraken</dd></div>
-                <div><dt>Refund</dt><dd>15 EUR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Trusted</dt><dd>5,7% + 0,4 EUR</dd></div><div><dt>FTD</dt><dd>8% + 0,50 EUR</dd></div><div><dt>Лимиты</dt><dd>5 – 5 000 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Срок и комиссия</dt><dd>T+4 · 2%</dd></div><div><dt>Курс</dt><dd>Kraken</dd></div><div><dt>Refund</dt><dd>15 EUR</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Покрытие:</strong> Бельгия · интеграция Redirect</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> Бельгия · Redirect</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇪🇺 SEPA Out</h3>
-          <div class="offer-badges">
-            <span class="badge primary">SEPA Credit Transfer</span>
-            <span class="badge">EUR</span>
-            <span class="badge">Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">SEPA Credit Transfer</span><span class="badge">EUR</span><span class="badge">Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>1% + 0,7 EUR</dd></div>
-                <div><dt>Top-up</dt><dd>1%</dd></div>
-                <div><dt>Лимиты</dt><dd>max 5 000 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>0%</dd></div>
-                <div><dt>Срок</dt><dd>T+0</dd></div>
-                <div><dt>Курс</dt><dd>Kraken</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1% + 0,7 EUR</dd></div><div><dt>Top-up</dt><dd>1%</dd></div><div><dt>Лимиты</dt><dd>max 5 000 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>0%</dd></div><div><dt>Срок</dt><dd>T+0</dd></div><div><dt>Курс</dt><dd>Kraken</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Покрытие:</strong> SEPA — EC / EEA, UK, CH и ещё ряд стран · H2H</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> EC / EEA, UK, CH и ещё ряд стран · H2H</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇪🇺 OCT Out</h3>
-          <div class="offer-badges">
-            <span class="badge primary">OCT</span>
-            <span class="badge">EUR</span>
-            <span class="badge">Trusted · WW</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">OCT</span><span class="badge">EUR</span><span class="badge">Trusted · WW</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,5% + 0,6 EUR</dd></div>
-                <div><dt>Top-up</dt><dd>0,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 20 000 EUR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Сеттл</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>0%</dd></div>
-                <div><dt>Срок</dt><dd>T+0</dd></div>
-                <div><dt>Курс</dt><dd>Kraken</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,5% + 0,6 EUR</dd></div><div><dt>Top-up</dt><dd>0,5%</dd></div><div><dt>Лимиты</dt><dd>1 – 20 000 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>0%</dd></div><div><dt>Срок</dt><dd>T+0</dd></div><div><dt>Курс</dt><dd>Kraken</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Покрытие:</strong> WW, с ограничениями по странам и бренду карты · H2H</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> WW, с ограничениями по странам и бренду карты · H2H</p>
         </div>
       </article>
-
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇵🇱 Польша · BLIK</h3>
+          <div class="offer-badges"><span class="badge primary">BLIK</span><span class="badge">PLN</span><span class="badge">FTD / STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>FTD</dt><dd>8% + 2 PLN</dd></div><div><dt>STD</dt><dd>7% + 2 PLN</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Срок</dt><dd>T+4</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> успешные транзакции</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇸🇪 Швеция · Swish</h3>
+          <div class="offer-badges"><span class="badge primary">Swish</span><span class="badge">SEK</span><span class="badge">FTD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>9% + 6 SEK</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Срок</dt><dd>T+4</dd></div></dl></div>
+          </div>
+          
+          
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇹 Австрия · EPS</h3>
+          <div class="offer-badges"><span class="badge primary">EPS</span><span class="badge">EUR</span><span class="badge">FTD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8% + 0,50 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Срок</dt><dd>T+4</dd></div></dl></div>
+          </div>
+          
+          
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇵🇹 Португалия · MB WAY</h3>
+          <div class="offer-badges"><span class="badge primary">MB WAY</span><span class="badge">EUR</span><span class="badge">STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8% + 0,50 EUR</dd></div></dl></div>
+            <div class="offer-block"><h4>Сеттл</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Срок</dt><dd>T+4</dd></div></dl></div>
+          </div>
+          
+          
+        </div>
+      </article>
       <section class="rates-card rates-card--flow">
         <h3>Сводка · Европа</h3>
         <table class="rates-table">
-          <thead>
-            <tr>
-              <th>Метод</th>
-              <th>Направление</th>
-              <th>Комиссия</th>
-              <th>Лимиты</th>
-              <th>Сеттл</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Open Banking / PSD2</strong></td>
-              <td>Pay-in</td>
-              <td>3,5% + 0,50 EUR</td>
-              <td>10 – 10 000 EUR</td>
-              <td>T+1</td>
-            </tr>
-            <tr>
-              <td><strong>Cards / Apple Pay / Google Pay</strong></td>
-              <td>Pay-in</td>
-              <td>7,0% + 0,35 EUR EU · 7,5% + 0,35 EUR non-EU</td>
-              <td>5 – 2 500 EUR</td>
-              <td>T+3 · 1%</td>
-            </tr>
-            <tr>
-              <td><strong>Cards FTD</strong></td>
-              <td>Pay-in</td>
-              <td>9,6% + 0,40 EUR</td>
-              <td>6 – 2 200 EUR</td>
-              <td>T+7 · 1,5%</td>
-            </tr>
-            <tr>
-              <td><strong>iDEAL</strong></td>
-              <td>Pay-in</td>
-              <td>5,2% / 7,7% + 0,4 EUR</td>
-              <td>5 – 5 000 EUR</td>
-              <td>T+3 · 1%</td>
-            </tr>
-            <tr>
-              <td><strong>Bancontact</strong></td>
-              <td>Pay-in</td>
-              <td>5,7% / 7,2% + 0,4 EUR</td>
-              <td>5 – 5 000 EUR</td>
-              <td>T+3 · 1%</td>
-            </tr>
-            <tr>
-              <td><strong>SEPA Out</strong></td>
-              <td>Pay-out</td>
-              <td>1% + 0,7 EUR</td>
-              <td>max 5 000 EUR</td>
-              <td>T+0 · 0%</td>
-            </tr>
-            <tr>
-              <td><strong>OCT Out</strong></td>
-              <td>Pay-out</td>
-              <td>3,5% + 0,6 EUR</td>
-              <td>1 – 20 000 EUR</td>
-              <td>T+0 · 0%</td>
-            </tr>
-          </tbody>
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇪🇺 Open Banking</td><td>3,5% + 0,50 EUR</td><td>—</td><td>T+1 · IBAN 0% / USDT 1,5%</td></tr><tr><td>🇪🇺 Cards Trusted</td><td>7,3% / 8,3% + 0,60 EUR</td><td>—</td><td>T+3 · 2%</td></tr><tr><td>🇪🇺 Cards FTD</td><td>10,3% + 0,60 EUR</td><td>—</td><td>T+7 · 2%</td></tr><tr><td>🇳🇱 iDEAL</td><td>5,2% / 8% + фикс.</td><td>—</td><td>T+4 · 2%</td></tr><tr><td>🇧🇪 Bancontact</td><td>5,7% / 8% + фикс.</td><td>—</td><td>T+4 · 2%</td></tr><tr><td>🇪🇺 SEPA Out</td><td>—</td><td>1% + 0,7 EUR</td><td>T+0 · 0%</td></tr><tr><td>🇪🇺 OCT Out</td><td>—</td><td>3,5% + 0,6 EUR</td><td>T+0 · 0%</td></tr><tr><td>🇵🇱 BLIK</td><td>8% / 7% + 2 PLN</td><td>—</td><td>T+4 · 2%</td></tr><tr><td>🇸🇪 Swish</td><td>9% + 6 SEK</td><td>—</td><td>T+4 · 2%</td></tr><tr><td>🇦🇹 EPS</td><td>8% + 0,50 EUR</td><td>—</td><td>T+4 · 2%</td></tr><tr><td>🇵🇹 MB WAY</td><td>8% + 0,50 EUR</td><td>—</td><td>T+4 · 2%</td></tr></tbody>
         </table>
       </section>
-    </div>
-    </section>
 
-    <section class="print-sheet print-sheet--flow">
-    <div class="offer-page offer-page--flow">
       <section class="section-head section-head--in-grid">
-        <p class="section-title">Международные методы</p>
-        <h2>MENA · LATAM · Eurasia · APAC</h2>
+        <p class="section-title">Ближний Восток и Северная Африка</p>
+        <h2>MENA</h2>
       </section>
-
+      
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇧🇭 Бахрейн</h3>
-          <div class="offer-badges">
-            <span class="badge primary">BenefitPay</span>
-            <span class="badge">BHD</span>
-            <span class="badge">MENA</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">BenefitPay</span><span class="badge">BHD</span><span class="badge">MENA</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 1 000 BHD</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 1 000 BHD</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>1 – 1 000 BHD</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>1 – 1 000 BHD</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% + $5 · курс Binance</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% + $5 · Binance</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇮🇶 Ирак</h3>
-          <div class="offer-badges">
-            <span class="badge primary">IBAN / phone · SuperQi · Zain Cash</span>
-            <span class="badge">MENA</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">IBAN / phone · SuperQi · Zain Cash</span><span class="badge">MENA</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 000 – 2 000 000</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 3 000 000</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>1 000 – 2 000 000</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>5 000 – 3 000 000</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Банки</h4>
-            <p>Al-Rafidain, FIB · валюта лимитов в карточке партнёра не указана</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% · курс Binance</p>
+          <div class="offer-full"><h4>Банки</h4><p>Al-Rafidain, FIB</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% · Binance</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇯🇴 Иордания</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Orange Money</span>
-            <span class="badge">JOD</span>
-            <span class="badge">FTD / STD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Orange Money · CliQ</span><span class="badge">JOD</span><span class="badge">FTD / STD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>1 – 1 000 JOD</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 – 1 000 JOD</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,7%</dd></div><div><dt>Лимиты</dt><dd>1 – 1 000 JOD</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5%</dd></div><div><dt>Лимиты</dt><dd>5 – 1 000 JOD</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% · Binance P2P · Redirect / H2H</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 2% · Binance P2P · Redirect / H2H</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇱🇧 Ливан</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Whish (P2P)</span>
-            <span class="badge">USD</span>
-            <span class="badge">FTD / TTD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Whish (P2P)</span><span class="badge">USD</span><span class="badge">FTD / TTD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>$5 – $1 000</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>$5 – $1 000</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>$5 – $1 000</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>$5 – $1 000</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> USDT · T+0 · 0,5% + $5 · курс USD 1:1 · H2H</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> USDT · T+0 · 0,5% + $5 · USD 1:1 · H2H</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇲🇦 Марокко</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Bank transfer</span>
-            <span class="badge">MAD</span>
-            <span class="badge">FTD + Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Bank transfer</span><span class="badge">MAD</span><span class="badge">FTD + Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 – 5 000 MAD</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>20 – 5 000 MAD</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>9%</dd></div><div><dt>Лимиты</dt><dd>20 – 5 000 MAD</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Лимиты</dt><dd>20 – 5 000 MAD</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Банки</h4>
-            <p>CIH Bank, Al Barid Bank, Societe General, Bank of Africa · H2H</p>
-          </div>
-          <p class="settle-note"><strong>Сеттл:</strong> по запросу · курс Binance</p>
+          <div class="offer-full"><h4>Банки</h4><p>Bank of Africa, Al Barid, CIH, BMCE, Societe General · H2H</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 2,5% · курс Binance</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇸🇦 Саудовская Аравия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Barq Wallet</span>
-            <span class="badge">SAR</span>
-            <span class="badge">FTD / STD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Barq Wallet</span><span class="badge">SAR</span><span class="badge">FTD / STD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 1 000 SAR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 1 500 SAR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>10 – 1 000 SAR</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>10 – 1 500 SAR</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% · Binance P2P</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇸🇾 Сирия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Sham Cash</span>
-            <span class="badge">SYP</span>
-            <span class="badge">FTD / STD</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Sham Cash</span><span class="badge">SYP</span><span class="badge">FTD / STD</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 5 000 SYP</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 5 000 SYP</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>10 – 5 000 SYP</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>10 – 5 000 SYP</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% + $5 · daily rate · Redirect / H2H</p>
         </div>
       </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇪 ОАЭ</h3>
+          <div class="offer-badges"><span class="badge primary">Bank transfer IBAN</span><span class="badge">AED</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>9,7%</dd></div><div><dt>Метод</dt><dd>IBAN</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,5%</dd></div><div><dt>Метод</dt><dd>IBAN</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇩🇿 Алжир</h3>
+          <div class="offer-badges"><span class="badge primary">BaridiMob</span><span class="badge">DZD</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Метод</dt><dd>BaridiMob P2P</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Статус</dt><dd>доступность уточняется</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2% · у поставщика канал временно offline</p>
+        </div>
+      </article>
+      <section class="rates-card rates-card--flow">
+        <h3>Сводка · Ближний Восток и Северная Африка</h3>
+        <table class="rates-table">
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇧🇭 Бахрейн</td><td>8,5%</td><td>4%</td><td>T+0 · 0,5% + $5</td></tr><tr><td>🇮🇶 Ирак</td><td>8,5%</td><td>4%</td><td>T+0 · 0,5%</td></tr><tr><td>🇯🇴 Иордания</td><td>8,7%</td><td>5%</td><td>2%</td></tr><tr><td>🇱🇧 Ливан</td><td>8,5%</td><td>4%</td><td>0,5% + $5</td></tr><tr><td>🇲🇦 Марокко</td><td>9%</td><td>4,5%</td><td>T+0 · 2,5%</td></tr><tr><td>🇸🇦 Саудовская Аравия</td><td>8,5%</td><td>4%</td><td>T+0 · 0,5%</td></tr><tr><td>🇸🇾 Сирия</td><td>8,5%</td><td>4%</td><td>0,5% + $5</td></tr><tr><td>🇦🇪 ОАЭ</td><td>9,7%</td><td>5,5%</td><td>2%</td></tr><tr><td>🇩🇿 Алжир</td><td>8,5%</td><td>4%</td><td>2%</td></tr></tbody>
+        </table>
+      </section>
 
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Африка</p>
+        <h2>Mobile money, кошельки и банковские переводы</h2>
+      </section>
+      
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇧🇯 Бенин</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Методы</dt><dd>MTN, Moov, CELTIS</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇧🇫 Буркина-Фасо</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,1%</dd></div><div><dt>Методы</dt><dd>Moov, Orange</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇨🇩 DRC</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Методы</dt><dd>Orange, Airtel, Africell</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5% · T+5</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇪🇬 Египет</h3>
+          <div class="offer-badges"><span class="badge primary">Кошельки и банки</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7,6%</dd></div><div><dt>Метод</dt><dd>Кошельки и банки</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4% + 6/45 EGP</dd></div><div><dt>Методы</dt><dd>InstaPay, Orange, Vodafone, Etisalat, Fawry · 6 EGP momo, 45 EGP банк</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 4,3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇬🇲 Гамбия</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,5%</dd></div><div><dt>Методы</dt><dd>Afrimoney, Wave, Gamcell, Qcell, Africell</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3,5% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇬🇭 Гана</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5%</dd></div><div><dt>Методы</dt><dd>MTN, AirtelTigo, Telecel, Vodacom</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇨🇮 Кот-д’Ивуар</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,5%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Методы</dt><dd>MTN, Moov, Orange, Wave</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇰🇪 Кения</h3>
+          <div class="offer-badges"><span class="badge primary">M-Pesa / Airtel</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>4,4%</dd></div><div><dt>Метод</dt><dd>M-Pesa / Airtel</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>Методы</dt><dd>M-Pesa, Airtel, банк на выплатах</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇳🇬 Нигерия</h3>
+          <div class="offer-badges"><span class="badge primary">Bank transfer</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Метод</dt><dd>Bank transfer</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,2%</dd></div><div><dt>Методы</dt><dd>PayAttitude, Opay, Palmpay, банк</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇷🇼 Руанда</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Методы</dt><dd>MTN, Airtel</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇸🇳 Сенегал</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,5%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Методы</dt><dd>Orange, Wave, MTN, Yas</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇿🇦 ЮАР</h3>
+          <div class="offer-badges"><span class="badge primary">EFT</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Метод</dt><dd>EFT</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5% + 115 ZAR</dd></div><div><dt>Методы</dt><dd>EFT, все банки</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇹🇿 Танзания</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>5,6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Методы</dt><dd>Tigo, Vodacom, Halotel, Airtel</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇹🇬 Того</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,4%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,5%</dd></div><div><dt>Методы</dt><dd>T-money, Moov</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3,5% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇺🇬 Уганда</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>5,2%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Методы</dt><dd>MTN, Airtel</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇿🇲 Замбия</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,7%</dd></div><div><dt>Методы</dt><dd>Zamtel, Airtel, MTN</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3% · T+3 – T+7</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇸🇱 Сьерра-Леоне</h3>
+          <div class="offer-badges"><span class="badge primary">Orange</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,5%</dd></div><div><dt>Метод</dt><dd>Orange</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,5%</dd></div><div><dt>Методы</dt><dd>Orange</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇨🇲 Камерун</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>5,2%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,7%</dd></div><div><dt>Методы</dt><dd>MTN, Orange</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇱🇷 Либерия</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5%</dd></div><div><dt>Методы</dt><dd>MTN, Orange</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇬🇳 Гвинея</h3>
+          <div class="offer-badges"><span class="badge primary">Mobile Money</span><span class="badge">Африка</span><span class="badge">Gambling / Forex</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>Mobile Money</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Методы</dt><dd>Orange, MTN</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3%</p>
+        </div>
+      </article>
+      <section class="rates-card rates-card--flow">
+        <h3>Сводка · Африка</h3>
+        <table class="rates-table">
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇧🇯 Бенин</td><td>6%</td><td>4,5%</td><td>3% · T+3</td></tr><tr><td>🇧🇫 Буркина-Фасо</td><td>6%</td><td>5,1%</td><td>3% · T+3</td></tr><tr><td>🇨🇩 DRC</td><td>4,5%</td><td>4%</td><td>2,5% · T+5</td></tr><tr><td>🇪🇬 Египет</td><td>7,6%</td><td>4% + 6/45 EGP</td><td>4,3% · T+3</td></tr><tr><td>🇬🇲 Гамбия</td><td>6%</td><td>5,5%</td><td>3,5% · T+3</td></tr><tr><td>🇬🇭 Гана</td><td>6%</td><td>5%</td><td>3% · T+3</td></tr><tr><td>🇨🇮 Кот-д’Ивуар</td><td>6,5%</td><td>6%</td><td>3% · T+3</td></tr><tr><td>🇰🇪 Кения</td><td>4,4%</td><td>3,5%</td><td>3% · T+3</td></tr><tr><td>🇳🇬 Нигерия</td><td>4,5%</td><td>3,2%</td><td>3% · T+3</td></tr><tr><td>🇷🇼 Руанда</td><td>6,6%</td><td>4%</td><td>3% · T+3</td></tr><tr><td>🇸🇳 Сенегал</td><td>6,5%</td><td>6%</td><td>3% · T+3</td></tr><tr><td>🇿🇦 ЮАР</td><td>8,5%</td><td>5% + 115 ZAR</td><td>3% · T+3</td></tr><tr><td>🇹🇿 Танзания</td><td>5,6%</td><td>4%</td><td>3% · T+3</td></tr><tr><td>🇹🇬 Того</td><td>6,4%</td><td>5,5%</td><td>3,5% · T+3</td></tr><tr><td>🇺🇬 Уганда</td><td>5,2%</td><td>4,5%</td><td>3% · T+3</td></tr><tr><td>🇿🇲 Замбия</td><td>6%</td><td>4,7%</td><td>3% · T+3 – T+7</td></tr><tr><td>🇸🇱 Сьерра-Леоне</td><td>6,5%</td><td>5,5%</td><td>3%</td></tr><tr><td>🇨🇲 Камерун</td><td>5,2%</td><td>4,7%</td><td>3%</td></tr><tr><td>🇱🇷 Либерия</td><td>6%</td><td>5%</td><td>2,5%</td></tr><tr><td>🇬🇳 Гвинея</td><td>6%</td><td>6%</td><td>3%</td></tr></tbody>
+        </table>
+      </section>
+
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Латинская Америка</p>
+        <h2>SPEI, CVU, PIX и локальные методы</h2>
+      </section>
+      
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇲🇽 Мексика</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Bank VA / SPEI</span>
-            <span class="badge">MXN</span>
-            <span class="badge">LATAM</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Bank VA / SPEI</span><span class="badge">MXN</span><span class="badge">LATAM</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2,5% + 4 MXN</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 50 000 MXN</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>1,5% + 4 MXN</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 50 000 MXN</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>2,5% + 4 MXN</dd></div><div><dt>Лимиты</dt><dd>10 – 50 000 MXN</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1,5% + 4 MXN</dd></div><div><dt>Лимиты</dt><dd>10 – 50 000 MXN</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> по запросу · daily rate</p>
         </div>
       </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇷 Аргентина</h3>
+          <div class="offer-badges"><span class="badge primary">P2C · CVU / CBU</span><span class="badge">ARS</span><span class="badge">FTD + STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>5,5%</dd></div><div><dt>Лимиты</dt><dd>4 000 – 2 000 000 ARS</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3%</dd></div><div><dt>Лимиты</dt><dd>4 000 – 2 000 000 ARS</dd></div></dl></div>
+          </div>
+          <div class="offer-full"><h4>Условия</h4><p>H2H · ликвидность без лимита · конверсия 85%+</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> 2%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇧🇷 Бразилия · PIX</h3>
+          <div class="offer-badges"><span class="badge primary">PIX</span><span class="badge">BRL</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div><div><dt>Лимиты</dt><dd>R$ 10 – 15 000</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Лимиты</dt><dd>R$ 10 – 15 000</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> USDT · 2% · T+0 · курс Binance spot</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇨🇴 Колумбия</h3>
+          <div class="offer-badges"><span class="badge primary">Nequi / Bank</span><span class="badge">COP</span><span class="badge">FTD / STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Nequi</dt><dd>4,5% + 1 000 COP</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Банк</dt><dd>3% + 3 000 COP</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3%</p>
+        </div>
+      </article>
+      <section class="rates-card rates-card--flow">
+        <h3>Сводка · Латинская Америка</h3>
+        <table class="rates-table">
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇲🇽 Мексика</td><td>2,5% + 4 MXN</td><td>1,5% + 4 MXN</td><td>по запросу</td></tr><tr><td>🇦🇷 Аргентина</td><td>5,5%</td><td>3%</td><td>2%</td></tr><tr><td>🇧🇷 PIX</td><td>4,5%</td><td>2%</td><td>USDT 2% · T+0</td></tr><tr><td>🇨🇴 Колумбия</td><td>4,5% + 1 000 COP</td><td>3% + 3 000 COP</td><td>3%</td></tr></tbody>
+        </table>
+      </section>
 
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Азия, Евразия и Океания</p>
+        <h2>P2P, QR и локальные рельсы</h2>
+      </section>
+      
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇹🇷 Турция</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Havale / IBAN Fast</span>
-            <span class="badge">TRY</span>
-            <span class="badge">Eurasia</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Havale / IBAN Fast</span><span class="badge">TRY</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8,5%</dd></div>
-                <div><dt>Минимум</dt><dd>250</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,5%</dd></div>
-                <div><dt>Ордер</dt><dd>100 000 TRY · 4–10</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Минимум</dt><dd>250</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>Ордер</dt><dd>100 000 TRY · 4–10</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> по запросу · курс XE + 3% / Binance P2P · валюта минимума в карточке не указана</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5% · курс XE + 3% / Binance P2P</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇲🇳 Монголия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">IBAN / QR</span>
-            <span class="badge">MNT</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">IBAN / QR</span><span class="badge">MNT</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>7,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>5 000 – 5 000 000 MNT</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3%</dd></div>
-                <div><dt>Банки</dt><dd>все банки</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8,5%</dd></div><div><dt>Лимиты</dt><dd>5 000 – 5 000 000 MNT</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Банки</dt><dd>Khaan, Arig, Golomt и другие</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · курс XE + 4%</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2% · курс XE + 4%</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇰🇷 Южная Корея</h3>
-          <div class="offer-badges">
-            <span class="badge primary">P2P bank transfer</span>
-            <span class="badge">KRW</span>
-            <span class="badge">STD / Trusted</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">P2P bank transfer</span><span class="badge">KRW</span><span class="badge">FTD / Trusted</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>8%</dd></div>
-                <div><dt>Лимиты</dt><dd>30 000 – 5 000 000 KRW</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>30 000 – 5 000 000 KRW</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>9,5%</dd></div><div><dt>Лимиты</dt><dd>30 000 – 5 000 000 KRW</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5%</dd></div><div><dt>Лимиты</dt><dd>30 000 – 5 000 000 KRW</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · Google USD/KRW + 8% · до 30% FTD · H2H / Redirect</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · курс Google USD/KRW + 10% · H2H / Redirect</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇮🇳 Индия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">UPI / UPI QR · IMPS</span>
-            <span class="badge">INR</span>
-            <span class="badge">FTD / STD / Trust</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">UPI / IMPS</span><span class="badge">INR</span><span class="badge">FTD / STD / Trust</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>7,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>200 – 200 000 INR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4% + 6 INR</dd></div>
-                <div><dt>Лимиты</dt><dd>100 – 200 000 INR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8%</dd></div><div><dt>Лимиты</dt><dd>200 – 200 000 INR</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5% + 6 INR</dd></div><div><dt>Лимиты</dt><dd>100 – 200 000 INR</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · USDT 0,5% · XE + 11 · H2H</p>
         </div>
       </article>
-
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇧🇩 Бангладеш</h3>
+          <div class="offer-badges"><span class="badge primary">bKash · Nagad</span><span class="badge">BDT</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>7,1%</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3,7%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇵🇰 Пакистан</h3>
+          <div class="offer-badges"><span class="badge primary">EasyPaisa · JazzCash</span><span class="badge">PKR</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8%</dd></div><div><dt>Метод</dt><dd>кошельки и банк</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇱🇰 Шри-Ланка</h3>
+          <div class="offer-badges"><span class="badge primary">Банки и кошельки</span><span class="badge">LKR</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10%</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div></dl></div>
+          </div>
+          <div class="offer-full"><h4>Методы</h4><p>Hattan, Commercial, Upay, LOLC, Dialog Finance, Sampath, NDB, Nations Trust</p></div>
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇳🇵 Непал</h3>
+          <div class="offer-badges"><span class="badge primary">eSewa</span><span class="badge">NPR</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10%</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4,5%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇰🇭 Камбоджа</h3>
-          <div class="offer-badges">
-            <span class="badge primary">KHQR (Bakong) / ABA PAY</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">KHQR (Bakong) / ABA PAY</span><span class="badge">APAC</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>6,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 10 000</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3%</dd></div>
-                <div><dt>Лимиты</dt><dd>10 – 10 000</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,5%</dd></div><div><dt>Лимиты</dt><dd>10 – 10 000</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>3%</dd></div><div><dt>Лимиты</dt><dd>10 – 10 000</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> T+0 · daily rate · доступность метода и валюта лимита уточняются</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇮🇩 Индонезия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">QRIS / DANA</span>
-            <span class="badge">IDR</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">QRIS / DANA</span><span class="badge">IDR</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>50 000 – 50 000 000 IDR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2% + 800 IDR</dd></div>
-                <div><dt>Лимиты</dt><dd>50 000 – 50 000 000 IDR</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>Лимиты</dt><dd>50 000 – 50 000 000 IDR</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2% + 800 IDR</dd></div><div><dt>Лимиты</dt><dd>50 000 – 50 000 000 IDR</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> D0 · daily rate</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇱🇦 Лаос</h3>
-          <div class="offer-badges">
-            <span class="badge primary">Bank transfer / QR</span>
-            <span class="badge">LAK</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">Bank transfer / QR</span><span class="badge">LAK</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>6%</dd></div>
-                <div><dt>Метод</dt><dd>перевод или QR</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Метод</dt><dd>банковский перевод</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div><div><dt>Метод</dt><dd>перевод или QR</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Метод</dt><dd>банковский перевод</dd></div></dl></div>
           </div>
-          <div class="offer-full">
-            <h4>Лимиты</h4>
-            <p>100 000 – 50 000 000 LAK · объём сеттла 100 – 20 000 USDT</p>
-          </div>
+          <div class="offer-full"><h4>Лимиты</h4><p>100 000 – 50 000 000 LAK · объём сеттла 100 – 20 000 USDT</p></div>
           <p class="settle-note"><strong>Сеттл:</strong> D0 · курс USDT в день сеттла</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇲🇾 Малайзия</h3>
-          <div class="offer-badges">
-            <span class="badge primary">DuitNow</span>
-            <span class="badge">MYR</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">DuitNow</span><span class="badge">MYR</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>3,5%</dd></div>
-                <div><dt>Депозит</dt><dd>RM 20 – 49 999</dd></div>
-                <div><dt>QR</dt><dd>RM 20 – 4 999</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2%</dd></div>
-                <div><dt>Лимиты</dt><dd>RM 50 – 4 999</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>3,5%</dd></div><div><dt>Депозит</dt><dd>RM 20 – 49 999</dd></div><div><dt>QR</dt><dd>RM 20 – 4 999</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2%</dd></div><div><dt>Лимиты</dt><dd>RM 50 – 4 999</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> по запросу · daily rate</p>
         </div>
       </article>
-
       <article class="offer-card">
         <div class="offer-head">
-          <h3>🇵🇭 Филиппины</h3>
-          <div class="offer-badges">
-            <span class="badge primary">GCash / USDT</span>
-            <span class="badge">PHP</span>
-            <span class="badge">APAC</span>
-          </div>
+          <h3>🇵🇭 Филиппины · GCash</h3>
+          <div class="offer-badges"><span class="badge primary">GCash / USDT</span><span class="badge">PHP</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>4%</dd></div>
-                <div><dt>Лимиты</dt><dd>100 – 50 000 PHP</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>1,5% + 5 PHP</dd></div>
-                <div><dt>Лимиты</dt><dd>100 – 50 000 PHP</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>4%</dd></div><div><dt>Лимиты</dt><dd>100 – 50 000 PHP</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1,5% + 5 PHP</dd></div><div><dt>Лимиты</dt><dd>100 – 50 000 PHP</dd></div></dl></div>
           </div>
-          <p class="settle-note"><strong>Сеттл:</strong> T+0 · daily rate · success rate 80–88% · callback API</p>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> T+0 · 0,5% · success rate 80–88% · callback API</p>
         </div>
       </article>
-
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇵🇭 Филиппины · GCash Intent</h3>
+          <div class="offer-badges"><span class="badge primary">GCash Intent</span><span class="badge">PHP</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6%</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1,5%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇵🇭 Филиппины · Maya</h3>
+          <div class="offer-badges"><span class="badge primary">Maya</span><span class="badge">PHP</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>3,3%</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1,7%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 0,5%</p>
+        </div>
+      </article>
       <article class="offer-card">
         <div class="offer-head">
           <h3>🇻🇳 Вьетнам</h3>
-          <div class="offer-badges">
-            <span class="badge primary">VietQR / MoMo</span>
-            <span class="badge">VND</span>
-            <span class="badge">APAC</span>
-          </div>
+          <div class="offer-badges"><span class="badge primary">VietQR / MoMo</span><span class="badge">VND</span></div>
         </div>
         <div class="offer-body">
           <div class="offer-grid">
-            <div class="offer-block">
-              <h4>Вход (pay-in)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>2,5%</dd></div>
-                <div><dt>Лимиты</dt><dd>200 000 – 200 000 000 VND</dd></div>
-              </dl>
-            </div>
-            <div class="offer-block">
-              <h4>Выплаты (pay-out)</h4>
-              <dl>
-                <div><dt>Комиссия</dt><dd>1%</dd></div>
-                <div><dt>Лимиты</dt><dd>200 000 – 200 000 000 VND</dd></div>
-              </dl>
-            </div>
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>2,5%</dd></div><div><dt>Лимиты</dt><dd>200 000 – 200 000 000 VND</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>1%</dd></div><div><dt>Лимиты</dt><dd>200 000 – 200 000 000 VND</dd></div></dl></div>
           </div>
+          
           <p class="settle-note"><strong>Сеттл:</strong> D0 · daily rate</p>
         </div>
       </article>
-
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇹🇭 Таиланд</h3>
+          <div class="offer-badges"><span class="badge primary">Bank / Prompt QR</span><span class="badge">THB</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6,2%</dd></div><div><dt>Статус</dt><dd>доступность уточняется</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>2,8%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2% · у поставщика канал временно offline</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇦🇺 Австралия</h3>
+          <div class="offer-badges"><span class="badge primary">PayID</span><span class="badge">AUD</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>10,2%</dd></div><div><dt>KYC</dt><dd>доп. KYC плательщика не требуется</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5%</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5%</p>
+        </div>
+      </article>
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇳🇿 Новая Зеландия</h3>
+          <div class="offer-badges"><span class="badge primary">Bank transfer</span><span class="badge">NZD</span><span class="badge">FTD / STD</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>8% + 5 NZD</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>5,5% + 5 NZD</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 3,2%</p>
+        </div>
+      </article>
       <section class="rates-card rates-card--flow">
-        <h3>Сводка · международные методы</h3>
+        <h3>Сводка · Азия, Евразия и Океания</h3>
         <table class="rates-table">
-          <thead>
-            <tr>
-              <th>Гео</th>
-              <th>Pay-in</th>
-              <th>Pay-out</th>
-              <th>Сеттл</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td><strong>🇧🇭 Бахрейн · BenefitPay</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5% + $5</td></tr>
-            <tr><td><strong>🇮🇶 Ирак · SuperQi / Zain Cash</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5%</td></tr>
-            <tr><td><strong>🇯🇴 Иордания · Orange Money</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5%</td></tr>
-            <tr><td><strong>🇱🇧 Ливан · Whish</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5% + $5</td></tr>
-            <tr><td><strong>🇲🇦 Марокко · Bank transfer</strong></td><td>8,5%</td><td>4%</td><td>по запросу</td></tr>
-            <tr><td><strong>🇸🇦 Саудовская Аравия · Barq</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5%</td></tr>
-            <tr><td><strong>🇸🇾 Сирия · Sham Cash</strong></td><td>8,5%</td><td>4%</td><td>T+0 · 0,5% + $5</td></tr>
-            <tr><td><strong>🇲🇽 Мексика · SPEI</strong></td><td>2,5% + 4 MXN</td><td>1,5% + 4 MXN</td><td>по запросу</td></tr>
-            <tr><td><strong>🇹🇷 Турция · Havale</strong></td><td>8,5%</td><td>3,5%</td><td>по запросу</td></tr>
-            <tr><td><strong>🇲🇳 Монголия · IBAN / QR</strong></td><td>7,5%</td><td>3%</td><td>T+0</td></tr>
-            <tr><td><strong>🇰🇷 Корея · P2P</strong></td><td>8%</td><td>4%</td><td>T+0</td></tr>
-            <tr><td><strong>🇮🇳 Индия · UPI / IMPS</strong></td><td>7,5%</td><td>4% + 6 INR</td><td>USDT 0,5%</td></tr>
-            <tr><td><strong>🇰🇭 Камбоджа · KHQR</strong></td><td>6,5%</td><td>3%</td><td>T+0</td></tr>
-            <tr><td><strong>🇮🇩 Индонезия · QRIS / DANA</strong></td><td>3,5%</td><td>2% + 800 IDR</td><td>D0</td></tr>
-            <tr><td><strong>🇱🇦 Лаос · QR / перевод</strong></td><td>6%</td><td>4%</td><td>D0</td></tr>
-            <tr><td><strong>🇲🇾 Малайзия · DuitNow</strong></td><td>3,5%</td><td>2%</td><td>по запросу</td></tr>
-            <tr><td><strong>🇵🇭 Филиппины · GCash</strong></td><td>4%</td><td>1,5% + 5 PHP</td><td>T+0</td></tr>
-            <tr><td><strong>🇻🇳 Вьетнам · VietQR / MoMo</strong></td><td>2,5%</td><td>1%</td><td>D0</td></tr>
-          </tbody>
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇹🇷 Турция</td><td>8,5%</td><td>3,5%</td><td>2,5%</td></tr><tr><td>🇲🇳 Монголия</td><td>8,5%</td><td>4%</td><td>2%</td></tr><tr><td>🇰🇷 Корея</td><td>9,5%</td><td>5%</td><td>Google + 10%</td></tr><tr><td>🇮🇳 Индия</td><td>8%</td><td>4,5% + 6 INR</td><td>USDT 0,5%</td></tr><tr><td>🇧🇩 Бангладеш</td><td>7,1%</td><td>3,7%</td><td>0,5%</td></tr><tr><td>🇵🇰 Пакистан</td><td>8%</td><td>4%</td><td>0,5%</td></tr><tr><td>🇱🇰 Шри-Ланка</td><td>10%</td><td>4,5%</td><td>0,5%</td></tr><tr><td>🇳🇵 Непал</td><td>10%</td><td>4,5%</td><td>0,5%</td></tr><tr><td>🇰🇭 Камбоджа</td><td>6,5%</td><td>3%</td><td>T+0</td></tr><tr><td>🇮🇩 Индонезия</td><td>3,5%</td><td>2% + 800 IDR</td><td>D0</td></tr><tr><td>🇱🇦 Лаос</td><td>6%</td><td>4%</td><td>D0</td></tr><tr><td>🇲🇾 Малайзия</td><td>3,5%</td><td>2%</td><td>по запросу</td></tr><tr><td>🇵🇭 GCash</td><td>4%</td><td>1,5% + 5 PHP</td><td>0,5%</td></tr><tr><td>🇵🇭 Intent</td><td>6%</td><td>1,5%</td><td>0,5%</td></tr><tr><td>🇵🇭 Maya</td><td>3,3%</td><td>1,7%</td><td>0,5%</td></tr><tr><td>🇻🇳 Вьетнам</td><td>2,5%</td><td>1%</td><td>D0</td></tr><tr><td>🇹🇭 Таиланд</td><td>6,2%</td><td>2,8%</td><td>2%</td></tr><tr><td>🇦🇺 Австралия</td><td>10,2%</td><td>5%</td><td>2,5%</td></tr><tr><td>🇳🇿 Новая Зеландия</td><td>8% + 5 NZD</td><td>5,5% + 5 NZD</td><td>3,2%</td></tr></tbody>
+        </table>
+      </section>
+
+      <section class="section-head section-head--in-grid">
+        <p class="section-title">Северная Америка</p>
+        <h2>Interac</h2>
+      </section>
+      
+      <article class="offer-card">
+        <div class="offer-head">
+          <h3>🇨🇦 Канада</h3>
+          <div class="offer-badges"><span class="badge primary">Interac</span><span class="badge">CAD</span><span class="badge">FTD / Trusted</span></div>
+        </div>
+        <div class="offer-body">
+          <div class="offer-grid">
+            <div class="offer-block"><h4>Вход (pay-in)</h4><dl><div><dt>Комиссия</dt><dd>6% + 1 CAD</dd></div><div><dt>Условие</dt><dd>фикс. за успех</dd></div></dl></div>
+            <div class="offer-block"><h4>Выплаты (pay-out)</h4><dl><div><dt>Комиссия</dt><dd>4 CAD</dd></div></dl></div>
+          </div>
+          
+          <p class="settle-note"><strong>Сеттл:</strong> 2,5%</p>
+        </div>
+      </article>
+      <section class="rates-card rates-card--flow">
+        <h3>Сводка · Северная Америка</h3>
+        <table class="rates-table">
+          <thead><tr><th>Гео</th><th>Pay-in</th><th>Pay-out</th><th>Сеттл</th></tr></thead>
+          <tbody><tr><td>🇨🇦 Канада</td><td>6% + 1 CAD</td><td>4 CAD</td><td>2,5%</td></tr></tbody>
         </table>
       </section>
     </div>
@@ -2114,58 +2145,6 @@
           <li><span><strong>Запустите трафик</strong> — сеттл по условиям гео, поддержка 24/7</span></li>
         </ol>
       </aside>
-
-      <section class="rates-card">
-        <h3>Сводка ставок по гео</h3>
-        <table class="rates-table">
-          <thead>
-            <tr>
-              <th>Гео</th>
-              <th>Pay-in</th>
-              <th>Pay-out</th>
-              <th>Курс / сеттл</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>🇰🇬 Кыргызстан · Local</strong></td>
-              <td>7% (USDT)</td>
-              <td>3,2% (USDT)</td>
-              <td>XE + 2% · T+0 USDT</td>
-            </tr>
-            <tr>
-              <td><strong>🇰🇿 Казахстан · Cross</strong></td>
-              <td>8%</td>
-              <td>2%</td>
-              <td>XE + 5% · T+0</td>
-            </tr>
-            <tr>
-              <td><strong>🇰🇿 Казахстан · Local</strong></td>
-              <td>10%</td>
-              <td>3%</td>
-              <td>XE + 5% · T+0</td>
-            </tr>
-            <tr>
-              <td><strong>🇺🇿 Узбекистан</strong></td>
-              <td>7%</td>
-              <td>4,5%</td>
-              <td>HTX 2–8 · HUMO / Uzcard</td>
-            </tr>
-            <tr>
-              <td><strong>🇦🇿 Азербайджан</strong></td>
-              <td>9%</td>
-              <td>2,5%</td>
-              <td>1,76 fix · T+0 · 0%</td>
-            </tr>
-            <tr>
-              <td><strong>🇹🇯 Таджикистан</strong></td>
-              <td>8,5%</td>
-              <td>4,5%</td>
-              <td>Bybit 2–4 avg · TJS</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
 
       <section class="footer-cta">
         <h2>Готовы подключить гео?</h2>
