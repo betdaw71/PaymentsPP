@@ -356,7 +356,15 @@
       }
       .content { padding: 20px 16px 60px; max-width: none; }
       section { padding: 18px 16px; }
-      table { font-size: 0.86rem; }
+      table {
+        table-layout: auto;
+        min-width: 560px;
+        font-size: 0.86rem;
+      }
+      th:first-child,
+      td:first-child,
+      th:nth-child(2),
+      td:nth-child(2) { width: auto; }
       th, td { padding: 8px 10px; }
     }
 
