@@ -19,8 +19,9 @@ class PipayMappingTests(SimpleTestCase):
         self.assertEqual(pipay_method_for("VTB", "BRL"), ("m2vbrl", "vtb"))
         self.assertEqual(pipay_method_for("SberBank", "BRL"), ("m2cbrl", "sber"))
         self.assertEqual(pipay_method_for("TBank", "UZS"), ("m2tbank", "tbank"))
-        self.assertEqual(pipay_method_for("Ozon", "UZS"), ("ozonsbp", "ozon"))
         self.assertEqual(pipay_method_for("Ozon", "TJS"), ("m2ontjs", "ozon"))
+        self.assertEqual(pipay_method_for("Ozon", "UZS"), ("m2onuzs", "ozon"))
+        self.assertEqual(pipay_method_for("Ozon", "VND"), ("ozonsbp", "ozon"))
         self.assertIsNone(pipay_method_for("TBank", "TJS"))
         self.assertIsNone(pipay_method_for("SberBank", "UZS"))
 

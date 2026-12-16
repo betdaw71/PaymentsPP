@@ -23,6 +23,7 @@ GEO_COUNTRY = {
     "TJS": "Tajikistan",
     "UZS": "Uzbekistan",
     "BRL": "Brazil",
+    "VND": "Vietnam",
 }
 
 
@@ -164,6 +165,13 @@ def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Brazil",
+            }
+        if geo == "VND":
+            return {
+                "credentials": "+84" + order_id[:9],
+                "bank_name": bank,
+                "recipient_name": "Test Recipient",
+                "recipient_country": "Vietnam",
             }
         return {
             "credentials": "+992" + order_id[:9],
