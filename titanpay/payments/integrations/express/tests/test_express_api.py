@@ -108,6 +108,19 @@ class ExpressApiTest(TestCase):
             cross_border_currency="UZS",
             active=True,
         )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="rub-psb",
+            currency="RUB",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("150000"),
+            total_fee=Decimal("11"),
+            usdt_rate=Decimal("100"),
+            kind=ExpressMethod.KIND_TRANSGRAN,
+            payment_system_name="PSB",
+            cross_border_currency="TJS",
+            active=True,
+        )
         self.client = APIClient()
         self.headers = {"HTTP_AUTHORIZATION": "Bearer bearer-test-token"}
 
@@ -118,11 +131,13 @@ class ExpressApiTest(TestCase):
         self.assertIn("rub-sbp", codes)
         self.assertIn("rub-ozon", codes)
         self.assertIn("rub-tbank", codes)
+        self.assertIn("rub-psb", codes)
         self.assertEqual(codes["rub-sbp"]["currency"], "RUB")
         self.assertEqual(codes["rub-sbp"]["total_fee"], "10")
         self.assertFalse(codes["rub-sbp"]["receipt_required"])
         self.assertEqual(codes["rub-ozon"]["total_fee"], "13")
         self.assertEqual(codes["rub-tbank"]["total_fee"], "11.5")
+        self.assertEqual(codes["rub-psb"]["total_fee"], "11")
         balance = self.client.get("/api/v1/balance/", **self.headers)
         self.assertEqual(balance.json()["available_balance"], "123.45")
         denied = self.client.get("/api/v1/balance/")
@@ -177,6 +192,38 @@ class ExpressApiTest(TestCase):
         self.assertEqual(pipay_method_for(tbank_method.payment_system_name, tbank_method.cross_border_currency), ("m2tbank", "tbank"))
         self.assertEqual(recipient_country_for(ozon_method), "Uzbekistan")
         self.assertEqual(recipient_country_for(tbank_method), "Uzbekistan")
+
+    @patch("payments.integrations.express.callbacks.send_order_webhook")
+    def test_psb_test_order_is_tajikistan_transgran(self, _webhook):
+        order_id = "cccccccccccccccccccccccccccccccc"
+        created = self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": order_id,
+                "payment_settings": "rub-psb",
+                "needed_amount": "5000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(created.status_code, 200)
+        body = created.json()
+        self.assertEqual(body["status"], "payment_wait")
+        self.assertEqual(body["bank_name"], "PSB")
+        self.assertEqual(body["recipient_country"], "Tajikistan")
+        self.assertTrue(body["credentials"].startswith("+992"))
+
+        from payments.integrations.express.models import ExpressMethod
+        from payments.integrations.express.services import recipient_country_for
+        from trade.routing.ps_names import transgran_ps_names
+
+        method = ExpressMethod.objects.get(config=self.config, code="rub-psb")
+        self.assertEqual(method.payment_system_name, "PSB")
+        self.assertEqual(method.cross_border_currency, "TJS")
+        self.assertEqual(recipient_country_for(method), "Tajikistan")
+        self.assertIn("PSB", transgran_ps_names())
 
     @patch("payments.integrations.express.callbacks.send_order_webhook")
     def test_test_order_is_idempotent_and_cancelable(self, _webhook):

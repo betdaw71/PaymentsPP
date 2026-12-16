@@ -38,10 +38,11 @@ DEFAULT_PASSWORD = os.environ.get("EXPRESS_MERCHANT_PASSWORD", "Express_Merchant
 BEARER = os.environ.get("EXPRESS_BEARER_TOKEN", "OhivSjzJNObuq7bqCM-CmkUfbYHKZOsYneeXq_rc3aw")
 SIGN_SECRET = os.environ.get("EXPRESS_WEBHOOK_SECRET", "93af69d585508456d51e3fef478acf38a3ef34f63ce468885a140c71ce1f2012")
 
-# Express merchant rates on PiPay corridors (also MerchantSolution.mdr_in).
+# Express merchant rates (also MerchantSolution.mdr_in).
 EXPRESS_MDR = {
     "TBank": Decimal("11.5"),
     "Ozon": Decimal("13"),
+    "PSB": Decimal("11"),
 }
 
 METHODS = (
@@ -95,9 +96,20 @@ METHODS = (
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["Ozon"],
     },
+    {
+        "code": "rub-psb",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "PSB",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["PSB"],
+    },
 )
 
 PIPAY_PS_NAMES = ("Ozon", "TBank")
+HUMAN_PS_NAMES = ("PSB",)
 PS_FIELDS = {
     "phone": {"regex": r"^.+$", "pattern": "phone"},
     "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
@@ -145,8 +157,8 @@ def _ensure_ps(currency: Currency, name: str) -> PaymentSystem:
     return ps
 
 
-def _wire_pipay_solutions(merchant: Merchant) -> None:
-    """Ozon / TBank → PiPay cascade (shop must already be first in RoutingCascade)."""
+def _wire_solutions(merchant: Merchant) -> None:
+    """Ozon/TBank → PiPay; PSB → human trader mnotka (shell_setup_mnotka_psb.py)."""
     from payments.pipay_client import pipay_trader_username
 
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
@@ -157,7 +169,7 @@ def _wire_pipay_solutions(merchant: Merchant) -> None:
         "min_limit_out": Decimal("1000"),
         "max_limit_out": Decimal("150000"),
     }
-    for name in PIPAY_PS_NAMES:
+    for name in (*PIPAY_PS_NAMES, *HUMAN_PS_NAMES):
         ps = _ensure_ps(currency, name)
         rate = EXPRESS_MDR[name]
         ensure_merchant_solution(
@@ -178,6 +190,10 @@ def _wire_pipay_solutions(merchant: Merchant) -> None:
         print(f"  ~ PiPay trader {trader_name} present — Ozon/TBank go through the shop")
     else:
         print(f"  ! PiPay trader {trader_name} missing — run shell_setup_pipay.py with APPLY=1")
+    if Trader.objects.filter(user__username="mnotka").exists():
+        print("  ~ trader mnotka present — PSB cascade is human-only")
+    else:
+        print("  ! trader mnotka missing — run shell_setup_mnotka_psb.py with APPLY=1")
 
 
 @transaction.atomic
@@ -230,7 +246,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
         config.save(update_fields=["bearer_token", "webhook_secret", "active", "updated_at"])
         print("  ~ express credentials refreshed")
 
-    _wire_pipay_solutions(merchant)
+    _wire_solutions(merchant)
 
     for row in METHODS:
         method, made = ExpressMethod.objects.update_or_create(
@@ -253,8 +269,8 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("Отмена заявки: включена")
     print("Подпись вебхука: Заголовок SIGN")
     print(
-        "PiPay methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
-        "rub-transgran-tjs (Ozon/TJS 13%)"
+        "Methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
+        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 11% → mnotka)"
     )
     print(f"Логин кабинета: {MERCHANT_USERNAME}")
     print(f"Пароль кабинета: {password}")

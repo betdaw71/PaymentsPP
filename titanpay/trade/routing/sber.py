@@ -215,6 +215,12 @@ class SberRouting:
                     | Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")
                 )
+            elif ps_name == "PSB":
+                # Трансгран ПСБ → таджикские банки: карта и/или телефон.
+                available_details = details_base.filter(
+                    Q(phone__isnull=False) & ~Q(phone="")
+                    | Q(card_number__isnull=False) & ~Q(card_number="")
+                )
             else:
                 available_details = details_base.exclude(
                     card_number__isnull=True

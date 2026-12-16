@@ -39,7 +39,7 @@ def transgran_ps_names() -> set[str]:
     """Банки трансграна: тот же H2H-роутинг, что у C2C."""
     raw = getattr(settings, "TRANSGRAN_PS_NAMES", None)
     if raw is None:
-        raw = "MTS,VTB,SberBank,TBank,Ozon"
+        raw = "MTS,VTB,SberBank,TBank,Ozon,PSB"
     if isinstance(raw, (list, tuple, set)):
         parts = [str(p) for p in raw]
     else:
