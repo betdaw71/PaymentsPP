@@ -49,6 +49,8 @@ class ExpressMethod(models.Model):
     receipt_required = models.BooleanField(default=False)
     kind = models.CharField(max_length=32, choices=KIND_CHOICES, default=KIND_CARD)
     payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    # PiPay geo for transgran banks (UZS / TJS / BRL). Empty for local card/SBP.
+    cross_border_currency = models.CharField(max_length=8, blank=True, default="")
     active = models.BooleanField(default=True)
 
     class Meta:

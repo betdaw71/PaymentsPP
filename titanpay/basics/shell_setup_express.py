@@ -13,19 +13,25 @@ Express ходит на https://api.avapay.net :
 Заголовок: Authorization: Bearer <токен>
 Вебхук к ним: тело как Python json.dumps, заголовок SIGN.
 
+Методы Ozon / TBank идут на PiPay (payment_system Ozon|TBank + cross_border_currency).
+Сначала поднимите шоп: shell_setup_pipay.py с APPLY=1.
+
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_express.py
 """
 from __future__ import annotations
 
+import datetime
 import os
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import transaction
 
-from basics.models import Balance, Language
+from basics.models import Balance, Currency, Language, PaymentSystem, TrafficType
+from basics.shell_merchant_solution import ensure_merchant_solution
 from merchant.models import Merchant
 from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
+from payments.pipay_client import MERCHANT_MDR
 from trade.models import Address
 
 MERCHANT_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express")
@@ -39,6 +45,7 @@ METHODS = (
         "currency": "RUB",
         "kind": ExpressMethod.KIND_CARD,
         "payment_system_name": "C2C",
+        "cross_border_currency": "",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
         "total_fee": Decimal("8"),
@@ -48,20 +55,51 @@ METHODS = (
         "currency": "RUB",
         "kind": ExpressMethod.KIND_SBP,
         "payment_system_name": "SBP",
+        "cross_border_currency": "",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
         "total_fee": Decimal("8"),
+    },
+    {
+        "code": "rub-ozon",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Ozon",
+        "cross_border_currency": "UZS",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": Decimal("8.5"),
+    },
+    {
+        "code": "rub-tbank",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "TBank",
+        "cross_border_currency": "UZS",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": Decimal("8.5"),
     },
     {
         "code": "rub-transgran-tjs",
         "currency": "RUB",
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "Ozon",
+        "cross_border_currency": "TJS",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
         "total_fee": Decimal("8.5"),
     },
 )
+
+PIPAY_PS_NAMES = ("Ozon", "TBank")
+PS_FIELDS = {
+    "phone": {"regex": r"^.+$", "pattern": "phone"},
+    "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
+    "owner": {"regex": r"^.+$", "pattern": "holder"},
+    "bank": {"regex": r"^.+$", "pattern": "bank"},
+    "payment_form_url": {"regex": r"^https?://.+$", "pattern": "url"},
+}
 
 
 def _deposit_address(username: str) -> str:
@@ -74,6 +112,65 @@ def _deposit_address(username: str) -> str:
     except Exception as exc:
         print(f"  ! crypto service unavailable ({exc}); placeholder address")
     return f"express_{username}"
+
+
+def _ensure_ps(currency: Currency, name: str) -> PaymentSystem:
+    ps = PaymentSystem.objects.filter(name=name, currency=currency).first()
+    defaults = {
+        "usdt_exchange_rate": Decimal("100"),
+        "expired_time_in": datetime.timedelta(minutes=15),
+        "arbitrage_time_in": datetime.timedelta(minutes=30),
+        "auto_close_amount": Decimal("-1"),
+        "expired_time_out": datetime.timedelta(minutes=15),
+        "confirm_time_out": datetime.timedelta(minutes=15),
+        "constrain_time_out": datetime.timedelta(hours=4),
+        "in_on": True,
+        "out_on": False,
+        "sbp_compatible": True,
+        "required_fields": PS_FIELDS,
+    }
+    if ps is None:
+        ps = PaymentSystem.objects.create(name=name, currency=currency, **defaults)
+        print(f"  + PaymentSystem {name}")
+        return ps
+    ps.in_on = True
+    ps.required_fields = PS_FIELDS
+    ps.save(update_fields=["in_on", "required_fields"])
+    print(f"  ~ PaymentSystem {name}")
+    return ps
+
+
+def _wire_pipay_solutions(merchant: Merchant) -> None:
+    """Ozon / TBank → PiPay cascade (shop must already be first in RoutingCascade)."""
+    from payments.pipay_client import pipay_trader_username
+
+    traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
+    currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+    limits = {
+        "min_limit_in": Decimal("1000"),
+        "max_limit_in": Decimal("150000"),
+        "min_limit_out": Decimal("1000"),
+        "max_limit_out": Decimal("150000"),
+    }
+    for name in PIPAY_PS_NAMES:
+        ps = _ensure_ps(currency, name)
+        ensure_merchant_solution(
+            merchant,
+            ps,
+            traffic,
+            overwrite_limits=True,
+            overwrite_mdr=True,
+            limits=limits,
+            mdr_in=MERCHANT_MDR,
+            mdr_out=MERCHANT_MDR,
+        )
+    trader_name = pipay_trader_username()
+    from basics.models import Trader
+
+    if Trader.objects.filter(user__username=trader_name).exists():
+        print(f"  ~ PiPay trader {trader_name} present — Ozon/TBank go through the shop")
+    else:
+        print(f"  ! PiPay trader {trader_name} missing — run shell_setup_pipay.py with APPLY=1")
 
 
 @transaction.atomic
@@ -126,13 +223,19 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
         config.save(update_fields=["bearer_token", "webhook_secret", "active", "updated_at"])
         print("  ~ express credentials refreshed")
 
+    _wire_pipay_solutions(merchant)
+
     for row in METHODS:
         method, made = ExpressMethod.objects.update_or_create(
             config=config,
             code=row["code"],
             defaults={**row, "usdt_rate": Decimal("100"), "receipt_required": False, "active": True},
         )
-        print(f"  {'+' if made else '~'} method {method.code} fee {method.total_fee}%")
+        geo = method.cross_border_currency or "-"
+        print(
+            f"  {'+' if made else '~'} method {method.code} "
+            f"ps={method.payment_system_name or '-'} geo={geo} fee {method.total_fee}%"
+        )
 
     print("\nАдрес API")
     print("  https://api.avapay.net")
@@ -142,6 +245,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print(f"  {config.webhook_secret}")
     print("Отмена заявки: включена")
     print("Подпись вебхука: Заголовок SIGN")
+    print("PiPay methods: rub-ozon (Ozon/UZS), rub-tbank (TBank/UZS), rub-transgran-tjs (Ozon/TJS)")
     print(f"Логин кабинета: {MERCHANT_USERNAME}")
     print(f"Пароль кабинета: {password}")
     return {"merchant_id": str(merchant.id), "bearer_token": config.bearer_token}

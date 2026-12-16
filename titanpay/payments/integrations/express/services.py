@@ -19,6 +19,11 @@ from payments.integrations.express.models import (
 HEX_ID = re.compile(r"^[0-9a-f]{32}$")
 FINAL_STATUSES = {"success", "canceled", "autocanceled", "expired", "failed"}
 SBP_KINDS = {ExpressMethod.KIND_SBP, ExpressMethod.KIND_TRANSGRAN}
+GEO_COUNTRY = {
+    "TJS": "Tajikistan",
+    "UZS": "Uzbekistan",
+    "BRL": "Brazil",
+}
 
 
 class ExpressError(Exception):
@@ -109,18 +114,43 @@ def balance_payload(config: ExpressIntegrationConfig) -> dict[str, str]:
     return {"available_balance": dec_str(amount)}
 
 
-def _synthetic(order_id: str, kind: str) -> dict[str, str]:
-    if kind == ExpressMethod.KIND_CARD:
+def recipient_country_for(method: ExpressMethod) -> str:
+    geo = (method.cross_border_currency or "").strip().upper()
+    if geo in GEO_COUNTRY:
+        return GEO_COUNTRY[geo]
+    if method.kind == ExpressMethod.KIND_TRANSGRAN:
+        return "Tajikistan"
+    return ""
+
+
+def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
+    if method.kind == ExpressMethod.KIND_CARD:
         return {
             "credentials": "2200" + order_id[:12],
             "bank_name": "",
             "recipient_name": "",
             "recipient_country": "",
         }
-    if kind == ExpressMethod.KIND_TRANSGRAN:
+    if method.kind == ExpressMethod.KIND_TRANSGRAN:
+        geo = (method.cross_border_currency or "").strip().upper()
+        bank = (method.payment_system_name or "Ozon").strip() or "Ozon"
+        if geo == "UZS":
+            return {
+                "credentials": "+998" + order_id[:9],
+                "bank_name": bank,
+                "recipient_name": "Test Recipient",
+                "recipient_country": "Uzbekistan",
+            }
+        if geo == "BRL":
+            return {
+                "credentials": "+55" + order_id[:10],
+                "bank_name": bank,
+                "recipient_name": "Test Recipient",
+                "recipient_country": "Brazil",
+            }
         return {
             "credentials": "+992" + order_id[:9],
-            "bank_name": "Dushanbe City",
+            "bank_name": bank if bank != "Ozon" else "Dushanbe City",
             "recipient_name": "Test Recipient",
             "recipient_country": "Tajikistan",
         }
@@ -157,7 +187,7 @@ def create_order(config: ExpressIntegrationConfig, payload: dict[str, Any]) -> E
 
     is_test = payload.get("test") is True
     if is_test:
-        details = _synthetic(external_id, method.kind)
+        details = _synthetic(external_id, method)
         try:
             return ExpressOrder.objects.create(
                 config=config,
@@ -235,6 +265,7 @@ def _create_live(
             order=in_order,
             status=PayInStatus.objects.get(name="In Progress"),
             client=client,
+            cross_border_currency=(method.cross_border_currency or "").strip().upper(),
         )
 
     in_order.refresh_from_db()
@@ -242,7 +273,7 @@ def _create_live(
         try_attach_psp_sessions(pay_in)
         ensure_psp_payin_requisites_or_decline(pay_in)
     pay_in.refresh_from_db()
-    details = _credentials_from_payin(pay_in, method.kind)
+    details = _credentials_from_payin(pay_in, method)
     if details is None:
         from payments.psp_payin import decline_payin
 
@@ -268,9 +299,10 @@ def _create_live(
     )
 
 
-def _credentials_from_payin(pay_in, kind: str) -> tuple[str, str, str, str] | None:
+def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, str, str] | None:
     from payments.psp_payin import requisite_for_payin
 
+    kind = method.kind
     phone = ""
     card = ""
     bank = ""
@@ -294,7 +326,10 @@ def _credentials_from_payin(pay_in, kind: str) -> tuple[str, str, str, str] | No
     else:
         digits = "".join(ch for ch in phone if ch.isdigit())
         credentials = f"+{digits}" if digits else ""
-    country = "Tajikistan" if kind == ExpressMethod.KIND_TRANSGRAN else ""
+        if not credentials and card:
+            # PiPay may return a card for some corridors; still usable as credentials.
+            credentials = card
+    country = recipient_country_for(method)
     if not credentials:
         return None
     if kind in SBP_KINDS and (not bank or not owner):

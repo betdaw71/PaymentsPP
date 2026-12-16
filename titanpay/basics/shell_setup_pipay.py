@@ -1,10 +1,11 @@
 """
-Django shell: PiPay methods and merchants galaxycoin, gram.
+Django shell: PiPay methods and merchants galaxycoin, gram, express.
 
   MTS, VTB, SberBank  -> Brazil (BRL), shop 11.2%
   TBank               -> Uzbekistan (UZS), shop 9%
   Ozon                -> Uzbekistan (UZS) and Tajikistan (TJS), shop 11.2%
-  both merchants      -> 14% on every method
+  merchants           -> 14% on every method
+  express             -> also wired via shell_setup_express (Ozon/TBank API codes)
 
 The shop trader is the first cascade slot. The USDT/RUB rate is the first red
 row of the Rapira book.
@@ -73,6 +74,11 @@ MERCHANTS = (
         "username": "gram",
         "password": os.environ.get("GRAM_PASSWORD", "Gram_2026!"),
         "phone": "+79000000222",
+    },
+    {
+        "username": "express",
+        "password": os.environ.get("EXPRESS_MERCHANT_PASSWORD", "Express_Merchant_2026!"),
+        "phone": "+79000000002",
     },
 )
 
