@@ -318,7 +318,7 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
     '"astrum_kzt":"1.03","astrum_local_kzt":"1.03","patriot_local_kzt":"1.05",'
     '"nexus_local_kzt":"1.05",'
     '"grx_kzt_qr":"1.04",'
-    '"resdfe":"1.04","resdfe1":"1.04"}',
+    '"resdfe":"1.04","resdfe1":"1.04","cryptohub":"1.01"}',
 )
 
 PAYMENT_PAGE_URL = os.getenv('PAYMENT_PAGE_URL')
@@ -411,9 +411,10 @@ CASH_REGISTER_TRC20_WALLET = os.getenv(
 # 1 = в активы кассы также суммировать WatchedDepositWallet трейдеров (как в TronLink).
 CASH_REGISTER_INCLUDE_TRADER_WALLETS = os.getenv('CASH_REGISTER_INCLUDE_TRADER_WALLETS', '1')
 # Дополнительные свои TRC-20 кошельки в активах кассы (не автозачисление трейдеру).
+# TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d — кошелёк пополнения cryptohub, не платформенный.
 CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
-    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
+    '',
 )
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
@@ -437,7 +438,7 @@ CASH_REGISTER_ROLLING_MERCHANTS = os.getenv(
 # Живые трейдеры: их balance_usdt (+frozen) и insurance_deposit команды = наш долг им (пассив).
 CASH_REGISTER_OWED_TO_TRADERS = os.getenv(
     'CASH_REGISTER_OWED_TO_TRADERS',
-    'resdfe,resdfe1',
+    'resdfe,resdfe1,cryptohub',
 )
 USDT_TRC20_CONTRACT = os.getenv('USDT_TRC20_CONTRACT', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t')
 TRONGRID_API_KEY = os.getenv('TRONGRID_API_KEY', os.getenv('TRONGRID_KEY', ''))
@@ -460,7 +461,8 @@ except (TypeError, ValueError):
 TEAM_CRYPTO_DEPOSIT_WALLETS = os.getenv(
     'TEAM_CRYPTO_DEPOSIT_WALLETS',
     'TTr5G2wrtchVEF4DfMRbNZZeZppHxyyWyL:resdfe,'
-    'TJtxY4nnixqBGMf1PMqFokH8HirHxH7eXC:resdfe1',
+    'TJtxY4nnixqBGMf1PMqFokH8HirHxH7eXC:resdfe1,'
+    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub',
 )
 
 # FairPay PSP (колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/fairpay/)
