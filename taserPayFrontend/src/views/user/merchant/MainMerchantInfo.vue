@@ -51,10 +51,27 @@ const updatePassword = () => {
   )
 }
 
+const pageDesignItems = computed(() => {
+  const fromApi = userData.value?.payment_page_designs
+  if (Array.isArray(fromApi) && fromApi.length)
+    return fromApi
+
+  return [
+    { value: '', title: 'Как на платформе' },
+    { value: 'auto', title: 'Авто (по методу)' },
+    { value: 'classic', title: 'AvaPay' },
+    { value: 'melbet', title: 'Melbet' },
+    { value: 'pipay', title: 'PiPay / Ozon' },
+    { value: 'psb', title: 'PSB dark' },
+  ]
+})
+
 const updateUserInfo = async () => {
   merchantStore.updateMerchantById ({
     telegram: userData.value.telegram,
     phone: userData.value.phone,
+    payment_page_design: userData.value.payment_page_design || '',
+    deferred_invoice: Boolean(userData.value.deferred_invoice),
   }, userData.value.object_id).then (
     response => {
       if (response.error) {
@@ -171,6 +188,56 @@ const updateUserInfo = async () => {
                     </VCol>
                   </VRow>
                 </VForm>
+              </VCardText>
+            </VCard>
+          </VCol>
+          <VCol cols="12">
+            <VCard :title="$t('payment_page_settings')">
+              <VCardText>
+                <VAlert
+                  variant="tonal"
+                  color="info"
+                  class="mb-4"
+                >
+                  {{ $t('payment_page_design_hint') }}
+                </VAlert>
+                <VRow>
+                  <VCol
+                    cols="12"
+                    md="6"
+                  >
+                    <VSelect
+                      v-model="userData.payment_page_design"
+                      :items="pageDesignItems"
+                      item-title="title"
+                      item-value="value"
+                      :label="$t('payment_page_design')"
+                      prepend-inner-icon="tabler-palette"
+                    />
+                  </VCol>
+                  <VCol
+                    cols="12"
+                    md="6"
+                    class="d-flex align-center"
+                  >
+                    <VSwitch
+                      v-model="userData.deferred_invoice"
+                      :label="$t('deferred_invoice')"
+                      color="primary"
+                    />
+                  </VCol>
+                  <VCol cols="12">
+                    <p class="text-sm text-medium-emphasis mb-4">
+                      {{ $t('deferred_invoice_hint') }}
+                    </p>
+                    <VBtn
+                      color="primary"
+                      @click="updateUserInfo"
+                    >
+                      {{ $t('save_page_settings') }}
+                    </VBtn>
+                  </VCol>
+                </VRow>
               </VCardText>
             </VCard>
           </VCol>

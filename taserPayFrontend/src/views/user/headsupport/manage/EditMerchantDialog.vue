@@ -261,6 +261,43 @@ const saveXeMarkup = index => {
   )
 }
 
+const pageDesignItems = [
+  { value: '', title: 'Как на платформе' },
+  { value: 'auto', title: 'Авто (по методу)' },
+  { value: 'classic', title: 'AvaPay' },
+  { value: 'melbet', title: 'Melbet' },
+  { value: 'pipay', title: 'PiPay / Ozon' },
+  { value: 'psb', title: 'PSB dark' },
+]
+
+const savePageSettings = () => {
+  merchantStore.updateMerchantPageSettings({
+    payment_page_design: data.value.payment_page_design || '',
+    deferred_invoice: Boolean(data.value.deferred_invoice),
+  }, data.value.merchant_id).then(
+    response => {
+      if (response.error)
+        throw response.error
+      data.value.payment_page_design = response.data.payment_page_design
+      data.value.deferred_invoice = response.data.deferred_invoice
+      snackbar.value = {
+        enabled: true,
+        type: 'success',
+        message: t('merchant_edit_dialog.success'),
+      }
+      emit('update')
+    },
+  ).catch(
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.error || error?.message || error,
+      }
+    },
+  )
+}
+
 const savePaymentSystem = index => {
   const clash = solutionPairValidator (index)
   if (clash !== true) {
@@ -331,6 +368,50 @@ const savePaymentSystem = index => {
           @submit.prevent="onFormSubmit"
         >
           <VRow>
+            <VCol cols="12">
+              <VCard class="ma-2 w-100">
+                <VCardTitle>{{ t('payment_page_settings') }}</VCardTitle>
+                <VCardText>
+                  <VRow>
+                    <VCol
+                      cols="12"
+                      md="6"
+                    >
+                      <VSelect
+                        v-model="data.payment_page_design"
+                        :items="pageDesignItems"
+                        item-title="title"
+                        item-value="value"
+                        :label="t('payment_page_design')"
+                        prepend-inner-icon="tabler-palette"
+                      />
+                    </VCol>
+                    <VCol
+                      cols="12"
+                      md="6"
+                      class="d-flex align-center"
+                    >
+                      <VSwitch
+                        v-model="data.deferred_invoice"
+                        :label="t('deferred_invoice')"
+                        color="primary"
+                      />
+                    </VCol>
+                    <VCol cols="12">
+                      <p class="text-sm text-medium-emphasis mb-3">
+                        {{ t('deferred_invoice_hint') }}
+                      </p>
+                      <VBtn
+                        color="primary"
+                        @click="savePageSettings"
+                      >
+                        {{ t('save_page_settings') }}
+                      </VBtn>
+                    </VCol>
+                  </VRow>
+                </VCardText>
+              </VCard>
+            </VCol>
             <VRow>
               <VCol
                 cols="12"

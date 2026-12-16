@@ -116,5 +116,29 @@ export const useMerchantStore = defineStore ({
         error: response.data,
       }
     },
+    async getPageDefaults () {
+      const response = await instance.get ('/merchant/page-defaults/')
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
+    async updatePageDefaults (params) {
+      const response = await instance.patch ('/merchant/page-defaults/', params)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
+    async updateMerchantPageSettings (params, id) {
+      const response = await instance.patch (`/merchant/merchant/${id}/page-settings/`, params)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+
+      return { data: {}, error: response.data }
+    },
   },
 })
