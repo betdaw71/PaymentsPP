@@ -4,6 +4,7 @@ from __future__ import annotations
 from payments.bank_deeplinks import build_bank_actions, build_transfer_clipboard
 from payments.integrations.melbet.mapping import sender_bank_for_melbet_method
 from payments.models import PayIn
+from payments.psb_deeplinks import build_psb_checkout, uses_psb_mobcom_page
 
 
 def _sender_bank_for_payin(pay_in: PayIn) -> str | None:
@@ -32,6 +33,7 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
     data["locale"] = locale
     data["order_status"] = order_status
     data["pending_verification"] = order_status in ("Money sent by user", "Arbitrage")
+    data["page_mode"] = "psb_mobcom" if uses_psb_mobcom_page(pay_in) else data.get("page_mode") or "default"
 
     if pd and data.get("status") not in ("Success", "Failed", "Declined"):
         data["bank_actions"] = build_bank_actions(
@@ -47,6 +49,9 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
             payment_details=pd,
             locale=locale,
         )
+        psb = build_psb_checkout(amount=pay_in.amount, payment_details=pd, locale=locale)
+        if psb:
+            data["psb_checkout"] = psb
     else:
         data.setdefault("bank_actions", [])
         data.setdefault("clipboard_text", "")

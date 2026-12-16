@@ -343,4 +343,24 @@ def build_bank_actions(
     if currency.upper() == "KZT" and not any(a["id"] in ("kaspi", "kaspi_generic") for a in actions):
         add_kaspi("kaspi_generic")
 
+    # ПСБ mobcom (TJK): deeplink из 3dkassa psb_v2
+    from payments.psb_deeplinks import build_psb_checkout, is_psb_payment_system, looks_like_psb_mobcom
+
+    if (
+        is_psb_payment_system(bank)
+        or looks_like_psb_mobcom(pd)
+        or (currency.upper() == "RUB" and _digits(pd.get("phone") or "").startswith("992"))
+    ):
+        checkout = build_psb_checkout(amount=amount, payment_details=pd, locale=locale)
+        if checkout and checkout.get("primary_url"):
+            add(
+                "psb",
+                "ПСБ-де ашу",
+                "Открыть ПСБ",
+                checkout["primary_url"],
+                "Төлемдер → Шетелге → Тәжікстан → Мобильді байланыс",
+                "Платежи → За рубеж → Таджикистан → Мобильная связь",
+                primary_url=checkout["primary_url"],
+            )
+
     return actions
