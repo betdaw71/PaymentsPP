@@ -1,7 +1,7 @@
 """Трейдер mnotka + метод PSB (трансгран в таджикские банки).
 
 Создаёт:
-  - команду/трейдера mnotka, ставка 9%
+  - команду/трейдера mnotka, ставка 9.5%
   - кошелёк TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d
   - PaymentSystem PSB (RUB), каскад только mnotka
   - PaymentSystem Vasl Bank и Dushanbe City Bank (RUB) + группы
@@ -58,8 +58,8 @@ DEPOSIT_ADDRESS = (
 )
 TRADER_PASSWORD = os.environ.get("MNOTKA_PASSWORD", "").strip()
 TEAM_NAME = os.environ.get("MNOTKA_TEAM_NAME", "mnotka").strip() or "mnotka"
-TRADER_MDR = Decimal(os.environ.get("MNOTKA_MDR", "9") or "9")
-# Express / MerchantSolution fee on PSB (above trader 9%).
+TRADER_MDR = Decimal(os.environ.get("MNOTKA_MDR", "9.5") or "9.5")
+# Express / MerchantSolution fee on PSB (above trader MDR).
 EXPRESS_PSB_MDR = Decimal(os.environ.get("EXPRESS_PSB_MDR", "11") or "11")
 EXPRESS_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express").strip() or "express"
 
