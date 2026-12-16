@@ -164,6 +164,12 @@ def get_me(request, *args, **kwargs):
         data["deposit"] = True
         data["object_id"] = user.merchant.id
         data["payment_systems"] = [payment_system.name for payment_system in user.merchant.payment_systems.all()]
+        from merchant.page_settings import default_design, design_choices
+
+        data["payment_page_design"] = user.merchant.payment_page_design or ""
+        data["deferred_invoice"] = bool(user.merchant.deferred_invoice)
+        data["default_payment_page_design"] = default_design()
+        data["payment_page_designs"] = design_choices(include_inherit=True)
 
     elif hasattr(user, 'submerchant'):
         data["language"] = user.submerchant.language.name

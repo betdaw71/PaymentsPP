@@ -9,5 +9,6 @@ router.register(r'merchant-fees', viewsets.MerchantSolutionViewset, basename="Me
 
 urlpatterns = [
     path(r'get-fees/', views.get_solutions),
+    path(r'page-defaults/', views.page_defaults),
     path('', include(router.urls)),
 ]

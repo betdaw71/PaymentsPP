@@ -24,11 +24,13 @@ class MerchantViewSet(viewsets.ModelViewSet):
     ordering_fields = "__all__"
     ordering = ['id']
     http_method_names = ['get', 'post', 'patch']
-    NON_PROTECTED_FIELDS = ('phone', 'telegram')
+    NON_PROTECTED_FIELDS = ('phone', 'telegram', 'payment_page_design', 'deferred_invoice')
 
     def get_permissions(self):
         if self.action == 'partial_update':
             return [MerchantPermission()]
+        if self.action == 'page_settings':
+            return [(MerchantPermission | HeadSupportPermission)()]
         return [HeadSupportPermission()]
 
     def get_queryset(self):
@@ -95,6 +97,40 @@ class MerchantViewSet(viewsets.ModelViewSet):
         merchant.rolling_reserve = value
         merchant.save(update_fields=['rolling_reserve'])
         return Response({'id': str(merchant.id), 'rolling_reserve': str(merchant.rolling_reserve)})
+
+    @action(detail=True, methods=['patch'], url_path='page-settings')
+    def page_settings(self, request, id=None):
+        from merchant.page_settings import DESIGN_CODES
+
+        merchant = self.get_object()
+        user = request.user
+        is_owner = hasattr(user, 'merchant') and user.merchant_id == merchant.id
+        is_head = user.is_superuser or (
+            hasattr(user, 'supportmember')
+            and (user.supportmember.is_head or getattr(user.supportmember, 'is_partner_admin', False))
+        )
+        if not is_owner and not is_head:
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'Forbidden'})
+
+        data = request.data or {}
+        extra = set(data.keys()) - {'payment_page_design', 'deferred_invoice'}
+        if extra:
+            return Response({'error': 'only payment_page_design and deferred_invoice can be changed'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        if 'payment_page_design' in data:
+            raw = str(data.get('payment_page_design') or '').strip().lower()
+            if raw not in ('', *DESIGN_CODES):
+                return Response({'payment_page_design': 'unknown design'}, status=status.HTTP_400_BAD_REQUEST)
+            merchant.payment_page_design = raw
+        if 'deferred_invoice' in data:
+            merchant.deferred_invoice = bool(data.get('deferred_invoice'))
+        merchant.save(update_fields=['payment_page_design', 'deferred_invoice'])
+        return Response({
+            'id': str(merchant.id),
+            'payment_page_design': merchant.payment_page_design,
+            'deferred_invoice': merchant.deferred_invoice,
+        })
 
 
 class MerchantSolutionViewset(viewsets.ModelViewSet):

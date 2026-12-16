@@ -216,7 +216,15 @@ class PayInInvoiceViewset(viewsets.ModelViewSet):  # for redirect
         if not PayIn.objects.filter(id=id).exists():
             return Response(status=status.HTTP_404_NOT_FOUND, data={'details': 'Order not found'})
         pay_in = PayIn.objects.get(id=id)
+        from payments.deferred_payin import cancel_deferred_payin, is_deferred_pending
+
+        if is_deferred_pending(pay_in):
+            pay_in = cancel_deferred_payin(pay_in)
+            return Response(status=status.HTTP_200_OK, data={'status': pay_in.status.name})
+
         order = pay_in.order
+        if order is None:
+            return Response(status=status.HTTP_400_BAD_REQUEST, data={'details': 'Order not found'})
 
         try:
             with transaction.atomic():
@@ -244,8 +252,15 @@ class PayInInvoiceViewset(viewsets.ModelViewSet):  # for redirect
             "status", "currency", "payment_system", "order__status", "melbet_session", "merchant__user"
         ).get(id=id)
 
+        from payments.deferred_payin import is_deferred_pending, materialize_deferred_payin
         from payments.invoice_obtain import payin_invoice_obtain_serializer
         from payments.payment_page_enrich import enrich_for_payment_page, resolve_locale
+
+        if is_deferred_pending(pay_in):
+            pay_in = materialize_deferred_payin(pay_in)
+            pay_in = PayIn.objects.select_related(
+                "status", "currency", "payment_system", "order__status", "melbet_session", "merchant__user"
+            ).get(id=pay_in.id)
 
         serializer = payin_invoice_obtain_serializer(pay_in)
         locale = resolve_locale(pay_in, request.GET.get("lang"))

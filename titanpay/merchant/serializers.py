@@ -35,7 +35,7 @@ class MerchantSerializer(serializers.ModelSerializer):
     class Meta:
         model = Merchant
         fields = ('id', 'balance', 'payment_systems', 'language', 'telegram', 'email', 'username', 'phone',
-                  'rolling_reserve', 'agent')
+                  'rolling_reserve', 'agent', 'payment_page_design', 'deferred_invoice')
         extra_kwargs = {'rolling_reserve': {'read_only': True}, 'agent': {'read_only': True}}
 
     def get_email(self, obj):
@@ -56,7 +56,8 @@ class MerchantUpdSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Merchant
-        fields = ('id', 'balance', 'payment_systems', 'language', 'telegram', 'email', 'username', 'phone')
+        fields = ('id', 'balance', 'payment_systems', 'language', 'telegram', 'email', 'username', 'phone',
+                  'payment_page_design', 'deferred_invoice')
 
     def get_email(self, obj):
         return obj.user.email
