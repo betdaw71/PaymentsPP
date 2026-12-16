@@ -112,13 +112,32 @@ def _ensure_ps(currency: Currency, name: str, *, sbp_compatible: bool) -> Paymen
         ps = PaymentSystem.objects.create(name=name, currency=currency, **defaults)
         print(f"  + PaymentSystem {name}")
         return ps
+    # Do not flip shared C2C/SBP flags for the whole platform — only keep in_on.
     ps.in_on = True
-    ps.sbp_compatible = sbp_compatible
-    ps.required_fields = PS_FIELDS
+    fields = ["in_on"]
+    if name == PSB_NAME and ps.sbp_compatible != sbp_compatible:
+        ps.sbp_compatible = sbp_compatible
+        fields.append("sbp_compatible")
+    if not ps.required_fields:
+        ps.required_fields = PS_FIELDS
+        fields.append("required_fields")
     if APPLY:
-        ps.save(update_fields=["in_on", "sbp_compatible", "required_fields"])
+        ps.save(update_fields=fields)
     print(f"  ~ PaymentSystem {name}")
     return ps
+
+
+def _cleanup_orphan_groups(trader: Trader) -> None:
+    """Groups with payment_system=NULL crash the trader PD list serializer."""
+    orphans = PaymentDetailsGroup.objects.filter(trader=trader, payment_system__isnull=True)
+    count = orphans.count()
+    if not count:
+        return
+    if not APPLY:
+        print(f"  ! orphan groups without PS: {count} (dry-run)")
+        return
+    orphans.update(status=2, in_active=False)
+    print(f"  ~ archived {count} orphan group(s) without payment_system")
 
 
 def _ensure_rate(team: TraderTeam, ps: PaymentSystem) -> None:
@@ -390,7 +409,11 @@ def run() -> None:
 
     with transaction.atomic():
         trader, password = _ensure_trader(language, currency)
-        psb = _ensure_ps(currency, PSB_NAME, sbp_compatible=True)
+        if getattr(trader, "pk", None):
+            _cleanup_orphan_groups(trader)
+        # PSB: sbp_compatible=False so it stays out of SBP routing; still in create
+        # dropdown via transgran_ps_names(). C2C/SBP: do not rewrite platform flags.
+        psb = _ensure_ps(currency, PSB_NAME, sbp_compatible=False)
         c2c = _ensure_ps(currency, C2C_NAME, sbp_compatible=False)
         sbp = _ensure_ps(currency, SBP_NAME, sbp_compatible=True)
 

@@ -287,9 +287,13 @@ class PaymentDetailsGroupShortSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         representation = super().to_representation(instance)
 
-        representation['trader'] = instance.trader.user.username
-        representation['currency'] = instance.currency.symbol
-        representation['payment_system'] = instance.payment_system.name
+        trader = getattr(instance, "trader", None)
+        user = getattr(trader, "user", None) if trader is not None else None
+        currency = getattr(instance, "currency", None)
+        payment_system = getattr(instance, "payment_system", None)
+        representation["trader"] = getattr(user, "username", "") or ""
+        representation["currency"] = getattr(currency, "symbol", None) or ""
+        representation["payment_system"] = getattr(payment_system, "name", None) or ""
 
         return representation
 
@@ -304,12 +308,16 @@ class PaymentDetailsGroupFullSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         details = PaymentDetails.objects.filter(group=instance, status=1)
 
-        ps_name = instance.payment_system.name
+        payment_system = getattr(instance, "payment_system", None)
+        ps_name = getattr(payment_system, "name", None) or ""
 
-        representation['trader'] = instance.trader.user.username
-        representation['currency'] = instance.currency.symbol
-        representation['payment_system'] = instance.payment_system.id
-        representation['volume_in'] = instance.limit_per_period
+        trader = getattr(instance, "trader", None)
+        user = getattr(trader, "user", None) if trader is not None else None
+        currency = getattr(instance, "currency", None)
+        representation["trader"] = getattr(user, "username", "") or ""
+        representation["currency"] = getattr(currency, "symbol", None) or ""
+        representation["payment_system"] = getattr(payment_system, "id", None)
+        representation["volume_in"] = instance.limit_per_period
 
         from trade.routing.ps_names import card_like_ps_names
 

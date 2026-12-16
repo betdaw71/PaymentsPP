@@ -445,17 +445,24 @@ export const useBaseStore = defineStore ({
       }
     },
     async getPaymentDetails (params) {
-      const response = await instance.get (`/base/details/`, { params })
-      if (response.status === 200) {
-        return {
-          data: response.data,
-          error: null,
+      try {
+        const response = await instance.get (`/base/details/`, { params })
+        if (response.status === 200) {
+          return {
+            data: response.data,
+            error: null,
+          }
         }
-      }
 
-      return {
-        data: [],
-        error: response.data,
+        return {
+          data: { results: [], count: 0 },
+          error: response.data,
+        }
+      } catch (error) {
+        return {
+          data: { results: [], count: 0 },
+          error: error?.response?.data || error?.message || error,
+        }
       }
     },
     async getPaymentDetailsById (params, id) {

@@ -317,15 +317,17 @@ def get_pdgroup_creation_data(request, *args, **kwargs):
         kzt_c2c_bank_ps_names,
         kzt_c2c_merchant_ps_names,
         melbet_kgs_ps_names,
+        transgran_ps_names,
     )
 
     currencies = Currency.objects.all()
-    # SBP-совместимые + KZT трансгран банки + Melbet local KGS (QR/card/phone).
-    # Банки/KGS создаются с sbp_compatible=False, иначе попадут в SBP-роутинг.
+    # SBP-совместимые + KZT/KGS банки + RUB трансгран (PSB, Ozon, TBank, …).
+    # Банки часто с sbp_compatible=False, иначе попадут в SBP-роутинг.
     bank_names = (
         kzt_c2c_bank_ps_names()
         | kzt_c2c_merchant_ps_names()
         | melbet_kgs_ps_names()
+        | transgran_ps_names()
     )
     payment_systems = PaymentSystem.objects.filter(
         Q(sbp_compatible=True) | Q(name__in=bank_names)
@@ -485,9 +487,14 @@ def get_filters_payment_details(request, *args, **kwargs):
     data["traffic_type"] = [{"name": traffic.name} for traffic in traffic_types]
 
     if hasattr(user, 'trader'):
-        payment_systems = PaymentSystem.objects.filter(currency=user.trader.currency).distinct()
+        trader_currency = getattr(user.trader, "currency", None)
+        payment_systems = (
+            PaymentSystem.objects.filter(currency=trader_currency).distinct()
+            if trader_currency is not None
+            else PaymentSystem.objects.none()
+        )
         data["status"] = [{"name": "Inactive", "value": 0}, {"name": "Active", "value": 1}, {"name": "Blocked by support", "value": 3}, {"name": "Arb Blocked", "value": 4}, {"name": "Auto Blocked", "value": 5}, {"name": "Blocked", "value": 6}, {"name": "Setup", "value": 7}]
-        data["payment_system"] = [{"name": ps.name} for ps in payment_systems]
+        data["payment_system"] = [{"name": ps.name, "value": ps.name} for ps in payment_systems]
 
         if user.trader.is_boss:
             traders = Trader.objects.filter(team=user.trader.team).distinct()
