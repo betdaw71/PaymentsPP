@@ -8,6 +8,7 @@ from payments.bank_deeplinks import build_bank_actions, build_transfer_clipboard
 from payments.bank_guides import build_bank_guides
 from payments.integrations.melbet.mapping import sender_bank_for_melbet_method
 from payments.models import PayIn
+from payments.psb_deeplinks import build_psb_checkout, uses_psb_mobcom_page
 from payments.receipt_policy import has_receipt_for_payin, receipt_required_for_payin
 
 
@@ -127,6 +128,8 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
     xfer_amt, xfer_cur = transfer_quote_for_page(pay_in, currency)
     xfer_amt_text = _format_transfer_amount(xfer_amt, xfer_cur)
     mode = page_mode_for_payin(pay_in, pd)
+    if uses_psb_mobcom_page(pay_in):
+        mode = "psb_mobcom"
 
     data["locale"] = locale
     data["order_status"] = order_status
@@ -172,5 +175,24 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
         data["bank_actions"] = []
         data["clipboard_text"] = ""
         data["bank_guides"] = []
+
+    if pd and data.get("status") not in ("Success", "Failed", "Declined"):
+        psb = build_psb_checkout(amount=xfer_amt_text or pay_in.amount, payment_details=pd, locale=locale)
+        if psb:
+            data["psb_checkout"] = psb
+            if mode == "psb_mobcom" and not data["bank_actions"]:
+                data["bank_actions"] = [
+                    {
+                        "id": "psb",
+                        "label": "Открыть ПСБ" if locale != "kk" else "ПСБ-де ашу",
+                        "url": psb["primary_url"],
+                        "hint": (
+                            "Платежи → За рубеж → Таджикистан → Мобильная связь"
+                            if locale != "kk"
+                            else "Төлемдер → Шетелге → Тәжікстан → Мобильді байланыс"
+                        ),
+                        "primary_url": psb["primary_url"],
+                    }
+                ]
 
     return data
