@@ -35,7 +35,7 @@ class MelbetKgsRoutingTest(SimpleTestCase):
         self.assertIsInstance(router, SberRouting)
 
     def test_transgran_banks_use_sber_routing(self):
-        for name in ("MTS", "VTB", "SberBank", "TBank", "Ozon"):
+        for name in ("MTS", "VTB", "SberBank", "TBank", "Ozon", "PSB"):
             self.assertIn(name, _c2c_style_ps_names())
             self.assertIsInstance(route(_PS(name)), SberRouting)
 
