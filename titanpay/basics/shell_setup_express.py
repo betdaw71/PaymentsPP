@@ -256,16 +256,30 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
 
     _wire_solutions(merchant)
 
+    # Live USDT/RUB (Rapira → ABCEX) for commission / net_usdt; fallback 100.
+    usdt_rate = Decimal("100")
+    try:
+        from payments.grx_client import fetch_rapira_usdt_rub
+
+        live = fetch_rapira_usdt_rub()
+        if live is not None and live > 0:
+            usdt_rate = live
+            print(f"  ~ USDT/RUB red top {usdt_rate}")
+        else:
+            print("  ! USDT/RUB unavailable — ExpressMethod.usdt_rate=100")
+    except Exception as exc:
+        print(f"  ! USDT/RUB fetch failed ({exc}) — usdt_rate=100")
+
     for row in METHODS:
         method, made = ExpressMethod.objects.update_or_create(
             config=config,
             code=row["code"],
-            defaults={**row, "usdt_rate": Decimal("100"), "receipt_required": False, "active": True},
+            defaults={**row, "usdt_rate": usdt_rate, "receipt_required": False, "active": True},
         )
         geo = method.cross_border_currency or "-"
         print(
             f"  {'+' if made else '~'} method {method.code} "
-            f"ps={method.payment_system_name or '-'} geo={geo} fee {method.total_fee}%"
+            f"ps={method.payment_system_name or '-'} geo={geo} fee {method.total_fee}% rate {method.usdt_rate}"
         )
 
     print("\nАдрес API")

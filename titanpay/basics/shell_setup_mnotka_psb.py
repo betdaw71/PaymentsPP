@@ -373,6 +373,15 @@ def _wire_express(ps: PaymentSystem) -> None:
     if config is None:
         print("  ! ExpressIntegrationConfig missing — run shell_setup_express.py")
         return
+    usdt_rate = Decimal("100")
+    try:
+        from payments.grx_client import fetch_rapira_usdt_rub
+
+        live = fetch_rapira_usdt_rub()
+        if live is not None and live > 0:
+            usdt_rate = live
+    except Exception:
+        pass
     row = {
         "currency": "RUB",
         "kind": ExpressMethod.KIND_TRANSGRAN,
@@ -381,7 +390,7 @@ def _wire_express(ps: PaymentSystem) -> None:
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_PSB_MDR,
-        "usdt_rate": Decimal("100"),
+        "usdt_rate": usdt_rate,
         "receipt_required": False,
         "active": True,
     }

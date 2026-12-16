@@ -60,10 +60,27 @@ def _whole(amount: Decimal) -> Decimal:
     return amount.to_integral()
 
 
-def net_usdt_for(method: ExpressMethod, paid: Decimal) -> Decimal:
+def _live_usdt_rate(method: ExpressMethod) -> Decimal:
+    """Prefer live Rapira/ABCEX red-top for Ozon/TBank/PSB; else method.usdt_rate."""
+    ps_name = (method.payment_system_name or "").strip()
+    try:
+        from payments.grx_client import fetch_rapira_usdt_rub, uses_rapira_rate
+
+        if uses_rapira_rate(ps_name):
+            live = fetch_rapira_usdt_rub()
+            if live is not None and live > 0:
+                if method.usdt_rate != live:
+                    ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
+                    method.usdt_rate = live
+                return live
+    except Exception:
+        pass
     rate = method.usdt_rate or Decimal("100")
-    if rate <= 0:
-        rate = Decimal("100")
+    return rate if rate > 0 else Decimal("100")
+
+
+def net_usdt_for(method: ExpressMethod, paid: Decimal) -> Decimal:
+    rate = _live_usdt_rate(method)
     fee = method.total_fee or Decimal("0")
     net = (paid / rate) * (Decimal("1") - fee / Decimal("100"))
     return net.quantize(Decimal("0.000001"))
