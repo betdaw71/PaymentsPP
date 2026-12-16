@@ -35,4 +35,15 @@ class GutenSetupTests(TestCase):
         self.assertEqual(sol.max_limit_in, Decimal("150000"))
         self.assertEqual(sol.payment_system.currency.symbol, "RUB")
         self.assertTrue(out["token"])
+        self.assertTrue(out["private_key"])
+        self.assertEqual(out["password"], "Guten_2026!")
         self.assertEqual(out["mdr"], "9.3")
+
+        os.environ["APPLY"] = "1"
+        try:
+            again = run()
+        finally:
+            os.environ.pop("APPLY", None)
+        self.assertEqual(again["token"], out["token"])
+        self.assertEqual(again["private_key"], out["private_key"])
+        self.assertEqual(again["password"], "Guten_2026!")

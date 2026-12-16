@@ -172,22 +172,16 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             api_key = APIKeys.create(merchant=merchant)
             Token.objects.filter(user=user).delete()
             token = Token.objects.create(user=user)
-            fresh = True
         else:
             token, _ = Token.objects.get_or_create(user=user)
-            fresh = False
 
     print("\n" + "=" * 60)
     print("ГОТОВО — guten")
     print("=" * 60)
     print(f"  login:                 {MERCHANT_USERNAME}")
-    if user_created or password:
-        print(f"  password:              {password}")
+    print(f"  password:              {password}")
     print(f"  API token:             {token.key}")
-    if fresh:
-        print(f"  private key:           {api_key.private_key}")
-    else:
-        print("  private key:           (уже был, повторно не печатается)")
+    print(f"  private key:           {api_key.private_key}")
     print(f"  payment_system:        {PS_NAME}")
     print("  currency:              RUB")
     print(f"  cross_border_currency: {GEO}")
@@ -198,7 +192,8 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     return {
         "merchant_id": str(merchant.id),
         "token": token.key,
-        "private_key": str(api_key.private_key) if fresh else "",
+        "private_key": str(api_key.private_key),
+        "password": password,
         "mdr": str(MDR),
     }
 
