@@ -586,7 +586,64 @@ def fetch_rapira_order_book() -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def abcex_book_url() -> str:
+    return (
+        getattr(settings, "ABCEX_BOOK_URL", None)
+        or "https://api.abcex.io/api/v2/exchange/public/orderbook/depth"
+    ).strip()
+
+
+def abcex_instrument_code() -> str:
+    return (getattr(settings, "ABCEX_INSTRUMENT_CODE", None) or "USDTRUB").strip() or "USDTRUB"
+
+
+def parse_abcex_red_top(payload) -> Decimal | None:
+    """First ASK row of the ABCEX USDTRUB book — red top sell price on the site."""
+    if not isinstance(payload, dict):
+        return None
+    asks = payload.get("ask") or payload.get("asks") or []
+    if not isinstance(asks, list) or not asks:
+        return None
+    first = asks[0]
+    raw = None
+    if isinstance(first, dict):
+        raw = first.get("price")
+    elif isinstance(first, (list, tuple)) and first:
+        raw = first[0]
+    try:
+        rate = Decimal(str(raw))
+    except Exception:
+        return None
+    if rate <= 0:
+        return None
+    return rate.quantize(Decimal("0.01"))
+
+
+def fetch_abcex_order_book() -> dict | None:
+    import urllib.parse
+    import urllib.request
+
+    query = urllib.parse.urlencode({"instrumentCode": abcex_instrument_code()})
+    url = f"{abcex_book_url()}?{query}"
+    request = urllib.request.Request(url, method="GET", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        logger.warning("ABCEX order book fetch failed", exc_info=True)
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def fetch_abcex_usdt_rub() -> Decimal | None:
+    book = fetch_abcex_order_book()
+    if book is None:
+        return None
+    return parse_abcex_red_top(book)
+
+
 def fetch_rapira_usdt_rub() -> Decimal | None:
+    """USDT/RUB red-top: Rapira book → Rapira ticker → ABCEX ask[0]."""
     import urllib.request
 
     book = fetch_rapira_order_book()
@@ -598,10 +655,16 @@ def fetch_rapira_usdt_rub() -> Decimal | None:
     try:
         with urllib.request.urlopen(url, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        return parse_rapira_usdt_rub(payload)
+        rate = parse_rapira_usdt_rub(payload)
+        if rate is not None:
+            return rate
     except Exception:
         logger.warning("Rapira USDT/RUB ticker fetch failed", exc_info=True)
-        return None
+    abcex = fetch_abcex_usdt_rub()
+    if abcex is not None:
+        logger.info("USDT/RUB from ABCEX red top %s: %s", abcex_book_url(), abcex)
+        return abcex
+    return None
 
 
 def parse_rapira_usdt_rub(payload) -> Decimal | None:

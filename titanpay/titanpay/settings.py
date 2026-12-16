@@ -849,6 +849,13 @@ GRX_SSO_BASE = os.getenv('GRX_SSO_BASE', 'https://sso.haxc7hbi.com').rstrip('/')
 GRX_RAPIRA_RATES_URL = os.getenv('GRX_RAPIRA_RATES_URL', 'https://api.rapira.net/open/market/rates')
 # Red top 1: first SELL row of the USDT/RUB book (POST, form field symbol=USDT/RUB).
 RAPIRA_BOOK_URL = os.getenv('RAPIRA_BOOK_URL', 'https://api.rapira.net/market/exchange-plate-mini')
+# Fallback when Rapira is down: ABCEX public orderbook ask[0] (red top 1).
+# Docs: https://abcex.io/ru/about-api/  → GET /api/v2/exchange/public/orderbook/depth
+ABCEX_BOOK_URL = os.getenv(
+    'ABCEX_BOOK_URL',
+    'https://api.abcex.io/api/v2/exchange/public/orderbook/depth',
+)
+ABCEX_INSTRUMENT_CODE = os.getenv('ABCEX_INSTRUMENT_CODE', 'USDTRUB')
 RAPIRA_PS_NAMES = os.getenv('RAPIRA_PS_NAMES', 'OZONRUB,MTS,VTB,SberBank,TBank,Ozon,PSB')
 GRX_WEBHOOK_IP_CHECK = os.getenv('GRX_WEBHOOK_IP_CHECK', '1')
 GRX_WEBHOOK_IPS = os.getenv('GRX_WEBHOOK_IPS', '')

@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 
@@ -9,8 +10,10 @@ from payments.grx_client import (
     grx_payment_methods,
     grx_webhook_ip_allowed,
     grx_webhook_outcome,
+    parse_abcex_red_top,
     parse_rapira_red_top,
     parse_rapira_usdt_rub,
+    fetch_rapira_usdt_rub,
     totp_code,
 )
 
@@ -89,6 +92,33 @@ class GrxMappingTests(SimpleTestCase):
             }
         )
         self.assertEqual(rate, Decimal("87.46"))
+
+    def test_abcex_red_top_is_first_ask(self):
+        rate = parse_abcex_red_top(
+            {
+                "ask": [
+                    {"qty": "42892.3688", "price": "87.3"},
+                    {"qty": "7424.1565", "price": "87.33"},
+                ],
+                "bid": [{"qty": "1", "price": "87.29"}],
+            }
+        )
+        self.assertEqual(rate, Decimal("87.30"))
+
+    def test_abcex_red_top_accepts_tuple_rows(self):
+        rate = parse_abcex_red_top({"asks": [["81.02", "1000"], ["85", "117"]]})
+        self.assertEqual(rate, Decimal("81.02"))
+
+    @patch("payments.grx_client.fetch_rapira_order_book", return_value=None)
+    @patch("payments.grx_client.rapira_rates_url", return_value="https://rapira.test/rates")
+    @patch("payments.grx_client.fetch_abcex_usdt_rub", return_value=Decimal("87.30"))
+    def test_rapira_falls_back_to_abcex(self, _abcex, _url, _book):
+        import urllib.request
+        from unittest.mock import patch as _patch
+
+        with _patch.object(urllib.request, "urlopen", side_effect=OSError("rapira down")):
+            rate = fetch_rapira_usdt_rub()
+        self.assertEqual(rate, Decimal("87.30"))
 
     def test_totp_stable(self):
         code = totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000)

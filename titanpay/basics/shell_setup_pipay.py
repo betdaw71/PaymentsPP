@@ -334,7 +334,7 @@ def run() -> None:
     print(f"methods {', '.join(PS_NAMES)}")
     print(f"shop mdr { {name: str(value) for name, value in TRADER_MDR.items()} }")
     print(f"merchant mdr {MERCHANT_MDR}% on every method")
-    print(f"rate book {rapira_book_url()} symbol=USDT/RUB ask.items[0]")
+    print(f"rate book {rapira_book_url()} symbol=USDT/RUB ask.items[0] (fallback ABCEX USDTRUB ask[0])")
     print(f"callback {pipay_callback_url()}")
     print("=" * 60)
     if not _apply():

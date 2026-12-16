@@ -224,10 +224,16 @@ def update_ps():
             elif currency == "RUB" and uses_rapira_rate(ps.name):
                 from payments.grx_client import fetch_rapira_usdt_rub, rapira_book_url
 
-                rapira = fetch_rapira_usdt_rub()
-                if rapira is not None:
-                    ps.update_rate(rapira)
-                    logging.info("Rapira red top %s from %s: %s", ps.name, rapira_book_url(), rapira)
+                # Rapira red top → Rapira ticker → ABCEX ask[0] (see fetch_rapira_usdt_rub).
+                rub_red = fetch_rapira_usdt_rub()
+                if rub_red is not None:
+                    ps.update_rate(rub_red)
+                    logging.info(
+                        "USDT/RUB red top %s (Rapira %s / ABCEX fallback): %s",
+                        ps.name,
+                        rapira_book_url(),
+                        rub_red,
+                    )
                     # Keep ExpressMethod.usdt_rate in sync (used for net_usdt, not payment_settings).
                     try:
                         from payments.integrations.express.models import ExpressMethod
@@ -235,18 +241,22 @@ def update_ps():
                         updated = ExpressMethod.objects.filter(
                             payment_system_name=ps.name,
                             active=True,
-                        ).exclude(usdt_rate=rapira).update(usdt_rate=rapira)
+                        ).exclude(usdt_rate=rub_red).update(usdt_rate=rub_red)
                         if updated:
                             logging.info(
                                 "ExpressMethod usdt_rate synced for %s → %s (%s rows)",
                                 ps.name,
-                                rapira,
+                                rub_red,
                                 updated,
                             )
                     except Exception:
                         logging.info("ExpressMethod usdt_rate sync failed for %s", ps.name, exc_info=True)
                 elif rub_rate is not None:
-                    logging.warning("%s Rapira unavailable, keeping Bybit rate %s", ps.name, rub_rate)
+                    logging.warning(
+                        "%s Rapira+ABCEX unavailable, keeping Bybit rate %s",
+                        ps.name,
+                        rub_rate,
+                    )
                     ps.update_rate(rub_rate)
             elif currency == "RUB" and rub_rate is not None:
                 ps.update_rate(rub_rate)
