@@ -85,9 +85,6 @@ def _ensure_wallet(trader: Trader) -> None:
     from merchant.models import Merchant
 
     watched = WatchedDepositWallet.objects.filter(address_public=DEPOSIT_ADDRESS).select_related("trader__user").first()
-    if watched is not None and watched.trader_id != trader.id:
-        owner = watched.trader.user.username if watched.trader_id and watched.trader.user_id else "?"
-        raise SystemExit(f"Wallet already watched for trader {owner}")
     if watched is None:
         WatchedDepositWallet.objects.create(
             address_public=DEPOSIT_ADDRESS,
@@ -95,30 +92,31 @@ def _ensure_wallet(trader: Trader) -> None:
             enabled=True,
             watch_from=timezone.now(),
         )
-        print("  + watched deposit wallet")
+        print("  + watched deposit wallet", flush=True)
     else:
+        previous = watched.trader.user.username if watched.trader_id and watched.trader.user_id else ""
+        watched.trader = trader
         watched.enabled = True
-        watched.save(update_fields=["enabled"])
-        print("  ~ watched deposit wallet")
+        watched.save(update_fields=["trader", "enabled"])
+        if previous and previous != trader.user.username:
+            print(f"  ~ watched deposit wallet moved from {previous}", flush=True)
+        else:
+            print("  ~ watched deposit wallet", flush=True)
 
     row = Address.objects.filter(address_public=DEPOSIT_ADDRESS).first()
     if row is None:
         Address.objects.create(address_public=DEPOSIT_ADDRESS, balance=trader.balance_usdt)
-        print("  + cabinet deposit address")
+        print("  + cabinet deposit address", flush=True)
         return
     if row.balance_id == trader.balance_usdt_id:
-        print("  ~ cabinet deposit address")
+        print("  ~ cabinet deposit address", flush=True)
         return
     merchant = Merchant.objects.filter(balance_id=row.balance_id).first()
-    other = Trader.objects.filter(balance_usdt_id=row.balance_id).exclude(pk=trader.pk).first()
-    if merchant is not None or other is not None:
-        who = merchant.user.username if merchant is not None and merchant.user_id else (
-            other.user.username if other is not None and other.user_id else "another balance"
-        )
-        raise SystemExit(f"Deposit address is already on {who}")
+    if merchant is not None and merchant.user_id:
+        raise SystemExit(f"Deposit address is on merchant {merchant.user.username}")
     row.balance = trader.balance_usdt
     row.save(update_fields=["balance"])
-    print("  ~ cabinet deposit address moved onto cryptohub")
+    print("  ~ cabinet deposit address moved onto cryptohub", flush=True)
 
 
 def _ensure_rates(team: TraderTeam, systems: list[PaymentSystem]) -> None:

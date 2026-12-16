@@ -57,3 +57,25 @@ class CloneCryptohubTest(TestCase):
         self.assertEqual(wallet.trader_id, trader.id)
         self.assertTrue(wallet.enabled)
         self.assertTrue(Address.objects.filter(address_public=DEPOSIT_ADDRESS, balance=trader.balance_usdt).exists())
+
+    def test_apply_moves_wallet_off_another_trader(self):
+        other_user = User.objects.create_user(username="mnotka", password="x")
+        other_balance = Balance.objects.create(type=0, amount=Decimal("0"))
+        other = Trader.objects.create(
+            user=other_user,
+            team=TraderTeam.objects.create(name="mnotka"),
+            balance_usdt=other_balance,
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+            is_boss=True,
+        )
+        WatchedDepositWallet.objects.create(address_public=DEPOSIT_ADDRESS, trader=other, enabled=True)
+        Address.objects.create(address_public=DEPOSIT_ADDRESS, balance=other_balance)
+        os.environ["APPLY"] = "1"
+        try:
+            run()
+        finally:
+            os.environ["APPLY"] = "0"
+        trader = Trader.objects.get(user__username="cryptohub")
+        wallet = WatchedDepositWallet.objects.get(address_public=DEPOSIT_ADDRESS)
+        self.assertEqual(wallet.trader_id, trader.id)
+        self.assertTrue(Address.objects.filter(address_public=DEPOSIT_ADDRESS, balance=trader.balance_usdt).exists())
