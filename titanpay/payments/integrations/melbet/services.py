@@ -445,6 +445,8 @@ def status_response(session: MelbetTransactionSession) -> dict:
             body["destination_account_number"] = req.get("payment_form_url")
         elif req and req.get("deposit_number"):
             body["destination_account_number"] = req.get("deposit_number")
+        elif req and req.get("phone"):
+            body["destination_account_number"] = req.get("phone")
         elif req and req.get("card_number"):
             body["destination_account_number"] = mask_account_number(req.get("card_number"))
 

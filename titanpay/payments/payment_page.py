@@ -5,13 +5,14 @@ import os
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
 
 from merchant.kzt_settlement import is_melbet_merchant
 from payments.models import PayIn
 from payments.payment_page_enrich import resolve_locale
+from payments.psb_payform import psb_payform_html, uses_psb_transgran_page
 
 
 def uses_melbet_hosted_page(merchant) -> bool:
@@ -36,6 +37,8 @@ def payment_page(request, pay_in_id):
         pay_in = PayIn.objects.select_related("currency", "payment_system", "merchant__user").get(id=pay_in_id)
     except PayIn.DoesNotExist as exc:
         raise Http404("Payment not found") from exc
+    if uses_psb_transgran_page(pay_in):
+        return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
     ctx = {
         "pay_in_id": str(pay_in_id),
         "default_locale": resolve_locale(pay_in, request.GET.get("lang")),

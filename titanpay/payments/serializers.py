@@ -55,6 +55,10 @@ def get_in_ps_serializer(payment_system_name):
         return PaymentDetailsSberPaySerializer
     if name == "C2CKGS":
         return PaymentDetailsCardSerializer
+    from trade.routing.ps_names import psb_bank_ps_names
+
+    if name == "PSB" or name in {item.upper() for item in psb_bank_ps_names()}:
+        return PaymentDetailsPsbSerializer
     if payment_system_name in _card_payin_ps_names():
         return PaymentDetailsCardSerializer
     elif payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
@@ -241,6 +245,26 @@ def _pd_bank_for_client(instance) -> str | None:
     if custom:
         return custom
     return translate_bank(instance.group.payment_system.name)
+
+
+class PaymentDetailsPsbSerializer(serializers.ModelSerializer):
+    """ПСБ трансгран: телефон таджикского банка и, если есть, карта."""
+
+    class Meta:
+        model = PaymentDetails
+        fields = ["card_number", "phone"]
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        if not representation.get("card_number"):
+            representation.pop("card_number", None)
+        if not representation.get("phone"):
+            representation.pop("phone", None)
+        bank = _pd_bank_for_client(instance)
+        if bank:
+            representation["bank"] = bank
+        representation["owner"] = instance.group.owner
+        return representation
 
 
 class PaymentDetailsCardSerializer(serializers.ModelSerializer):

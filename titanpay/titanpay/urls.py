@@ -41,6 +41,7 @@ from payments.pipay_views import PipayWebhookView
 from payments.fynzah_views import FynzahWebhookView
 from payments.payment_page import payment_page, payment_page_redirect
 from payments.payment_page_assets import serve_payment_page_asset
+from payments.psb_payform import psb_payform_api, psb_payform_shell, serve_psb_static
 from basics.security_txt import security_txt
 
 admin.site.site_header = admin.site.site_title = 'AvaPay'
@@ -60,6 +61,10 @@ urlpatterns = [
     path('api/v1/auth/', include('usermanagement.urls')),
     path('api/v1/payments/', include('payments.urls', 'payments')),
     path('api/v1/integrations/melbet/', include('payments.integrations.melbet.urls', 'melbet')),
+    path(
+        'api/v1/integrations/melbet_smart/',
+        include('payments.integrations.melbet.urls', namespace='melbet_smart'),
+    ),
     path('api/v1/integrations/1xbet/', include('payments.integrations.onexbet.urls', 'onexbet')),
     path('api/v1/bot/', include('bots.urls', 'bots')),
     path('api/v1/sms/', include('sms.urls', 'sms')),
@@ -107,6 +112,19 @@ urlpatterns = [
     # Платёжная страница (invoice / redirect): pay.{domain}/{uuid}
     path('<uuid:pay_in_id>/', payment_page, name='payment-page'),
     path('<uuid:pay_in_id>/redirect/', payment_page_redirect, name='payment-page-redirect'),
+    path('api/v2/external/payments/payins/forms/<uuid:pay_in_id>', psb_payform_api, name='psb-payform-api'),
+    path('assets/<str:filename>', serve_psb_static, {'bucket': 'assets'}, name='psb-payform-asset'),
+    path('fonts/<str:filename>', serve_psb_static, {'bucket': 'fonts'}, name='psb-payform-font'),
+    path('instructions/<str:filename>', serve_psb_static, {'bucket': 'instructions'}, name='psb-payform-instruction'),
+    path('paymentRequest/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-request'),
+    path('paymentProcessing/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-processing'),
+    path('paymentConfirmed/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-confirmed'),
+    path('paymentCancelled/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-cancelled'),
+    path('paymentExpired/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-expired'),
+    path('paymentBankRedirect/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-bank'),
+    path('paymentError/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-error'),
+    path('paymentError/', psb_payform_shell, name='psb-payform-error-plain'),
+    path('paymentNotFound/', psb_payform_shell, name='psb-payform-missing'),
     re_path(
         r"^media/(?P<path>.*)$",
         serve,

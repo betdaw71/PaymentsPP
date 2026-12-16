@@ -1,0 +1,256 @@
+"""Платёжная форма ПСБ → Таджикистан (НБКО Васл).
+
+Страница — собранная форма: телефон или карта, сумма в рублях и инструкция
+из семи шагов, когда получатель Васл. Форма сама ходит на
+POST /api/v2/external/payments/payins/forms/<id> с action show | confirm.
+"""
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+from pathlib import Path
+
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_exempt
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from payments.models import PayIn
+
+_ROOT = Path(__file__).resolve().parent / "static" / "psb_payform"
+_TAJIKISTAN = "Таджикистан"
+_BUCKET_TYPES = {
+    "assets": {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"},
+    "fonts": {".woff2": "font/woff2"},
+    "instructions": {".png": "image/png"},
+}
+_SHELL = """<!doctype html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="theme-color" content="#18181b"/>
+<meta name="referrer" content="no-referrer"/>
+<title>Оплата</title>
+<script type="module" crossorigin src="/assets/index-DeMuMjTB.js"></script>
+<link rel="stylesheet" crossorigin href="/assets/index-B3HOBS7X.css">
+</head>
+<body><div id="root"></div></body>
+</html>
+"""
+
+
+def uses_psb_transgran_page(pay_in) -> bool:
+    """Форма ПСБ для платёжной системы PSB и таджикских банков каскада."""
+    ps = getattr(pay_in, "payment_system", None)
+    name = (getattr(ps, "name", None) or "").strip()
+    if not name:
+        return False
+    if name.upper() == "PSB":
+        return True
+    from trade.routing.ps_names import psb_bank_ps_names
+
+    return name.lower() in {item.lower() for item in psb_bank_ps_names()}
+
+
+def psb_form_status_code(pay_in) -> int:
+    """Коды формы: 0 ожидание, 3 истёк, 4 отмена, 5 успех, 7 ошибка выдачи."""
+    status_name = pay_in.status.name if getattr(pay_in, "status", None) else ""
+    order = getattr(pay_in, "order", None)
+    order_status = order.status.name if order is not None and getattr(order, "status", None) else ""
+    if status_name == "Success" or order_status == "Completed":
+        return 5
+    if order_status == "Expired" or status_name == "Expired":
+        return 3
+    if order_status == "Cannot process":
+        return 7
+    if status_name in {"Failed", "Declined"} or order_status in {
+        "Cancelled",
+        "Cancelled by support",
+        "Cancelled by trader",
+    }:
+        return 4
+    return 0
+
+
+def _digits(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def _is_vasl(bank: str) -> bool:
+    lowered = bank.lower()
+    return "vasl" in lowered or "васл" in lowered
+
+
+def _is_dushanbe(bank: str) -> bool:
+    lowered = bank.lower()
+    return "dushanbe" in lowered or "душанбе" in lowered
+
+
+def _detail_bank(detail) -> str:
+    custom = (getattr(detail, "bank_name", None) or "").strip()
+    if custom:
+        return custom
+    group = getattr(detail, "group", None)
+    ps = getattr(group, "payment_system", None) if group is not None else None
+    return (getattr(ps, "name", None) or "").strip()
+
+
+def _detail_owner(detail) -> str:
+    group = getattr(detail, "group", None)
+    return (getattr(group, "owner", None) or "").strip()
+
+
+def _bank_fields(bank: str) -> dict:
+    if _is_vasl(bank):
+        return {"bank": "vasl"}
+    label = bank or "Банк"
+    slug = "dushanbe" if _is_dushanbe(bank) else "other"
+    return {"bank": slug, "bank_label": label}
+
+
+def psb_requisite(detail) -> dict:
+    """Реквизит в форме. Телефон Васла включает инструкцию из семи шагов."""
+    if detail is None:
+        return {}
+    phone = (getattr(detail, "phone", None) or "").strip()
+    card = (getattr(detail, "card_number", None) or "").strip()
+    bank = _detail_bank(detail)
+    owner = _detail_owner(detail)
+    if phone:
+        digits = _digits(phone)
+        kind = 6 if len(digits) == 12 and digits.startswith("992") else 2
+        return {
+            "type": kind,
+            "requisite": phone,
+            "name": owner,
+            "bank_country": _TAJIKISTAN,
+            **_bank_fields(bank),
+        }
+    if card:
+        return {
+            "type": 1,
+            "requisite": card,
+            "name": owner,
+            "bank_country": _TAJIKISTAN,
+            **_bank_fields(bank),
+        }
+    return {}
+
+
+def _iso(moment) -> str | None:
+    if moment is None:
+        return None
+    return moment.isoformat()
+
+
+def _expires_at(pay_in):
+    created = getattr(pay_in, "created_at", None)
+    if created is None:
+        return None
+    ps = getattr(pay_in, "payment_system", None)
+    ttl = getattr(ps, "expired_time_in", None) if ps is not None else None
+    if ttl is None:
+        ttl = timedelta(minutes=15)
+    return created + ttl
+
+
+def build_psb_form(pay_in) -> dict:
+    code = psb_form_status_code(pay_in)
+    detail = None
+    order = getattr(pay_in, "order", None)
+    if order is not None:
+        detail = getattr(order, "payment_details", None)
+    requisite = psb_requisite(detail)
+    if code == 0 and not requisite:
+        code = 7
+    amount = getattr(pay_in, "amount", None)
+    body = {
+        "id": str(pay_in.id),
+        "status": code,
+        "amount": float(amount or 0),
+        "state": "in:psbpay",
+        "idempotency_key": str(getattr(pay_in, "merchant_order_id", None) or pay_in.id),
+        "created_at": _iso(getattr(pay_in, "created_at", None) or timezone.now()),
+        "expired_at": _iso(_expires_at(pay_in)),
+        "requisite": requisite,
+        "actions": ["requisites"] if requisite else [],
+    }
+    redirect = ""
+    if code == 5:
+        redirect = (getattr(pay_in, "success_url", None) or "").strip()
+    elif code in {3, 4, 7}:
+        redirect = (getattr(pay_in, "failed_url", None) or "").strip()
+    if redirect:
+        body["redirect"] = redirect
+    return body
+
+
+def mark_psb_money_sent(pay_in) -> None:
+    order = getattr(pay_in, "order", None)
+    if order is None or not getattr(order, "pk", None):
+        return
+    from django.db import transaction
+    from rest_framework.exceptions import ValidationError
+    from trade.models import InOrder
+
+    try:
+        with transaction.atomic():
+            locked = InOrder.objects.select_for_update().get(pk=order.pk)
+            if locked.status and locked.status.name == "New":
+                locked.change_to_money_sent_by_user()
+    except ValidationError:
+        return
+
+
+def psb_payform_html() -> str:
+    return _SHELL
+
+
+@xframe_options_exempt
+def psb_payform_shell(request, pay_in_id=None):
+    return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
+
+
+def serve_psb_static(request, bucket: str, filename: str):
+    types = _BUCKET_TYPES.get(bucket)
+    safe = Path(filename).name
+    content_type = None if types is None else types.get(Path(safe).suffix.lower())
+    if content_type is None or safe != filename:
+        raise Http404("Asset not found")
+    path = _ROOT / bucket / safe
+    if not path.is_file():
+        raise Http404("Asset not found")
+    response = FileResponse(path.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
+@csrf_exempt
+@require_POST
+def psb_payform_api(request, pay_in_id):
+    try:
+        pay_in = PayIn.objects.select_related(
+            "status",
+            "payment_system",
+            "order__status",
+            "order__payment_details__group__payment_system",
+        ).get(id=pay_in_id)
+    except PayIn.DoesNotExist:
+        return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
+    if not uses_psb_transgran_page(pay_in):
+        return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
+    action = ""
+    try:
+        payload = json.loads((request.body or b"{}").decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = {}
+    if isinstance(payload, dict):
+        action = str(payload.get("action") or "")
+    if action == "confirm":
+        mark_psb_money_sent(pay_in)
+        pay_in.refresh_from_db()
+        if getattr(pay_in, "order_id", None):
+            pay_in.order.refresh_from_db()
+    return JsonResponse({"response": build_psb_form(pay_in)})
