@@ -190,7 +190,7 @@ class ExpressApiTest(TestCase):
 
         ozon_method = ExpressMethod.objects.get(config=self.config, code="rub-ozon")
         tbank_method = ExpressMethod.objects.get(config=self.config, code="rub-tbank")
-        self.assertEqual(pipay_method_for(ozon_method.payment_system_name, ozon_method.cross_border_currency), ("ozonsbp", "ozon"))
+        self.assertEqual(pipay_method_for(ozon_method.payment_system_name, ozon_method.cross_border_currency), ("m2onuzs", "ozon"))
         self.assertEqual(pipay_method_for(tbank_method.payment_system_name, tbank_method.cross_border_currency), ("m2tbank", "tbank"))
         self.assertEqual(recipient_country_for(ozon_method), "Uzbekistan")
         self.assertEqual(recipient_country_for(tbank_method), "Uzbekistan")

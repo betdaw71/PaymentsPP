@@ -10,8 +10,9 @@ for each route and prints the payment page the shop returned.
 Corridors:
   MTS, VTB, SberBank + BRL
   TBank + UZS
-  Ozon + UZS
-  Ozon + TJS
+  Ozon + TJS (m2ontjs)
+  Ozon + UZS (m2onuzs)
+  Ozon + VND (ozonsbp)
 
 Needs PIPAY_API_TOKEN, PIPAY_SECRET, PIPAY_MERCHANT_ID and a prior
 shell_setup_pipay.py APPLY=1 (this script also refreshes commissions).
@@ -38,8 +39,9 @@ CASES = (
     ("VTB", "BRL"),
     ("SberBank", "BRL"),
     ("TBank", "UZS"),
-    ("Ozon", "UZS"),
     ("Ozon", "TJS"),
+    ("Ozon", "UZS"),
+    ("Ozon", "VND"),
 )
 MERCHANT_NAMES = ("galaxycoin", "gram")
 

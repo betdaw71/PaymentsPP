@@ -291,7 +291,7 @@ headers = {
             ["amount", "да", "Сумма в валюте операции"],
             ["currency", "да", "Код валюты: KZT, RUB и др."],
             ["payment_system", "да", "Sber, SBP, C2C, C2CKZT, QRKZTIP, MTS, VTB, SberBank, TBank, Ozon и др."],
-            ["cross_border_currency", "для MTS, VTB, SberBank, TBank, Ozon", "Куда уходит трансгран: BRL, UZS, TJS. Сумма заявки остаётся в currency."],
+            ["cross_border_currency", "для MTS, VTB, SberBank, TBank, Ozon", "Куда уходит трансгран: BRL, UZS, TJS, VND. Сумма заявки остаётся в currency."],
             ["merchant_order_id", "да", "Уникальный ID заказа в вашей системе"],
             ["callback_url", "да", "URL для webhook статусов"],
             ["success_url", "нет", "Редирект при успехе (invoice-режим)"],
@@ -334,8 +334,8 @@ headers = {
     add_bullet(doc, "Sber, C2C, C2CKZT — card_number, owner, bank")
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
-    add_bullet(doc, "MTS, VTB, SberBank, TBank, Ozon — трансгран, валюта RUB. Обязательно cross_border_currency: BRL для MTS, VTB и SberBank, UZS для TBank, UZS или TJS для Ozon. В ответе phone или card_number, owner, bank и payment_form_url, если есть страница оплаты.")
-    add_bullet(doc, "Ozon — payment_system=Ozon, cross_border_currency=UZS или TJS. Реквизиты от PiPay и payment_form_url на нашу страницу pay.avapay.net/<id>.")
+    add_bullet(doc, "MTS, VTB, SberBank, TBank, Ozon — трансгран, валюта RUB. Обязательно cross_border_currency: BRL для MTS, VTB и SberBank, UZS для TBank, TJS / UZS / VND для Ozon. В ответе phone или card_number, owner, bank и payment_form_url, если есть страница оплаты.")
+    add_bullet(doc, "Ozon — payment_system=Ozon, cross_border_currency=TJS (m2ontjs), UZS (m2onuzs) или VND (ozonsbp, Вьетнам). Реквизиты от PiPay и payment_form_url на нашу страницу pay.avapay.net/<id>.")
     add_bullet(doc, "QRKZTIP — qr_payload, owner, bank. Валюта KZT. qr_payload — ссылка на QR для плательщика. Сумма обычно 4000–2000000.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)

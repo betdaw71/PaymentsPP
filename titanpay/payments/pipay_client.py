@@ -1,7 +1,7 @@
 """Transgran pay-in shop. POST /api/v2/payments, HMAC-SHA256 of the compact JSON body.
 
 Merchant sends the bank as payment_system (SberBank, TBank, Ozon) and
-cross_border_currency as the destination geo (UZS, TJS, ...). The shop method
+cross_border_currency as the destination geo (UZS, TJS, VND, ...). The shop method
 code is chosen from that pair. Credentials stay in env and are never logged.
 """
 from __future__ import annotations
@@ -30,14 +30,15 @@ BANK_BY_PS = {
 }
 # Shop method code for a bank and a destination. senderBank is the bank slug.
 # Brazil QR codes in the shop catalog: m2cbrl and m2vbrl.
-# Ozon Tajikistan is m2ontjs. Uzbekistan uses the bank method plus senderBank.
+# Ozon: TJS m2ontjs, Uzbekistan m2onuzs, Vietnam ozonsbp.
 GEO_METHOD = {
     ("mts", "BRL"): "m2cbrl",
     ("vtb", "BRL"): "m2vbrl",
     ("sber", "BRL"): "m2cbrl",
     ("tbank", "UZS"): "m2tbank",
-    ("ozon", "UZS"): "ozonsbp",
     ("ozon", "TJS"): "m2ontjs",
+    ("ozon", "UZS"): "m2onuzs",
+    ("ozon", "VND"): "ozonsbp",
 }
 TRADER_MDR = {
     "MTS": Decimal("11.2"),
