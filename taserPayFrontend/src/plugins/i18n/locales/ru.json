@@ -336,7 +336,7 @@
   },
   "payment_page_settings": "Платёжная страница",
   "payment_page_design": "Дизайн страницы оплаты",
-  "payment_page_design_hint": "Пусто — дизайн платформы. Можно задать свой для этого мерчанта.",
+  "payment_page_design_hint": "Дизайн задаётся на методе. Здесь — только если у метода пусто.",
   "payment_page_design_default": "Дизайн по умолчанию",
   "payment_page_design_default_hint": "Для мерчантов без индивидуальной настройки.",
   "deferred_invoice": "Антиспам редиректа",

@@ -27,6 +27,45 @@ class PaymentPageDesignTests(TestCase):
         self.merchant.payment_page_design = DESIGN_PIPAY
         self.assertEqual(payment_page_template(pay_in), "payment_page/pay_pipay.html")
 
+    def test_method_design_beats_merchant(self):
+        language = Language.objects.create(name="English")
+        currency = Currency.objects.create(symbol="RUB", name="Ruble")
+        ozon = PaymentSystem.objects.create(name="Ozon", currency=currency, required_fields={})
+        tbank = PaymentSystem.objects.create(name="TBank", currency=currency, required_fields={})
+        traffic = TrafficType.objects.create(name="Standard", risk_level=0)
+        self.merchant.payment_page_design = DESIGN_MELBET
+        self.merchant.save(update_fields=["payment_page_design"])
+        MerchantSolution.objects.create(
+            merchant=self.merchant,
+            payment_system=ozon,
+            traffic=traffic,
+            payment_page_design=DESIGN_PIPAY,
+            status=1,
+        )
+        MerchantSolution.objects.create(
+            merchant=self.merchant,
+            payment_system=tbank,
+            traffic=traffic,
+            payment_page_design="",
+            status=1,
+        )
+        ozon_payin = SimpleNamespace(
+            merchant=self.merchant,
+            payment_system=ozon,
+            pipay_session=None,
+            order=None,
+            deferred_ftd=False,
+        )
+        tbank_payin = SimpleNamespace(
+            merchant=self.merchant,
+            payment_system=tbank,
+            pipay_session=None,
+            order=None,
+            deferred_ftd=False,
+        )
+        self.assertEqual(payment_page_template(ozon_payin), "payment_page/pay_pipay.html")
+        self.assertEqual(payment_page_template(tbank_payin), "payment_page/pay_melbet.html")
+
     def test_query_tpl_wins(self):
         self.merchant.payment_page_design = DESIGN_MELBET
         pay_in = SimpleNamespace(merchant=self.merchant, pipay_session=None, payment_system=None)
