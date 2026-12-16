@@ -21,7 +21,7 @@ from payments.fairpay_views import FairpayWebhookView
 from payments.expayone_views import ExpayoneWebhookView
 from payments.protocol_views import ProtocolWebhookView
 from payments.playments_views import PlaymentsDepositWebhookView, PlaymentsWithdrawalWebhookView
-from payments.payment_page import payment_page, payment_page_redirect
+from payments.payment_page import payment_page, payment_page_psb_open, payment_page_redirect
 
 admin.site.site_header = admin.site.site_title = 'AvaPay'
 admin.site.index_title = 'AvaPay administration'
@@ -48,6 +48,7 @@ urlpatterns = [
     path('prometheus-X60iSjSJB4PA2mdqDnA1mRBZbmGpapdMpwZ6L29c', include('django_prometheus.urls')),
     # Платёжная страница (invoice / redirect): pay.{domain}/{uuid}
     path('<uuid:pay_in_id>/', payment_page, name='payment-page'),
+    path('<uuid:pay_in_id>/psb-open/', payment_page_psb_open, name='payment-page-psb-open'),
     path('<uuid:pay_in_id>/redirect/', payment_page_redirect, name='payment-page-redirect'),
     # path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     # path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
