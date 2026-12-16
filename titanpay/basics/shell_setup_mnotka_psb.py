@@ -4,7 +4,7 @@
   - команду/трейдера mnotka, ставка 9%
   - кошелёк TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d
   - PaymentSystem PSB (RUB), каскад только mnotka
-  - группы PSB с банками Vasl Bank и Dushanbe City Bank
+  - PaymentSystem Vasl Bank и Dushanbe City Bank (RUB) + группы
     (реквизиты card + phone — слоты, трейдер подставит живые)
   - группы C2C и SBP (phone) для того же трейдера
   - MerchantSolution + ExpressMethod rub-psb у мерчанта express
@@ -411,22 +411,26 @@ def run() -> None:
         trader, password = _ensure_trader(language, currency)
         if getattr(trader, "pk", None):
             _cleanup_orphan_groups(trader)
-        # PSB: sbp_compatible=False so it stays out of SBP routing; still in create
-        # dropdown via transgran_ps_names(). C2C/SBP: do not rewrite platform flags.
+        # PSB + Tajik bank PS (Vasl / Dushanbe) as separate PaymentSystems so they
+        # appear in the trader create dropdown. sbp_compatible=False — out of SBP.
         psb = _ensure_ps(currency, PSB_NAME, sbp_compatible=False)
         c2c = _ensure_ps(currency, C2C_NAME, sbp_compatible=False)
         sbp = _ensure_ps(currency, SBP_NAME, sbp_compatible=True)
+        bank_ps_list = [
+            _ensure_ps(currency, bank["bank_name"], sbp_compatible=False)
+            for bank in BANKS
+        ]
 
-        for ps in (psb, c2c, sbp):
+        for ps in (psb, c2c, sbp, *bank_ps_list):
             if getattr(trader, "team", None) is not None:
                 _ensure_rate(trader.team, ps)
 
-        # One PSB group per Tajik bank — card + phone slots.
-        for bank in BANKS:
+        # One group per Tajik bank PS — card + phone slots (routing expands PSB → these).
+        for bank, bank_ps in zip(BANKS, bank_ps_list):
             group = _ensure_group(
                 trader,
                 currency,
-                psb,
+                bank_ps,
                 traffic,
                 owner=bank["owner"],
                 work_type="by_card",

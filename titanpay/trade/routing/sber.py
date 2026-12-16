@@ -6,7 +6,7 @@ import random
 import re
 from decimal import Decimal
 
-from trade.routing.ps_names import routing_payment_systems
+from trade.routing.ps_names import psb_bank_ps_names, routing_payment_systems
 from trade.routing.routeutils import get_teams_for_payment_systems, in_order_amount_q
 from payments.psp_payin import DISABLED_PSP_TRADER_USERNAMES, psp_trader_usernames
 
@@ -215,8 +215,8 @@ class SberRouting:
                     | Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")
                 )
-            elif ps_name == "PSB":
-                # Трансгран ПСБ → таджикские банки: карта и/или телефон.
+            elif ps_name == "PSB" or ps_name in {n.upper() for n in psb_bank_ps_names()}:
+                # Трансгран ПСБ / Vasl / Dushanbe: карта и/или телефон.
                 available_details = details_base.filter(
                     Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")

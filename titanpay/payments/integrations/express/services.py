@@ -321,6 +321,10 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
     card = card or str(req.get("card_number") or "")
     bank = bank or str(req.get("bank") or req.get("bank_name") or "")
     owner = owner or str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
+    # PiPay ozonsbp often omits bank/owner while phone/card are present.
+    if kind in SBP_KINDS:
+        bank = bank or (method.payment_system_name or "").strip() or "Bank"
+        owner = owner or "Recipient"
     if kind == ExpressMethod.KIND_CARD:
         credentials = card or phone
     else:
@@ -331,8 +335,6 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
             credentials = card
     country = recipient_country_for(method)
     if not credentials:
-        return None
-    if kind in SBP_KINDS and (not bank or not owner):
         return None
     return credentials[:255], bank[:128], owner[:128], country
 

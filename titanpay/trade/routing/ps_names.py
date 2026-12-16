@@ -47,6 +47,18 @@ def transgran_ps_names() -> set[str]:
     return {p.strip() for p in parts if p.strip()}
 
 
+def psb_bank_ps_names() -> set[str]:
+    """Таджикские банки под PSB (группы трейдера mnotka): Vasl / Dushanbe City."""
+    raw = getattr(settings, "PSB_BANK_PS_NAMES", None)
+    if raw is None:
+        raw = "Vasl Bank,Dushanbe City Bank"
+    if isinstance(raw, (list, tuple, set)):
+        parts = [str(p) for p in raw]
+    else:
+        parts = str(raw).split(",")
+    return {p.strip() for p in parts if p.strip()}
+
+
 def melbet_kgs_ps_names() -> set[str]:
     """Melbet Kyrgyzstan local methods (QR / card / phone) — same SberRouting as C2C."""
     raw = getattr(settings, "MELBET_KGS_PS_NAMES", None)
@@ -66,6 +78,7 @@ def card_like_ps_names() -> set[str]:
         settings.PROTOCOL_C2C_NAME,
         *kzt_c2c_bank_ps_names(),
         *melbet_kgs_ps_names(),
+        *psb_bank_ps_names(),
     }
     phone_kzt = (getattr(settings, "PHONE_KZT_PS_NAME", None) or "PHONEKZT").strip()
     if phone_kzt:
@@ -81,6 +94,8 @@ def routing_payment_systems(payment_system: PaymentSystem) -> list[PaymentSystem
     names = {payment_system.name}
     if payment_system.name in kzt_c2c_merchant_ps_names():
         names |= kzt_c2c_bank_ps_names()
+    if payment_system.name == "PSB":
+        names |= psb_bank_ps_names()
     qs = PaymentSystem.objects.filter(name__in=names)
     if payment_system.currency_id:
         qs = qs.filter(currency_id=payment_system.currency_id)

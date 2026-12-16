@@ -25,6 +25,7 @@ from trade.routing.ps_names import (
     kzt_c2c_bank_ps_names,
     kzt_c2c_merchant_ps_names,
     melbet_kgs_ps_names,
+    psb_bank_ps_names,
     transgran_ps_names,
 )
 
@@ -65,6 +66,7 @@ def _c2c_style_ps_names():
         *kzt_c2c_merchant_ps_names(),
         *kzt_c2c_bank_ps_names(),
         *melbet_kgs_ps_names(),
+        *psb_bank_ps_names(),
         GRX_OZON_PS_NAME,
         GRX_KZT_QR_PS_NAME,
         XBET_NSPK_PS_NAME,

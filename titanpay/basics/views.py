@@ -317,21 +317,30 @@ def get_pdgroup_creation_data(request, *args, **kwargs):
         kzt_c2c_bank_ps_names,
         kzt_c2c_merchant_ps_names,
         melbet_kgs_ps_names,
+        psb_bank_ps_names,
         transgran_ps_names,
     )
 
     currencies = Currency.objects.all()
-    # SBP-совместимые + KZT/KGS банки + RUB трансгран (PSB, Ozon, TBank, …).
+    # SBP-совместимые + банки-алиасы (KZT/KGS/PSB) + RUB трансгран.
     # Банки часто с sbp_compatible=False, иначе попадут в SBP-роутинг.
     bank_names = (
         kzt_c2c_bank_ps_names()
         | kzt_c2c_merchant_ps_names()
         | melbet_kgs_ps_names()
         | transgran_ps_names()
+        | psb_bank_ps_names()
     )
     payment_systems = PaymentSystem.objects.filter(
         Q(sbp_compatible=True) | Q(name__in=bank_names)
-    ).select_related("currency").distinct()
+    ).select_related("currency")
+    # RUB-трейдер (mnotka) не должен видеть киргизские/казахские PS.
+    trader = getattr(request.user, "trader", None)
+    trader_currency = getattr(trader, "currency", None) if trader is not None else None
+    if trader_currency is not None:
+        payment_systems = payment_systems.filter(currency=trader_currency)
+        currencies = currencies.filter(id=trader_currency.id)
+    payment_systems = payment_systems.distinct()
     traffic_types = TrafficType.objects.all()
 
     data = dict()
@@ -371,9 +380,25 @@ _KGS_BANK_FIELD = {
     "cash": False,
     "options": list(_KGS_BANK_OPTIONS),
 }
+_TJS_BANK_OPTIONS = [
+    "Vasl Bank",
+    "Dushanbe City Bank",
+]
+_TJS_BANK_FIELD = {
+    "type": "select",
+    "unique": False,
+    "cash": False,
+    "options": list(_TJS_BANK_OPTIONS),
+}
+_PSB_LIKE_PD_FIELDS = {
+    "card_number": dict(_CARD_PD_FIELDS["card_number"]),
+    "phone": {"type": "text", "unique": True, "cash": False},
+}
 
 
 def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
+    from trade.routing.ps_names import psb_bank_ps_names
+
     if ps.name in (SBER_NAME, TBANK_NAME):
         return dict(_SBER_LIKE_PD_FIELDS)
     name = (ps.name or "").upper()
@@ -399,6 +424,13 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
             "phone": {"type": "text", "unique": True, "cash": False},
             "bank_name": dict(_KGS_BANK_FIELD),
         }
+    # PSB / Vasl / Dushanbe: карта + телефон (трансгран в TJS).
+    if name == "PSB":
+        fields = dict(_PSB_LIKE_PD_FIELDS)
+        fields["bank_name"] = dict(_TJS_BANK_FIELD)
+        return fields
+    if ps.name in psb_bank_ps_names():
+        return dict(_PSB_LIKE_PD_FIELDS)
     req = ps.required_fields if isinstance(ps.required_fields, dict) else {}
     fields = {}
     if "card_number" in req:
@@ -409,6 +441,8 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
         fields["qr_payload"] = {"type": "image", "unique": False, "cash": False}
     if "bank_name" in req:
         fields["bank_name"] = dict(_KGS_BANK_FIELD)
+    elif "bank" in req and name == "PSB":
+        fields["bank_name"] = dict(_TJS_BANK_FIELD)
     if "deposit_number" in req:
         fields["deposit_number"] = {"type": "number", "unique": False, "cash": True}
     return fields or dict(_CARD_PD_FIELDS)

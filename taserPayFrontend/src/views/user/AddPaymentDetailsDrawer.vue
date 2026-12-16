@@ -248,7 +248,11 @@ watch (
       const psName = (options.value.payment_systems || []).find(
         ps => ps.id === itemData.value.payment_system,
       )?.name
-      if (psName && ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR"].includes(String(psName).toUpperCase())) {
+      const psUpper = String(psName || "").toUpperCase()
+      if (psName && (
+        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB"].includes(psUpper)
+        || ["VASL BANK", "DUSHANBE CITY BANK"].includes(psUpper)
+      )) {
         nextTick(() => addDetails())
       }
     }

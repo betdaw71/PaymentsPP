@@ -228,6 +228,23 @@ def update_ps():
                 if rapira is not None:
                     ps.update_rate(rapira)
                     logging.info("Rapira red top %s from %s: %s", ps.name, rapira_book_url(), rapira)
+                    # Keep ExpressMethod.usdt_rate in sync (used for net_usdt, not payment_settings).
+                    try:
+                        from payments.integrations.express.models import ExpressMethod
+
+                        updated = ExpressMethod.objects.filter(
+                            payment_system_name=ps.name,
+                            active=True,
+                        ).exclude(usdt_rate=rapira).update(usdt_rate=rapira)
+                        if updated:
+                            logging.info(
+                                "ExpressMethod usdt_rate synced for %s → %s (%s rows)",
+                                ps.name,
+                                rapira,
+                                updated,
+                            )
+                    except Exception:
+                        logging.info("ExpressMethod usdt_rate sync failed for %s", ps.name, exc_info=True)
                 elif rub_rate is not None:
                     logging.warning("%s Rapira unavailable, keeping Bybit rate %s", ps.name, rub_rate)
                     ps.update_rate(rub_rate)

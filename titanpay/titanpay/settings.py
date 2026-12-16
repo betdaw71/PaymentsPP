@@ -888,6 +888,8 @@ FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')
 MELBET_KZT_PS_NAMES = os.getenv('MELBET_KZT_PS_NAMES', 'C2CKZT,PHONEKZT')
 MELBET_KGS_PS_NAMES = os.getenv('MELBET_KGS_PS_NAMES', 'QRKGS,C2CKGS,PHONEKGS')
+# Таджикские банки под PSB (трейдер mnotka): отдельные PS в кабинете + роутинг PSB → эти банки.
+PSB_BANK_PS_NAMES = os.getenv('PSB_BANK_PS_NAMES', 'Vasl Bank,Dushanbe City Bank')
 # 1xbet, метод nspkmt: ссылка qr.nspk.ru в qr_payload.
 XBET_NSPK_PS_NAME = os.getenv('XBET_NSPK_PS_NAME', 'NSPKQR')
 # Staging: force C2CKZT pay-in routing to this trader (non-PSP local test)

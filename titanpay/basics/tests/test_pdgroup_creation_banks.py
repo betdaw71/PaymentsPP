@@ -15,6 +15,7 @@ from basics.views import get_pdgroup_creation_data
     C2CKZT_NAME="C2CKZT",
     C2C_NAME="C2C",
     TRANSGRAN_PS_NAMES="MTS,VTB,SberBank,TBank,Ozon,PSB",
+    PSB_BANK_PS_NAMES="Vasl Bank,Dushanbe City Bank",
 )
 class PdgroupCreationIncludesKztBanksTest(SimpleTestCase):
     @patch("basics.views.TrafficTypeSerializer")
@@ -29,9 +30,11 @@ class PdgroupCreationIncludesKztBanksTest(SimpleTestCase):
     ):
         qs = MagicMock()
         qs.select_related.return_value = qs
+        qs.filter.return_value = qs
         qs.distinct.return_value = qs
         ps_filter.return_value = qs
         ser_ps.return_value = SimpleNamespace(data=[])
+        _ser_cur.return_value = SimpleNamespace(data=[])
 
         user = User(username="pd-create-trader")
         request = APIRequestFactory().get("/base/pdgroup-creation-data/")
@@ -42,9 +45,11 @@ class PdgroupCreationIncludesKztBanksTest(SimpleTestCase):
         self.assertTrue(ps_filter.called)
         q = ps_filter.call_args[0][0] if ps_filter.call_args[0] else None
         self.assertIsNotNone(q)
-        # Flatten Q children to confirm transgran banks (PSB) participate.
+        # Flatten Q children to confirm transgran + PSB Tajik banks participate.
         q_text = str(q)
         self.assertIn("PSB", q_text)
+        self.assertIn("Vasl Bank", q_text)
+        self.assertIn("Dushanbe City Bank", q_text)
         qs.select_related.assert_called()
         qs.distinct.assert_called_once()
         ser_ps.assert_called_once()
