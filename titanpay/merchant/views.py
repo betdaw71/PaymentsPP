@@ -26,7 +26,13 @@ def get_solutions(request, *args, **kwargs):
     for merchant in merchants:
         fee_objs = MerchantSolution.objects.filter(merchant=merchant, status=1)
         fees = MerchantSolutionSerializer(fee_objs, many=True)
-        merchant_data = {'merchant_id': merchant.id, 'username': merchant.user.username, 'fees': fees.data}
+        merchant_data = {
+            'merchant_id': merchant.id,
+            'username': merchant.user.username,
+            'fees': fees.data,
+            'payment_page_design': merchant.payment_page_design or '',
+            'deferred_invoice': bool(merchant.deferred_invoice),
+        }
         data.append(merchant_data)
 
     return Response(status=status.HTTP_200_OK, data=data)
@@ -42,4 +48,22 @@ def get_solution_creation_data(request, *args, **kwargs):
     data["payment_systems"] = PaymentSystemSerializer(data=payment_systems, many=True).data
     data["traffic_types"] = TrafficTypeSerializer(data=traffic_types, many=True).data
     return Response(status=status.HTTP_200_OK, data=data)
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([HeadSupportPermission | DebugPermission])
+def page_defaults(request, *args, **kwargs):
+    from merchant.page_settings import DESIGN_CODES, default_design, design_choices, set_default_design
+
+    if request.method == 'PATCH':
+        raw = str((request.data or {}).get('payment_page_design') or '').strip().lower()
+        if raw not in DESIGN_CODES:
+            return Response({'payment_page_design': 'unknown design'}, status=status.HTTP_400_BAD_REQUEST)
+        chosen = set_default_design(raw)
+    else:
+        chosen = default_design()
+    return Response({
+        'payment_page_design': chosen,
+        'designs': design_choices(include_inherit=False),
+    })
 

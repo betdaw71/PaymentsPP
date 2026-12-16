@@ -156,6 +156,9 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             Address.objects.create(balance=balance, address_public=_deposit_address(MERCHANT_USERNAME))
             print(f"  + Merchant {merchant.id}")
 
+        merchant.deferred_invoice = True
+        merchant.save(update_fields=["deferred_invoice"])
+        print("  ~ deferred_invoice on (antispam redirect)")
         merchant.payment_systems.add(ps)
         ensure_merchant_solution(
             merchant,
@@ -191,6 +194,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("  currency:              RUB")
     print(f"  cross_border_currency: {GEO}")
     print(f"  PiPay method:          {(shop or ('ozonsbp', 'ozon'))[0]}")
+    print(f"  deferred invoice:      yes (create on page open)")
     print(f"  MDR:                   {MDR}%")
     print(f"  limits in              {LIMITS['min_limit_in']}–{LIMITS['max_limit_in']}")
     print("  POST /api/v1/payments/in/")

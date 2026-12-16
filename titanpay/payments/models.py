@@ -84,6 +84,8 @@ class PayIn(models.Model):
     client = models.ForeignKey(to=Client, on_delete=models.SET_NULL, null=True)
     merchant = models.ForeignKey(to=Merchant, on_delete=models.SET_NULL, null=True)
     cross_border_currency = models.CharField(max_length=8, blank=True, default="")
+    deferred = models.BooleanField(default=False)
+    deferred_ftd = models.BooleanField(null=True, blank=True)
     order = models.ForeignKey(to=InOrder, on_delete=models.SET_NULL, null=True, related_name="pay_in")
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now, editable=True)

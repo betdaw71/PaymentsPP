@@ -5,16 +5,17 @@ import json
 import os
 
 from django.conf import settings
-from django.core.exceptions import ObjectDoesNotExist
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
 
 from merchant.kzt_settlement import is_melbet_merchant
+from merchant.page_settings import payment_page_template, uses_psb_form_shell
+from payments.deferred_payin import is_deferred_pending, materialize_deferred_payin
 from payments.models import PayIn
 from payments.payment_page_enrich import resolve_locale
-from payments.psb_deeplinks import build_psb_checkout, uses_psb_mobcom_page
-from payments.psb_payform import psb_payform_html, uses_psb_transgran_page
+from payments.psb_deeplinks import build_psb_checkout
+from payments.psb_payform import psb_payform_html
 
 
 def uses_melbet_hosted_page(merchant) -> bool:
@@ -63,21 +64,15 @@ def payment_page(request, pay_in_id):
     except PayIn.DoesNotExist as exc:
         raise Http404("Payment not found") from exc
 
-    force_psb = (request.GET.get("mode") or "").strip().lower() in {
-        "psb",
-        "psbpay",
-        "psb-mobcom",
-        "v3-dark",
-    }
-    # Babilon / mobcom — клон 3dkassa; Vasl/Dushanbe — существующий psb_payform.
-    if force_psb or uses_psb_mobcom_page(pay_in):
-        ctx = {
-            "pay_in_id": str(pay_in_id),
-            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
-            **_page_config(),
-        }
-        return render(request, "payment_page/pay_psb_mobcom.html", ctx)
-    if uses_psb_transgran_page(pay_in):
+    if is_deferred_pending(pay_in):
+        pay_in = materialize_deferred_payin(pay_in)
+
+    query_tpl = (request.GET.get("tpl") or request.GET.get("mode") or "").strip().lower()
+    force_psb = query_tpl in {"psb", "psbpay", "psb-mobcom", "v3-dark"}
+    if force_psb:
+        query_tpl = "psb"
+
+    if uses_psb_form_shell(pay_in, query_tpl):
         return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
     ctx = {
@@ -85,13 +80,7 @@ def payment_page(request, pay_in_id):
         "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
         **_page_config(),
     }
-    template = "payment_page/pay_melbet.html" if uses_melbet_hosted_page(pay_in.merchant) else "payment_page/pay.html"
-    try:
-        if pay_in.pipay_session is not None:
-            template = "payment_page/pay_pipay.html"
-    except ObjectDoesNotExist:
-        pass
-    return render(request, template, ctx)
+    return render(request, payment_page_template(pay_in, query_tpl), ctx)
 
 
 @xframe_options_exempt

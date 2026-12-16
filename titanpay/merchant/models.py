@@ -59,6 +59,21 @@ class Merchant(models.Model):
         blank=True,
         related_name='merchants',
     )
+    # Пусто — платформенный дефолт. auto / classic / melbet / pipay / psb.
+    payment_page_design = models.CharField(max_length=32, blank=True, default="")
+    # Invoice redirect: создавать заявку в шопе только после перехода по ссылке.
+    deferred_invoice = models.BooleanField(default=False)
+
+
+class PlatformConfig(models.Model):
+    """Одна строка: дизайн платёжной страницы по умолчанию."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    payment_page_design = models.CharField(max_length=32, default="auto")
+
+    @classmethod
+    def load(cls) -> "PlatformConfig":
+        obj, _ = cls.objects.get_or_create(pk=1, defaults={"payment_page_design": "auto"})
+        return obj
 
 
 class Agent(models.Model):

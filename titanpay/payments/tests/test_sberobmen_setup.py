@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from basics.shell_setup_sberobmen import GEO, MDR, MERCHANT_USERNAME, PS_NAME, run
-from merchant.models import MerchantSolution
+from merchant.models import Merchant, MerchantSolution
 from payments.pipay_client import pipay_method_for
 
 
@@ -40,6 +40,8 @@ class SberObmenSetupTests(TestCase):
         self.assertTrue(out["private_key"])
         self.assertEqual(out["password"], "SberObmen_2026!")
         self.assertEqual(out["mdr"], "10")
+        merchant = Merchant.objects.get(user__username="SberObmen")
+        self.assertTrue(merchant.deferred_invoice)
 
         os.environ["APPLY"] = "1"
         try:

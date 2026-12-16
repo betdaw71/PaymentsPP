@@ -322,6 +322,8 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
 )
 
 PAYMENT_PAGE_URL = os.getenv('PAYMENT_PAGE_URL')
+# auto | classic | melbet | pipay | psb — если у мерчанта не задан свой дизайн.
+PAYMENT_PAGE_DEFAULT_DESIGN = (os.getenv('PAYMENT_PAGE_DEFAULT_DESIGN') or 'auto').strip().lower()
 # 1 = Melbet clone (pay_melbet.html). 0 = rollback to generic pay.html without rebuild.
 MELBET_PAYMENT_PAGE_ENABLED = os.getenv('MELBET_PAYMENT_PAGE', '1').lower() in (
     '1', 'true', 'yes', 'on',

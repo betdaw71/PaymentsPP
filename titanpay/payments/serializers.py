@@ -155,9 +155,10 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
         representation['currency'] = instance.currency.symbol if instance.currency is not None else None
         representation['payment_system'] = instance.payment_system.name if instance.payment_system is not None else None
         representation['expires_at'] = int((instance.created_at + instance.payment_system.expired_time_in).timestamp())
-        representation['recalculated'] = instance.order.recalculated
+        representation['recalculated'] = instance.order.recalculated if instance.order is not None else False
         representation['redirect_url'] = generate_link(instance.id, instance.payment_system.name)
         representation['usd_amount'] = float(instance.order.usd_amount) if instance.order is not None else None
+        representation['deferred'] = bool(getattr(instance, "deferred", False) and instance.order_id is None)
         from payments.merchant_deal_quote import apply_deal_quote
         from payments.psp_payin import enrich_payin_payment_details as enrich_psp
 
@@ -201,6 +202,9 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
                                    merchant_order_id=validated_data.get('merchant_order_id')).exists():
             raise ValidationError({"error": "Order with such merchant_order_id already exists "})
 
+        if PayIn.objects.filter(merchant=merchant, merchant_order_id=validated_data.get('merchant_order_id')).exists():
+            raise ValidationError({"error": "Order with such merchant_order_id already exists "})
+
         client, success = get_client_object(validated_data['client'], merchant)
 
         if not success:
@@ -214,6 +218,26 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
             raise ValidationError({"error": "Client has a pending pay-in"})
 
         cross_border = take_cross_border_currency(validated_data, validated_data['payment_system'])
+
+        if getattr(merchant, "deferred_invoice", False):
+            new_status = PayInStatus.objects.get(name="New")
+            pay_in = PayIn.objects.create(
+                amount=validated_data['amount'],
+                currency=validated_data['currency'],
+                payment_system=validated_data['payment_system'],
+                merchant_order_id=validated_data['merchant_order_id'],
+                success_url=validated_data.get('success_url'),
+                failed_url=validated_data.get('failed_url'),
+                callback_url=validated_data['callback_url'],
+                merchant=merchant,
+                order=None,
+                status=new_status,
+                client=client,
+                cross_border_currency=cross_border,
+                deferred=True,
+                deferred_ftd=ftd,
+            )
+            return pay_in
 
         in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'])
 
@@ -384,8 +408,9 @@ class PayInInvoiceNewSerializer(serializers.ModelSerializer):
         representation['payment_system'] = instance.payment_system.name if instance.payment_system is not None else None
         representation['payment_details'] = merchant_payin_payment_details(instance)
         representation['expires_at'] = (instance.created_at + instance.payment_system.expired_time_in).timestamp()
-        representation['recalculated'] = instance.order.recalculated
+        representation['recalculated'] = instance.order.recalculated if instance.order is not None else False
         representation['usd_amount'] = float(instance.order.usd_amount) if instance.order is not None else None
+        representation['deferred'] = bool(getattr(instance, "deferred", False) and instance.order_id is None)
         from payments.psp_payin import enrich_payin_payment_details as enrich_psp
 
         return enrich_psp(representation, instance)
