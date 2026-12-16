@@ -72,7 +72,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "Ozon",
         "cross_border_currency": "UZS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["Ozon"],
     },
@@ -82,7 +82,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "TBank",
         "cross_border_currency": "UZS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["TBank"],
     },
@@ -92,7 +92,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "Ozon",
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["Ozon"],
     },
@@ -163,15 +163,23 @@ def _wire_solutions(merchant: Merchant) -> None:
 
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
-    limits = {
+    default_limits = {
         "min_limit_in": Decimal("1000"),
         "max_limit_in": Decimal("150000"),
         "min_limit_out": Decimal("1000"),
         "max_limit_out": Decimal("150000"),
     }
+    # Ozon / TBank: Express min 100 RUB.
+    pipay_limits = {
+        "min_limit_in": Decimal("100"),
+        "max_limit_in": Decimal("150000"),
+        "min_limit_out": Decimal("100"),
+        "max_limit_out": Decimal("150000"),
+    }
     for name in (*PIPAY_PS_NAMES, *HUMAN_PS_NAMES):
         ps = _ensure_ps(currency, name)
         rate = EXPRESS_MDR[name]
+        limits = pipay_limits if name in PIPAY_PS_NAMES else default_limits
         ensure_merchant_solution(
             merchant,
             ps,
@@ -182,7 +190,7 @@ def _wire_solutions(merchant: Merchant) -> None:
             mdr_in=rate,
             mdr_out=rate,
         )
-        print(f"  ~ Express MDR {name} {rate}%")
+        print(f"  ~ Express MDR {name} {rate}% min_in={limits['min_limit_in']}")
     trader_name = pipay_trader_username()
     from basics.models import Trader
 

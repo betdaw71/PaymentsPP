@@ -86,7 +86,7 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="rub-ozon",
             currency="RUB",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("100"),
             max_amount=Decimal("150000"),
             total_fee=Decimal("13"),
             usdt_rate=Decimal("100"),
@@ -99,7 +99,7 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="rub-tbank",
             currency="RUB",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("100"),
             max_amount=Decimal("150000"),
             total_fee=Decimal("11.5"),
             usdt_rate=Decimal("100"),
@@ -136,7 +136,9 @@ class ExpressApiTest(TestCase):
         self.assertEqual(codes["rub-sbp"]["total_fee"], "10")
         self.assertFalse(codes["rub-sbp"]["receipt_required"])
         self.assertEqual(codes["rub-ozon"]["total_fee"], "13")
+        self.assertEqual(codes["rub-ozon"]["min_amount"], "100")
         self.assertEqual(codes["rub-tbank"]["total_fee"], "11.5")
+        self.assertEqual(codes["rub-tbank"]["min_amount"], "100")
         self.assertEqual(codes["rub-psb"]["total_fee"], "11")
         balance = self.client.get("/api/v1/balance/", **self.headers)
         self.assertEqual(balance.json()["available_balance"], "123.45")
