@@ -1,4 +1,4 @@
-"""Дизайн hosted payment page: дефолт платформы и override мерчанта."""
+"""Дизайн hosted payment page: платформа → мерчант → метод мерчанта."""
 from __future__ import annotations
 
 from django.conf import settings
@@ -74,10 +74,36 @@ def merchant_design(merchant) -> str:
     return default_design()
 
 
-def resolve_design_code(merchant, query_tpl: str | None = None) -> str:
+def solution_for_payin(pay_in):
+    from merchant.models import MerchantSolution
+
+    order = getattr(pay_in, "order", None)
+    solution = getattr(order, "solution", None) if order is not None else None
+    if solution is not None:
+        return solution
+    merchant = getattr(pay_in, "merchant", None)
+    ps = getattr(pay_in, "payment_system", None)
+    if merchant is None or ps is None:
+        return None
+    qs = MerchantSolution.objects.filter(merchant=merchant, payment_system=ps, status=1)
+    ftd = getattr(pay_in, "deferred_ftd", None)
+    if ftd is not None:
+        match = qs.filter(ftd=bool(ftd)).first()
+        if match is not None:
+            return match
+    return qs.first()
+
+
+def resolve_design_code(merchant, query_tpl: str | None = None, pay_in=None) -> str:
     override = _normalize(query_tpl)
     if override:
         return override
+    if pay_in is not None:
+        solution = solution_for_payin(pay_in)
+        chosen = _normalize(getattr(solution, "payment_page_design", None) if solution is not None else None)
+        if chosen:
+            return chosen
+        merchant = getattr(pay_in, "merchant", None) or merchant
     return merchant_design(merchant)
 
 
@@ -88,7 +114,7 @@ def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
     from merchant.kzt_settlement import is_melbet_merchant
     from payments.psb_deeplinks import uses_psb_mobcom_page
 
-    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl)
+    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl, pay_in=pay_in)
     if design != DESIGN_AUTO:
         return DESIGN_TEMPLATES.get(design, DESIGN_TEMPLATES[DESIGN_CLASSIC])
 
@@ -110,7 +136,7 @@ def uses_psb_form_shell(pay_in, query_tpl: str | None = None) -> bool:
     from payments.psb_deeplinks import uses_psb_mobcom_page
     from payments.psb_payform import uses_psb_transgran_page
 
-    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl)
+    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl, pay_in=pay_in)
     if design != DESIGN_AUTO:
         return False
     if uses_psb_mobcom_page(pay_in):

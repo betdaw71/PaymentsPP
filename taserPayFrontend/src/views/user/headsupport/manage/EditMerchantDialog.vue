@@ -39,6 +39,7 @@ const feeBase = computed (
       mdr_in: 0,
       mdr_out: 0,
       xe_markup: null,
+      payment_page_design: '',
       ftd: false,
       min_limit_in: 0,
       min_limit_out: 0,
@@ -239,6 +240,7 @@ const saveXeMarkup = index => {
   fee.loading = true
   merchantStore.updateMerchantFee({
     xe_markup: fee.xe_markup || null,
+    payment_page_design: fee.payment_page_design || '',
   }, fee.id).then(
     response => {
       if (response.error)
@@ -615,6 +617,17 @@ const savePaymentSystem = index => {
                           density="compact"
                           clearable
                           prepend-inner-icon="tabler-currency-dollar"
+                        />
+                      </VCol>
+                      <VCol cols="12">
+                        <VSelect
+                          v-model="fee.payment_page_design"
+                          :items="pageDesignItems"
+                          item-title="title"
+                          item-value="value"
+                          :label="$t('payment_page_design')"
+                          density="compact"
+                          prepend-inner-icon="tabler-palette"
                         />
                       </VCol>
                     </VRow>

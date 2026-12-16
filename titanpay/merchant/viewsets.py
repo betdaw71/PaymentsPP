@@ -162,29 +162,41 @@ class MerchantSolutionViewset(viewsets.ModelViewSet):
 
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
-        """Голова саппорта меняет только курс решения (xe+N)."""
-        extra = set(request.data.keys()) - {"xe_markup"}
+        """Голова саппорта меняет курс решения (xe+N) и дизайн страницы метода."""
+        extra = set(request.data.keys()) - {"xe_markup", "payment_page_design"}
         if extra:
             return Response(
-                {"error": "only xe_markup can be changed"},
+                {"error": "only xe_markup and payment_page_design can be changed"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         instance = self.get_object()
-        raw = request.data.get("xe_markup", None)
-        if raw in (None, "", "null"):
-            instance.xe_markup = None
-        else:
-            try:
-                value = Decimal(str(raw))
-            except (InvalidOperation, TypeError, ValueError):
-                return Response({"xe_markup": "must be a number"}, status=status.HTTP_400_BAD_REQUEST)
-            if value < Decimal("0.5") or value > Decimal("2"):
-                return Response(
-                    {"xe_markup": "must be between 0.5 and 2"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            instance.xe_markup = value
-        instance.save(update_fields=["xe_markup"])
+        update_fields = []
+        if "xe_markup" in request.data:
+            raw = request.data.get("xe_markup", None)
+            if raw in (None, "", "null"):
+                instance.xe_markup = None
+            else:
+                try:
+                    value = Decimal(str(raw))
+                except (InvalidOperation, TypeError, ValueError):
+                    return Response({"xe_markup": "must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+                if value < Decimal("0.5") or value > Decimal("2"):
+                    return Response(
+                        {"xe_markup": "must be between 0.5 and 2"},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                instance.xe_markup = value
+            update_fields.append("xe_markup")
+        if "payment_page_design" in request.data:
+            from merchant.page_settings import DESIGN_CODES
+
+            raw = str(request.data.get("payment_page_design") or "").strip().lower()
+            if raw not in ("", *DESIGN_CODES):
+                return Response({"payment_page_design": "unknown design"}, status=status.HTTP_400_BAD_REQUEST)
+            instance.payment_page_design = raw
+            update_fields.append("payment_page_design")
+        if update_fields:
+            instance.save(update_fields=update_fields)
         return Response(MerchantSolutionSerializer(instance).data)
 
     @transaction.atomic

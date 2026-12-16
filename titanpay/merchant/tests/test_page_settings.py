@@ -3,9 +3,9 @@ from django.test import TestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from merchant.models import Merchant, PlatformConfig
+from basics.models import Currency, Language, PaymentSystem, TrafficType
+from merchant.models import Merchant, MerchantSolution, PlatformConfig
 from usermanagement.models import SupportMember
-from basics.models import Language
 
 
 class MerchantPageSettingsApiTests(TestCase):
@@ -53,3 +53,25 @@ class MerchantPageSettingsApiTests(TestCase):
         self.merchant.refresh_from_db()
         self.assertTrue(self.merchant.deferred_invoice)
         self.assertEqual(self.merchant.payment_page_design, "melbet")
+
+    def test_head_sets_design_on_method(self):
+        language = self.merchant.language
+        currency = Currency.objects.create(symbol="RUB", name="Ruble")
+        ps = PaymentSystem.objects.create(name="Ozon", currency=currency, required_fields={})
+        traffic = TrafficType.objects.create(name="Standard", risk_level=0)
+        sol = MerchantSolution.objects.create(
+            merchant=self.merchant,
+            payment_system=ps,
+            traffic=traffic,
+            status=1,
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.head_token.key}")
+        self.client.force_authenticate(self.head_user)
+        res = self.client.patch(
+            f"/api/v1/merchant/merchant-fees/{sol.id}/",
+            {"payment_page_design": "pipay"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        sol.refresh_from_db()
+        self.assertEqual(sol.payment_page_design, "pipay")

@@ -337,7 +337,7 @@
   },
   "payment_page_settings": "Payment page",
   "payment_page_design": "Checkout design",
-  "payment_page_design_hint": "Empty uses the platform default. Override per merchant if needed.",
+  "payment_page_design_hint": "Set the design on the payment method. This is only the fallback.",
   "payment_page_design_default": "Default checkout design",
   "payment_page_design_default_hint": "Used when a merchant has no personal design.",
   "deferred_invoice": "Redirect antispam",
