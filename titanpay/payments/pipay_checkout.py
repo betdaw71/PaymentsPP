@@ -288,7 +288,7 @@ def checkout_for_payin(pay_in: Any) -> dict | None:
 
     try:
         session = pay_in.pipay_session
-    except ObjectDoesNotExist:
+    except (ObjectDoesNotExist, AttributeError):
         return None
     if session is None:
         return None

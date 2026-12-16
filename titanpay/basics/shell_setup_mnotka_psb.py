@@ -64,8 +64,10 @@ EXPRESS_PSB_MDR = Decimal(os.environ.get("EXPRESS_PSB_MDR", "11") or "11")
 EXPRESS_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express").strip() or "express"
 
 PSB_NAME = "PSB"
+URALSIB_NAME = "Uralsib"
 C2C_NAME = "C2C"
 SBP_NAME = "SBP"
+CLICK_SENDERS = (PSB_NAME, URALSIB_NAME)
 BANKS = (
     {"bank_name": "Vasl Bank", "owner": "Vasl Bank recipient"},
     {"bank_name": "Dushanbe City Bank", "owner": "Dushanbe City recipient"},
@@ -115,7 +117,7 @@ def _ensure_ps(currency: Currency, name: str, *, sbp_compatible: bool) -> Paymen
     # Do not flip shared C2C/SBP flags for the whole platform — only keep in_on.
     ps.in_on = True
     fields = ["in_on"]
-    if name == PSB_NAME and ps.sbp_compatible != sbp_compatible:
+    if name in CLICK_SENDERS and ps.sbp_compatible != sbp_compatible:
         ps.sbp_compatible = sbp_compatible
         fields.append("sbp_compatible")
     if not ps.required_fields:
@@ -340,7 +342,7 @@ def _ensure_trader(language: Language, currency: Currency) -> tuple[Trader, str]
     return trader, password
 
 
-def _wire_express(ps: PaymentSystem) -> None:
+def _wire_express(ps: PaymentSystem, *, code: str) -> None:
     from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
 
     merchant = Merchant.objects.filter(user__username=EXPRESS_USERNAME).first()
@@ -365,9 +367,9 @@ def _wire_express(ps: PaymentSystem) -> None:
             mdr_in=EXPRESS_PSB_MDR,
             mdr_out=EXPRESS_PSB_MDR,
         )
-        print(f"  ~ Express MerchantSolution PSB {EXPRESS_PSB_MDR}%")
+        print(f"  ~ Express MerchantSolution {ps.name} {EXPRESS_PSB_MDR}%")
     else:
-        print(f"  ~ Express MerchantSolution PSB {EXPRESS_PSB_MDR}% (dry-run)")
+        print(f"  ~ Express MerchantSolution {ps.name} {EXPRESS_PSB_MDR}% (dry-run)")
 
     config = ExpressIntegrationConfig.objects.filter(merchant=merchant).first()
     if config is None:
@@ -385,7 +387,7 @@ def _wire_express(ps: PaymentSystem) -> None:
     row = {
         "currency": "RUB",
         "kind": ExpressMethod.KIND_TRANSGRAN,
-        "payment_system_name": PSB_NAME,
+        "payment_system_name": ps.name,
         "cross_border_currency": "TJS",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
@@ -395,11 +397,11 @@ def _wire_express(ps: PaymentSystem) -> None:
         "active": True,
     }
     if not APPLY:
-        print(f"  + ExpressMethod rub-psb fee {EXPRESS_PSB_MDR}% (dry-run)")
+        print(f"  + ExpressMethod {code} fee {EXPRESS_PSB_MDR}% (dry-run)")
         return
     method, made = ExpressMethod.objects.update_or_create(
         config=config,
-        code="rub-psb",
+        code=code,
         defaults=row,
     )
     print(f"  {'+' if made else '~'} ExpressMethod {method.code} fee {method.total_fee}%")
@@ -410,7 +412,7 @@ def run() -> None:
     print(f"mnotka / PSB setup APPLY={int(APPLY)}")
     print(f"trader={TRADER_USERNAME} mdr={TRADER_MDR}% wallet={DEPOSIT_ADDRESS}")
     print(f"banks={[b['bank_name'] for b in BANKS]} + C2C + SBP(phone)")
-    print(f"cascade {PSB_NAME}: only {TRADER_USERNAME}")
+    print(f"cascade {PSB_NAME}/{URALSIB_NAME}: only {TRADER_USERNAME}")
     print("=" * 60)
     language, _ = Language.objects.get_or_create(name="English")
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
@@ -423,6 +425,7 @@ def run() -> None:
         # PSB + Tajik bank PS (Vasl / Dushanbe) as separate PaymentSystems so they
         # appear in the trader create dropdown. sbp_compatible=False — out of SBP.
         psb = _ensure_ps(currency, PSB_NAME, sbp_compatible=False)
+        uralsib = _ensure_ps(currency, URALSIB_NAME, sbp_compatible=False)
         c2c = _ensure_ps(currency, C2C_NAME, sbp_compatible=False)
         sbp = _ensure_ps(currency, SBP_NAME, sbp_compatible=True)
         bank_ps_list = [
@@ -430,7 +433,7 @@ def run() -> None:
             for bank in BANKS
         ]
 
-        for ps in (psb, c2c, sbp, *bank_ps_list):
+        for ps in (psb, uralsib, c2c, sbp, *bank_ps_list):
             if getattr(trader, "team", None) is not None:
                 _ensure_rate(trader.team, ps)
 
@@ -495,7 +498,9 @@ def run() -> None:
             print("    + SBP phone placeholder detail (dry-run)")
 
         _ensure_psb_cascade(psb, trader)
-        _wire_express(psb)
+        _ensure_psb_cascade(uralsib, trader)
+        _wire_express(psb, code="rub-psb")
+        _wire_express(uralsib, code="rub-uralsib")
 
     print("\nDone." if APPLY else "\nDry run. Re-run with APPLY=1.")
     if APPLY:
@@ -506,7 +511,8 @@ def run() -> None:
         print(f"    TEAM_CRYPTO_DEPOSIT_WALLETS=...,{DEPOSIT_ADDRESS}:{TRADER_USERNAME}")
         print(f"    CASH_REGISTER_OWED_TO_TRADERS=...,{TRADER_USERNAME}")
         print("  Express   : payment_settings=rub-psb → PSB / TJS")
-        print(f"  Express MDR PSB {EXPRESS_PSB_MDR}%, trader MDR {TRADER_MDR}%")
+        print("  Express   : payment_settings=rub-uralsib → Uralsib / TJS")
+        print(f"  Express MDR PSB/Uralsib {EXPRESS_PSB_MDR}%, trader MDR {TRADER_MDR}%")
         print("  Replace placeholder cards/phones with live Vasl / Dushanbe requisites.")
 
 

@@ -43,6 +43,7 @@ EXPRESS_MDR = {
     "TBank": Decimal("11.5"),
     "Ozon": Decimal("13"),
     "PSB": Decimal("11"),
+    "Uralsib": Decimal("11"),
 }
 
 METHODS = (
@@ -106,10 +107,20 @@ METHODS = (
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["PSB"],
     },
+    {
+        "code": "rub-uralsib",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Uralsib",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["Uralsib"],
+    },
 )
 
 PIPAY_PS_NAMES = ("Ozon", "TBank")
-HUMAN_PS_NAMES = ("PSB",)
+HUMAN_PS_NAMES = ("PSB", "Uralsib")
 PS_FIELDS = {
     "phone": {"regex": r"^.+$", "pattern": "phone"},
     "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},

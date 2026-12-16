@@ -239,7 +239,9 @@ def psb_payform_api(request, pay_in_id):
         ).get(id=pay_in_id)
     except PayIn.DoesNotExist:
         return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
-    if not uses_psb_transgran_page(pay_in):
+    from payments.click_checkout import click_sender_for_payin
+
+    if not uses_psb_transgran_page(pay_in) and click_sender_for_payin(pay_in) != "uralsib":
         return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
     action = ""
     try:

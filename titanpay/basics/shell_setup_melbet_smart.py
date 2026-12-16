@@ -1,7 +1,7 @@
-"""Кабинет melbet_smart: типовая интеграция, метод psb, валюта RUB.
+"""Кабинет melbet_smart: типовая интеграция, методы psb / uralsib, валюта RUB.
 
-Депозит открывает платёжную форму ПСБ → Таджикистан. Реквизит берётся
-из каскада PSB (трейдер mnotka, Vasl / Dushanbe).
+Депозит открывает платёжную форму ПСБ → Таджикистан (или click-страницу
+Уралсиб). Реквизит берётся из каскада PSB/Uralsib (трейдер mnotka, Vasl / Dushanbe).
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_melbet_smart.py
 
@@ -26,10 +26,13 @@ from trade.models import Address
 MERCHANT_USERNAME = os.environ.get("MELBET_SMART_USERNAME", "melbet_smart")
 DEFAULT_PASSWORD = os.environ.get("MELBET_SMART_PASSWORD", "MelbetSmart_2026!")
 PS_NAME = "PSB"
+URALSIB_NAME = "Uralsib"
 MDR = Decimal(os.environ.get("MELBET_SMART_MDR", "11") or "11")
 METHOD_MAP = {
     "psb": {"payment_system": PS_NAME, "currency": "RUB"},
     "psb_rub": {"payment_system": PS_NAME, "currency": "RUB"},
+    "uralsib": {"payment_system": URALSIB_NAME, "currency": "RUB"},
+    "uralsib_rub": {"payment_system": URALSIB_NAME, "currency": "RUB"},
     "default_rub": {"payment_system": PS_NAME, "currency": "RUB"},
 }
 LIMITS = {
@@ -55,20 +58,26 @@ def _deposit_address(username: str) -> str:
 @transaction.atomic
 def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
-    print(f"{MERCHANT_USERNAME} — RUB / {PS_NAME} / psb  mdr {MDR}%")
+    print(f"{MERCHANT_USERNAME} — RUB / {PS_NAME}+{URALSIB_NAME} / psb|uralsib  mdr {MDR}%")
     print("=" * 60)
 
     language, _ = Language.objects.get_or_create(name="English")
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
-    ps = PaymentSystem.objects.filter(name=PS_NAME, currency=currency).first()
-    if ps is None:
-        print(f"  ! PaymentSystem {PS_NAME} / RUB is missing. Run shell_setup_mnotka_psb.py first.")
+    systems = []
+    for ps_name in (PS_NAME, URALSIB_NAME):
+        ps = PaymentSystem.objects.filter(name=ps_name, currency=currency).first()
+        if ps is None:
+            print(f"  ! PaymentSystem {ps_name} / RUB is missing. Run shell_setup_mnotka_psb.py first.")
+            continue
+        if not ps.in_on:
+            ps.in_on = True
+            ps.save(update_fields=["in_on"])
+        print(f"  ~ PaymentSystem {ps_name}")
+        systems.append(ps)
+    if not systems:
         return {}
-    if not ps.in_on:
-        ps.in_on = True
-        ps.save(update_fields=["in_on"])
-    print(f"  ~ PaymentSystem {PS_NAME}")
+    ps = systems[0]
 
     email = f"{MERCHANT_USERNAME}@merchant.local"
     user, user_created = User.objects.get_or_create(
@@ -99,41 +108,42 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
         Address.objects.create(balance=balance, address_public=_deposit_address(MERCHANT_USERNAME))
         print(f"  + Merchant {merchant.id}")
 
-    merchant.payment_systems.add(ps)
-    for ftd in (False, True):
-        sol, sol_created = MerchantSolution.objects.get_or_create(
-            merchant=merchant,
-            payment_system=ps,
-            ftd=ftd,
-            defaults={
-                "status": 1,
-                "traffic": traffic,
-                "mdr_in": MDR,
-                "mdr_out": MDR,
-                "autoclose_arbitrage": False,
-                **LIMITS,
-            },
-        )
-        if not sol_created:
-            sol.status = 1
-            sol.mdr_in = MDR
-            sol.mdr_out = MDR
-            sol.min_limit_in = LIMITS["min_limit_in"]
-            sol.max_limit_in = LIMITS["max_limit_in"]
-            sol.min_limit_out = LIMITS["min_limit_out"]
-            sol.max_limit_out = LIMITS["max_limit_out"]
-            sol.save(
-                update_fields=[
-                    "status",
-                    "mdr_in",
-                    "mdr_out",
-                    "min_limit_in",
-                    "max_limit_in",
-                    "min_limit_out",
-                    "max_limit_out",
-                ]
+    for item in systems:
+        merchant.payment_systems.add(item)
+        for ftd in (False, True):
+            sol, sol_created = MerchantSolution.objects.get_or_create(
+                merchant=merchant,
+                payment_system=item,
+                ftd=ftd,
+                defaults={
+                    "status": 1,
+                    "traffic": traffic,
+                    "mdr_in": MDR,
+                    "mdr_out": MDR,
+                    "autoclose_arbitrage": False,
+                    **LIMITS,
+                },
             )
-        print(f"  {'+' if sol_created else '~'} MerchantSolution ftd={ftd} mdr {MDR}%")
+            if not sol_created:
+                sol.status = 1
+                sol.mdr_in = MDR
+                sol.mdr_out = MDR
+                sol.min_limit_in = LIMITS["min_limit_in"]
+                sol.max_limit_in = LIMITS["max_limit_in"]
+                sol.min_limit_out = LIMITS["min_limit_out"]
+                sol.max_limit_out = LIMITS["max_limit_out"]
+                sol.save(
+                    update_fields=[
+                        "status",
+                        "mdr_in",
+                        "mdr_out",
+                        "min_limit_in",
+                        "max_limit_in",
+                        "min_limit_out",
+                        "max_limit_out",
+                    ]
+                )
+            print(f"  {'+' if sol_created else '~'} MerchantSolution {item.name} ftd={ftd} mdr {MDR}%")
 
     config = MelbetIntegrationConfig.objects.filter(merchant=merchant).first()
     fresh_keys = None
@@ -163,7 +173,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
     print("  POST /api/v1/integrations/melbet_smart/deposit/")
     print("  GET  /api/v1/integrations/melbet_smart/transactions/<transaction_id>/")
-    print("  method: psb    currency: RUB")
+    print("  method: psb | uralsib    currency: RUB")
     print(f"  limits in {LIMITS['min_limit_in']}–{LIMITS['max_limit_in']}")
     print(f"  x-api-key: {config.public_key}")
     if fresh_keys:
@@ -172,7 +182,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     else:
         print("  secret:    (уже был, повторно не печатается)")
     print("  Подпись: HMAC-SHA256 от сырого JSON, hex, заголовок x-signature.")
-    print("  redirect_url — форма ПСБ, инструкция Васл по телефону.")
+    print("  redirect_url — форма ПСБ (Васл) или click Уралсиб; ?tpl=click — запасной шаблон ПСБ.")
     return {"merchant_id": str(merchant.id), "public_key": config.public_key}
 
 

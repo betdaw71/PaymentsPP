@@ -215,7 +215,7 @@ class SberRouting:
                     | Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")
                 )
-            elif ps_name == "PSB" or ps_name in {n.upper() for n in psb_bank_ps_names()}:
+            elif ps_name in {"PSB", "URALSIB"} or ps_name in {n.upper() for n in psb_bank_ps_names()}:
                 # Трансгран ПСБ / Vasl / Dushanbe: карта и/или телефон.
                 available_details = details_base.filter(
                     Q(phone__isnull=False) & ~Q(phone="")
