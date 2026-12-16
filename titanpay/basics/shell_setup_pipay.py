@@ -79,6 +79,11 @@ MERCHANTS = (
         "username": "express",
         "password": os.environ.get("EXPRESS_MERCHANT_PASSWORD", "Express_Merchant_2026!"),
         "phone": "+79000000002",
+        # Express contract rates (not the default 14% PiPay merchant MDR).
+        "mdr_by_ps": {
+            "TBank": Decimal("11.5"),
+            "Ozon": Decimal("13"),
+        },
     },
 )
 
@@ -277,8 +282,11 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, system
         "min_limit_out": Decimal("100"),
         "max_limit_out": Decimal("300000"),
     }
+    mdr_by_ps = {str(k): Decimal(str(v)) for k, v in (spec.get("mdr_by_ps") or {}).items()}
+    default_mdr = Decimal(str(spec.get("mdr", MERCHANT_MDR)))
     for ps in systems:
         merchant.payment_systems.add(ps)
+        rate = mdr_by_ps.get(ps.name, default_mdr)
         ensure_merchant_solution(
             merchant,
             ps,
@@ -286,13 +294,21 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, system
             overwrite_limits=True,
             overwrite_mdr=True,
             limits=limits,
-            mdr_in=MERCHANT_MDR,
-            mdr_out=MERCHANT_MDR,
+            mdr_in=rate,
+            mdr_out=rate,
         )
-    MerchantSolution.objects.filter(merchant=merchant, status=1).update(
-        mdr_in=MERCHANT_MDR,
-        mdr_out=MERCHANT_MDR,
-    )
+    if not mdr_by_ps:
+        MerchantSolution.objects.filter(merchant=merchant, status=1).update(
+            mdr_in=default_mdr,
+            mdr_out=default_mdr,
+        )
+    else:
+        for ps in systems:
+            rate = mdr_by_ps.get(ps.name, default_mdr)
+            MerchantSolution.objects.filter(merchant=merchant, payment_system=ps, status=1).update(
+                mdr_in=rate,
+                mdr_out=rate,
+            )
     api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first() if hasattr(merchant, "api_keys") else None
     if api_key is None:
         api_key = APIKeys.create(merchant=merchant)
@@ -306,7 +322,10 @@ def ensure_merchant(spec: dict, language: Language, traffic: TrafficType, system
     print(f"  API token:   {token.key}")
     print(f"  private key: {api_key.private_key}")
     print(f"  methods:     {', '.join(ps.name for ps in systems)}")
-    print(f"  mdr:         {MERCHANT_MDR}%")
+    if mdr_by_ps:
+        print(f"  mdr:         { {name: str(rate) for name, rate in mdr_by_ps.items()} } (else {default_mdr}%)")
+    else:
+        print(f"  mdr:         {default_mdr}%")
 
 
 def run() -> None:

@@ -31,13 +31,18 @@ from basics.models import Balance, Currency, Language, PaymentSystem, TrafficTyp
 from basics.shell_merchant_solution import ensure_merchant_solution
 from merchant.models import Merchant
 from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
-from payments.pipay_client import MERCHANT_MDR
 from trade.models import Address
 
 MERCHANT_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express")
 DEFAULT_PASSWORD = os.environ.get("EXPRESS_MERCHANT_PASSWORD", "Express_Merchant_2026!")
 BEARER = os.environ.get("EXPRESS_BEARER_TOKEN", "OhivSjzJNObuq7bqCM-CmkUfbYHKZOsYneeXq_rc3aw")
 SIGN_SECRET = os.environ.get("EXPRESS_WEBHOOK_SECRET", "93af69d585508456d51e3fef478acf38a3ef34f63ce468885a140c71ce1f2012")
+
+# Express merchant rates on PiPay corridors (also MerchantSolution.mdr_in).
+EXPRESS_MDR = {
+    "TBank": Decimal("11.5"),
+    "Ozon": Decimal("13"),
+}
 
 METHODS = (
     {
@@ -68,7 +73,7 @@ METHODS = (
         "cross_border_currency": "UZS",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
-        "total_fee": Decimal("8.5"),
+        "total_fee": EXPRESS_MDR["Ozon"],
     },
     {
         "code": "rub-tbank",
@@ -78,7 +83,7 @@ METHODS = (
         "cross_border_currency": "UZS",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
-        "total_fee": Decimal("8.5"),
+        "total_fee": EXPRESS_MDR["TBank"],
     },
     {
         "code": "rub-transgran-tjs",
@@ -88,7 +93,7 @@ METHODS = (
         "cross_border_currency": "TJS",
         "min_amount": Decimal("1000"),
         "max_amount": Decimal("150000"),
-        "total_fee": Decimal("8.5"),
+        "total_fee": EXPRESS_MDR["Ozon"],
     },
 )
 
@@ -154,6 +159,7 @@ def _wire_pipay_solutions(merchant: Merchant) -> None:
     }
     for name in PIPAY_PS_NAMES:
         ps = _ensure_ps(currency, name)
+        rate = EXPRESS_MDR[name]
         ensure_merchant_solution(
             merchant,
             ps,
@@ -161,9 +167,10 @@ def _wire_pipay_solutions(merchant: Merchant) -> None:
             overwrite_limits=True,
             overwrite_mdr=True,
             limits=limits,
-            mdr_in=MERCHANT_MDR,
-            mdr_out=MERCHANT_MDR,
+            mdr_in=rate,
+            mdr_out=rate,
         )
+        print(f"  ~ Express MDR {name} {rate}%")
     trader_name = pipay_trader_username()
     from basics.models import Trader
 
@@ -245,7 +252,10 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print(f"  {config.webhook_secret}")
     print("Отмена заявки: включена")
     print("Подпись вебхука: Заголовок SIGN")
-    print("PiPay methods: rub-ozon (Ozon/UZS), rub-tbank (TBank/UZS), rub-transgran-tjs (Ozon/TJS)")
+    print(
+        "PiPay methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
+        "rub-transgran-tjs (Ozon/TJS 13%)"
+    )
     print(f"Логин кабинета: {MERCHANT_USERNAME}")
     print(f"Пароль кабинета: {password}")
     return {"merchant_id": str(merchant.id), "bearer_token": config.bearer_token}
