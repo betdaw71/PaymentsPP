@@ -39,7 +39,7 @@ def transgran_ps_names() -> set[str]:
     """Банки трансграна: тот же H2H-роутинг, что у C2C."""
     raw = getattr(settings, "TRANSGRAN_PS_NAMES", None)
     if raw is None:
-        raw = "MTS,VTB,SberBank,TBank,Ozon,PSB"
+        raw = "MTS,VTB,SberBank,TBank,Ozon,PSB,Uralsib"
     if isinstance(raw, (list, tuple, set)):
         parts = [str(p) for p in raw]
     else:
@@ -94,7 +94,7 @@ def routing_payment_systems(payment_system: PaymentSystem) -> list[PaymentSystem
     names = {payment_system.name}
     if payment_system.name in kzt_c2c_merchant_ps_names():
         names |= kzt_c2c_bank_ps_names()
-    if payment_system.name == "PSB":
+    if payment_system.name in {"PSB", "Uralsib"}:
         names |= psb_bank_ps_names()
     qs = PaymentSystem.objects.filter(name__in=names)
     if payment_system.currency_id:

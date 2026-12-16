@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 from rest_framework.exceptions import ValidationError
 
 from trade.routing.base import route, _c2c_style_ps_names
-from trade.routing.ps_names import melbet_kgs_ps_names, psb_bank_ps_names
+from trade.routing.ps_names import melbet_kgs_ps_names, psb_bank_ps_names, transgran_ps_names
 from trade.routing.sber import SberRouting
 
 
@@ -35,7 +35,8 @@ class MelbetKgsRoutingTest(SimpleTestCase):
         self.assertIsInstance(router, SberRouting)
 
     def test_transgran_banks_use_sber_routing(self):
-        for name in ("MTS", "VTB", "SberBank", "TBank", "Ozon", "PSB"):
+        self.assertIn("Uralsib", transgran_ps_names())
+        for name in ("MTS", "VTB", "SberBank", "TBank", "Ozon", "PSB", "Uralsib"):
             self.assertIn(name, _c2c_style_ps_names())
             self.assertIsInstance(route(_PS(name)), SberRouting)
 

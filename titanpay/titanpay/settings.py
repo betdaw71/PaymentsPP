@@ -326,6 +326,10 @@ PAYMENT_PAGE_URL = os.getenv('PAYMENT_PAGE_URL')
 MELBET_PAYMENT_PAGE_ENABLED = os.getenv('MELBET_PAYMENT_PAGE', '1').lower() in (
     '1', 'true', 'yes', 'on',
 )
+# 1 = PSB uses the 1wpay-style click page instead of the Vasl 7-step form.
+CLICK_PAYMENT_PAGE_ENABLED = os.getenv('CLICK_PAYMENT_PAGE', '0').lower() in (
+    '1', 'true', 'yes', 'on',
+)
 SMS_ENDPOINT = os.getenv('SMS_ENDPOINT')
 CRYPTO_URL = os.getenv('CRYPTO_URL')
 EMERGENCY_URL = os.getenv('EMERGENCY_URL')

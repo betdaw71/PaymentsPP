@@ -57,7 +57,7 @@ def get_in_ps_serializer(payment_system_name):
         return PaymentDetailsCardSerializer
     from trade.routing.ps_names import psb_bank_ps_names
 
-    if name == "PSB" or name in {item.upper() for item in psb_bank_ps_names()}:
+    if name in {"PSB", "URALSIB"} or name in {item.upper() for item in psb_bank_ps_names()}:
         return PaymentDetailsPsbSerializer
     if payment_system_name in _card_payin_ps_names():
         return PaymentDetailsCardSerializer
