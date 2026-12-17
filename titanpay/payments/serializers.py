@@ -61,12 +61,13 @@ def get_in_ps_serializer(payment_system_name):
         return PaymentDetailsPsbSerializer
     if payment_system_name in _card_payin_ps_names():
         return PaymentDetailsCardSerializer
-    elif payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
+    if payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
         return PaymentDetailsSberDepSerializer
-    elif payment_system_name == SBERPAY_NAME:
+    if payment_system_name == SBERPAY_NAME:
         return PaymentDetailsSberPaySerializer
-    elif payment_system_name == SBP_NAME:
+    if payment_system_name == SBP_NAME:
         return PaymentDetailsSBPSerializer
+    return PaymentDetailsGenericSerializer
 
 
 class CurrencySymbolSerializer(serializers.ModelSerializer):
@@ -269,6 +270,31 @@ def _pd_bank_for_client(instance) -> str | None:
     if custom:
         return custom
     return translate_bank(instance.group.payment_system.name)
+
+
+class PaymentDetailsGenericSerializer(serializers.ModelSerializer):
+    """Новая PS без отдельного сериализатора: все заполненные поля реквизита."""
+
+    class Meta:
+        model = PaymentDetails
+        fields = ["card_number", "phone", "deposit_number", "qr_payload", "bank_name"]
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        for key, value in list(representation.items()):
+            if value in (None, ""):
+                representation.pop(key, None)
+        group = getattr(instance, "group", None)
+        owner = getattr(group, "owner", None) if group is not None else None
+        if owner:
+            representation["owner"] = owner
+        try:
+            bank = _pd_bank_for_client(instance)
+        except Exception:
+            bank = None
+        if bank and "bank" not in representation:
+            representation["bank"] = bank
+        return representation
 
 
 class PaymentDetailsPsbSerializer(serializers.ModelSerializer):

@@ -7,7 +7,6 @@ from rest_framework.decorators import action
 from basics.models import Language, Currency, PaymentSystem, Trader, Balance, PaymentDetails, \
     TraderTeam, TrafficType, PaymentDetailsGroup, TeamLead, TraderTeamRates
 from basics.paginators import StandardResultsSetPagination
-from titanpay.settings import C2CTRY_NAME
 from usermanagement.models import SupportMember
 from merchant.models import Merchant
 from trade.models import Transaction, TransactionType
@@ -865,17 +864,11 @@ class PaymentDetailsGroupViewSet(viewsets.ModelViewSet):
         if group.trader != self.request.user.trader:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        ps_name = group.payment_system.name
-
         data = request.data
         data['group'] = str(group.id)
 
-        from trade.routing.ps_names import card_like_ps_names
-
-        if ps_name in card_like_ps_names() or ps_name == C2CTRY_NAME:
-            serializer = PaymentDetailsSberAddSerializer(data=request.data)
-        else:
-            return Response(status=status.HTTP_400_BAD_REQUEST, data={'error': 'This payment system is not supported'})
+        # Карта / телефон / QR / депозит — одни поля на все PS, включая новые (PSB, NSPKQR, …).
+        serializer = PaymentDetailsSberAddSerializer(data=request.data)
 
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
