@@ -14,6 +14,8 @@ def translate_bank(name):
         return 'Сбербанк'
     elif name == 'Tinkoff':
         return 'Тинькофф'
+    elif name == 'PSB':
+        return 'Промсвязьбанк'
 
 
 class UUIDEncoder(JSONEncoder):
