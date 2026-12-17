@@ -16,7 +16,6 @@ from titanpay.settings import (
 from trade.ledger import kzt_balance_ids, merchant_balance_ids
 from trade.models import TransactionType, OutOrderStatus, InOrderStatus, InOrder, Transaction, WithdrawalRequest, \
     OutOrder, InOrderStatusChange
-from rest_framework.exceptions import ValidationError
 
 
 def _transaction_gross_amount(instance):
@@ -34,24 +33,46 @@ def _transaction_currency(instance, context) -> str:
     return 'USDT'
 
 
+def generic_order_payment_details(payment_details) -> dict:
+    """Любая PS: отдать заполненные поля реквизита, не роняя список заявок."""
+    if payment_details is None:
+        return {}
+    payload = {}
+    for field in ("card_number", "phone", "deposit_number", "qr_payload", "bank_name"):
+        value = getattr(payment_details, field, None)
+        if value not in (None, ""):
+            payload[field] = value
+    group = getattr(payment_details, "group", None)
+    owner = getattr(group, "owner", None) if group is not None else None
+    if owner:
+        payload["owner"] = owner
+    return payload
+
+
 def payment_details_payload_for_order(payment_details, payment_system_name: str) -> dict:
-    """Реквизит в ответе списка ордеров: имя PS из UPI_INTENT_NAME (settings) — как карта Сбера."""
+    """Реквизит в ответе списка ордеров. Неизвестная PS не валит страницу."""
     if payment_details is None:
         return {}
     from trade.routing.ps_names import card_like_ps_names
 
     card_ps = card_like_ps_names() | {UPI_INTENT_NAME}
-    if payment_system_name in card_ps:
-        return PaymentDetailsSberOrderSerializer(payment_details).data
-    if payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
-        return PaymentDetailsSberDepOrderSerializer(payment_details).data
-    if payment_system_name == SBERPAY_NAME:
-        return PaymentDetailsSberPayOrderSerializer(payment_details).data
-    if payment_system_name == SBP_NAME:
-        return PaymentDetailsSBPOrderSerializer(payment_details).data
-    if payment_system_name == "SIM":
-        return PaymentDetailsSBPOrderSerializer(payment_details).data
-    raise ValidationError("Not supported system!")
+    try:
+        if payment_system_name in card_ps:
+            return PaymentDetailsSberOrderSerializer(payment_details).data
+        if payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
+            return PaymentDetailsSberDepOrderSerializer(payment_details).data
+        if payment_system_name == SBERPAY_NAME:
+            return PaymentDetailsSberPayOrderSerializer(payment_details).data
+        if payment_system_name in (SBP_NAME, "SIM"):
+            return PaymentDetailsSBPOrderSerializer(payment_details).data
+        from payments.serializers import get_in_ps_serializer
+
+        serializer_cls = get_in_ps_serializer(payment_system_name)
+        if serializer_cls is not None:
+            return serializer_cls(payment_details).data
+    except Exception:
+        pass
+    return generic_order_payment_details(payment_details)
 
 
 def payment_details_payload_for_in_order(in_order) -> dict:

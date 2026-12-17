@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from decimal import Decimal
 
@@ -31,6 +32,11 @@ APPLY = (os.environ.get("APPLY") or "").strip().lower() in {"1", "true", "yes", 
 SEND_CB = (os.environ.get("SEND_CALLBACK") or "1").strip().lower() not in {"0", "false", "no"}
 
 
+_UUID_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
 def _as_uuid(raw: str):
     try:
         return uuid.UUID(str(raw))
@@ -38,8 +44,17 @@ def _as_uuid(raw: str):
         return None
 
 
-def find_payin(raw: str) -> PayIn | None:
+def _extract_uuid(raw: str):
     uid = _as_uuid(raw)
+    if uid is not None:
+        return uid
+    match = _UUID_RE.search(str(raw) or "")
+    if match:
+        return _as_uuid(match.group(0))
+    return None
+
+
+def find_payin(raw: str) -> PayIn | None:
     qs = PayIn.objects.select_related(
         "status",
         "currency",
@@ -50,11 +65,17 @@ def find_payin(raw: str) -> PayIn | None:
         "order__solution__merchant__user",
         "order__solution__payment_system",
     )
+    uid = _extract_uuid(raw)
     if uid is not None:
         hit = qs.filter(Q(id=uid) | Q(order_id=uid)).order_by("-created_at").first()
         if hit is not None:
             return hit
-    return qs.filter(merchant_order_id=raw).order_by("-created_at").first()
+    hit = qs.filter(merchant_order_id=raw).order_by("-created_at").first()
+    if hit is not None:
+        return hit
+    if uid is not None:
+        return qs.filter(merchant_order_id=str(uid)).order_by("-created_at").first()
+    return None
 
 
 def inspect(pay_in: PayIn) -> None:
