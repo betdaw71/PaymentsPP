@@ -9,12 +9,13 @@ from django.utils import timezone
 
 from basics.models import Balance, Currency, Language, Trader, TraderTeam
 from trade.crypto_deposit_watch import (
+    attach_watched_deposit_wallet,
     credit_incoming_for_wallet,
     deposit_address_for_trader,
     fetch_trc20_incoming,
     parse_wallet_map,
 )
-from trade.models import CryptoDepositCredit, TransactionType, WatchedDepositWallet
+from trade.models import Address, CryptoDepositCredit, TransactionType, WatchedDepositWallet
 
 
 class CryptoDepositWatchTest(TestCase):
@@ -22,7 +23,7 @@ class CryptoDepositWatchTest(TestCase):
         Language.objects.create(name="Russian")
         TransactionType.objects.get_or_create(name="Deposit")
         Balance.objects.create(type=3, amount=Decimal("0"))
-        self.kzt = Currency.objects.create(name="Tenge CDW", symbol="KZT_CDW")
+        self.kzt = Currency.objects.create(name="Tenge CDW", symbol="CDW")
         team = TraderTeam.objects.create(name="cdw-team")
         user = User.objects.create_user(username="resdfe", password="x")
         self.trader = Trader.objects.create(
@@ -112,3 +113,63 @@ class CryptoDepositWatchTest(TestCase):
         self.assertEqual(stats["credited"], 0)
         self.trader.balance_usdt.refresh_from_db()
         self.assertEqual(self.trader.balance_usdt.amount, Decimal("10.00"))
+
+
+class MnotkaDepositWalletTest(TestCase):
+    ADDR = "THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL"
+
+    def setUp(self):
+        Language.objects.create(name="English")
+        TransactionType.objects.get_or_create(name="Deposit")
+        Balance.objects.create(type=3, amount=Decimal("0"))
+        kzt = Currency.objects.create(name="Tenge MNK", symbol="MNK")
+        team = TraderTeam.objects.create(name="mnotka")
+        user = User.objects.create_user(username="mnotka", password="x")
+        self.trader = Trader.objects.create(
+            user=user,
+            team=team,
+            currency=kzt,
+            is_boss=True,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("5.00")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+
+    def test_default_map_includes_mnotka(self):
+        rows = {addr: name for addr, name in parse_wallet_map()}
+        self.assertEqual(rows.get(self.ADDR), "mnotka")
+
+    def test_attach_moves_wallet_and_credits(self):
+        old = WatchedDepositWallet.objects.create(
+            address_public="TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d",
+            trader=self.trader,
+            enabled=True,
+        )
+        wallet, created = attach_watched_deposit_wallet(self.ADDR, self.trader, disable_others=True)
+        self.assertTrue(created)
+        old.refresh_from_db()
+        self.assertFalse(old.enabled)
+        self.assertTrue(wallet.enabled)
+        self.assertEqual(wallet.trader_id, self.trader.id)
+        self.assertEqual(deposit_address_for_trader(self.trader), self.ADDR)
+        self.assertTrue(
+            Address.objects.filter(address_public=self.ADDR, balance=self.trader.balance_usdt).exists()
+        )
+        wallet.watch_from = timezone.now() - timedelta(minutes=5)
+        wallet.save(update_fields=["watch_from"])
+
+        ts = int((timezone.now() - timedelta(minutes=1)).timestamp() * 1000)
+        with patch("trade.crypto_deposit_watch.fetch_trc20_incoming") as fetch:
+            fetch.return_value = [
+                {
+                    "transaction_id": "mnotka-tx-1",
+                    "to": self.ADDR,
+                    "from": "TFrom",
+                    "value": "2500000",
+                    "block_timestamp": ts,
+                    "token_info": {"decimals": 6},
+                }
+            ]
+            stats = credit_incoming_for_wallet(wallet)
+        self.assertEqual(stats["credited"], 1)
+        self.trader.balance_usdt.refresh_from_db()
+        self.assertEqual(self.trader.balance_usdt.amount, Decimal("7.50"))
