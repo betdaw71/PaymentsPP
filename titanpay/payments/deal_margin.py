@@ -200,6 +200,13 @@ def quote_deal_margin(
     )
 
 
+def skip_deal_margin_for(merchant, payment_system) -> bool:
+    """pipaym C2CKZT работает в 0% — не режем Asterisk по марже площадки."""
+    from payments.psp_payin import pipaym_c2ckzt_asterisk_only
+
+    return pipaym_c2ckzt_asterisk_only(merchant, payment_system)
+
+
 def trader_margin_ok_for_payin(
     *,
     amount,
@@ -211,6 +218,8 @@ def trader_margin_ok_for_payin(
 ) -> tuple[bool, DealMarginQuote | None]:
     """True = можно выдавать. Фильтр выключен / нет данных → True."""
     if not deal_margin_filter_enabled():
+        return True, None
+    if skip_deal_margin_for(merchant, payment_system):
         return True, None
     quote = quote_deal_margin(
         amount=amount,

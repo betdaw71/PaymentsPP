@@ -7,8 +7,10 @@ from django.test import SimpleTestCase, override_settings
 from payments.psp_payin import (
     apply_preferred_psp_order,
     get_share_window_hours,
+    merchant_psp_priority_map,
     merchant_wants_psp_first,
     parse_routing_share_map,
+    pipaym_c2ckzt_asterisk_only,
     sort_groups_for_routing,
 )
 
@@ -387,3 +389,37 @@ class MostbetPatriotThenTradersTest(SimpleTestCase):
             ["astrum_kzt", "resdfe", "resdfe1"],
         )
         self.assertTrue(merchant_wants_psp_first(merchant))
+
+
+@override_settings(
+    HUMAN_ROUTING_FAIR="0",
+    C2CKZT_NAME="C2CKZT",
+    ASTRUM_TRADER_USERNAME="astrum_kzt",
+    PIPAYM_C2CKZT_ASTERISK_ONLY="1",
+    PIPAYM_C2CKZT_ASTERISK_MERCHANTS="pipaym",
+    PSP_ROUTING_PRIORITY_BY_MERCHANT={},
+)
+@patch("payments.psp_payin._team_mdr_in_map", return_value={})
+class PipaymC2ckztAsteriskOnlyTest(SimpleTestCase):
+    def test_only_asterisk_no_humans_no_other_psp(self, _mdr):
+        c2ckzt = SimpleNamespace(name="C2CKZT")
+        merchant = SimpleNamespace(user=SimpleNamespace(username="pipaym"))
+        self.assertTrue(pipaym_c2ckzt_asterisk_only(merchant, c2ckzt))
+        self.assertEqual(merchant_psp_priority_map(merchant, payment_system=c2ckzt), {"astrum_kzt": 1})
+        self.assertTrue(merchant_wants_psp_first(merchant, payment_system=c2ckzt))
+        groups = [
+            _group("live_a", 21, volume="10"),
+            _group("payplat1", 3, volume="0"),
+            _group("gipay1", 2, volume="0"),
+            _group("astrum_kzt", 1, volume="0"),
+            _group("patriot1", 4, volume="0"),
+        ]
+        ordered = sort_groups_for_routing(groups, merchant=merchant, payment_system=c2ckzt)
+        self.assertEqual([g.trader.user.username for g in ordered], ["astrum_kzt"])
+
+    def test_psb_is_not_forced_to_asterisk(self, _mdr):
+        psb = SimpleNamespace(name="PSB")
+        merchant = SimpleNamespace(user=SimpleNamespace(username="pipaym"))
+        self.assertFalse(pipaym_c2ckzt_asterisk_only(merchant, psb))
+        mapping = merchant_psp_priority_map(merchant, payment_system=psb) or {}
+        self.assertNotEqual(mapping, {"astrum_kzt": 1})
