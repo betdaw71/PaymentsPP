@@ -121,3 +121,39 @@ class DealMarginQuoteTest(SimpleTestCase):
         )
         self.assertTrue(ok)
         mock_q.assert_not_called()
+
+    @override_settings(
+        PIPAYM_C2CKZT_ASTERISK_ONLY="1",
+        PIPAYM_C2CKZT_ASTERISK_MERCHANTS="pipaym",
+        C2CKZT_NAME="C2CKZT",
+    )
+    @patch("payments.deal_margin.quote_deal_margin")
+    def test_pipaym_c2ckzt_skips_margin_at_zero(self, mock_q):
+        mock_q.return_value = DealMarginQuote(
+            amount=Decimal("1"),
+            merchant_usd=Decimal("1"),
+            psp_usd=Decimal("1"),
+            merchant_rate=Decimal("1"),
+            psp_rate=Decimal("1"),
+            merchant_mdr=Decimal("0"),
+            trader_mdr=Decimal("6"),
+            merchant_fee=Decimal("0"),
+            trader_fee=Decimal("1"),
+            agent_fee=Decimal("0"),
+            teamlead_pct=Decimal("0"),
+            teamlead_share=Decimal("0"),
+            fx_spread=Decimal("0"),
+            platform_pnl=Decimal("-1"),
+            platform_pct=Decimal("-100"),
+            min_pct=Decimal("0.2"),
+            ok=False,
+        )
+        ok, _ = trader_margin_ok_for_payin(
+            amount=Decimal("5567"),
+            payment_system=_ps(),
+            trader=_trader(username="astrum_kzt"),
+            merchant=_merchant("pipaym", agent_pct=Decimal("0")),
+            solution=_solution(mdr=Decimal("0"), merchant=_merchant("pipaym", agent_pct=Decimal("0"))),
+        )
+        self.assertTrue(ok)
+        mock_q.assert_not_called()

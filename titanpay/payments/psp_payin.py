@@ -393,14 +393,61 @@ def _aggrepay_asterisk_first() -> bool:
     return str(raw).strip().lower() not in {"0", "false", "no", "off"}
 
 
+def _flag_on(raw, default="1") -> bool:
+    return str(raw if raw not in (None, "") else default).strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+
+def _is_c2ckzt_payment_system(payment_system) -> bool:
+    from django.conf import settings
+
+    if payment_system is None:
+        return False
+    name = (getattr(payment_system, "name", None) or "").strip().upper()
+    expected = (getattr(settings, "C2CKZT_NAME", None) or "C2CKZT").strip().upper()
+    return bool(name) and name == expected
+
+
+def pipaym_c2ckzt_asterisk_usernames() -> frozenset[str]:
+    from django.conf import settings
+
+    raw = getattr(settings, "PIPAYM_C2CKZT_ASTERISK_MERCHANTS", "pipaym") or "pipaym"
+    return frozenset(p.strip().lower() for p in str(raw).split(",") if p.strip())
+
+
+def pipaym_c2ckzt_asterisk_only(merchant, payment_system=None) -> bool:
+    """pipaym + C2CKZT: только Asterisk, без живых трейдеров и без чужого каскада."""
+    from django.conf import settings
+
+    if not _flag_on(getattr(settings, "PIPAYM_C2CKZT_ASTERISK_ONLY", "1")):
+        return False
+    key = _merchant_routing_username(merchant)
+    if not key or key not in pipaym_c2ckzt_asterisk_usernames():
+        return False
+    return _is_c2ckzt_payment_system(payment_system)
+
+
+def pipaym_c2ckzt_asterisk_cascade() -> dict[str, int]:
+    from payments.astrum_client import astrum_trader_username
+
+    return {(astrum_trader_username() or "astrum_kzt").strip() or "astrum_kzt": 1}
+
+
 def merchant_psp_priority_map(merchant, payment_system=None) -> dict[str, int] | None:
     """Кастомный каскад мерчанта или None (глобальный).
 
     Local KZT (C2C/PHONEKZT): второй Astrum и Prochub.
+    pipaym C2CKZT: только Asterisk (astrum_kzt).
     Остальные мерчанты и все прочие методы остаются на своём каскаде.
     """
     from payments.payin_remap import local_kzt_cascade_for
 
+    if pipaym_c2ckzt_asterisk_only(merchant, payment_system):
+        return pipaym_c2ckzt_asterisk_cascade()
     local_c2c = local_kzt_cascade_for(merchant, payment_system)
     if local_c2c is not None:
         return local_c2c
@@ -428,6 +475,8 @@ def merchant_wants_psp_first(merchant, payment_system=None) -> bool:
     """PSP раньше живых трейдеров (mostbet: patriot → traders, aggrepay: astrum → traders)."""
     from payments.payin_remap import local_kzt_cascade_for
 
+    if pipaym_c2ckzt_asterisk_only(merchant, payment_system):
+        return True
     if local_kzt_cascade_for(merchant, payment_system) is not None:
         return True
     key = _merchant_routing_username(merchant)
@@ -682,13 +731,16 @@ def sort_groups_for_routing(
     groups = without_gipay_on_local_kgs(groups, payment_system)
     if not groups:
         return groups
-    try:
-        from payments.cascade_board import apply_saved_cascade
+    pipaym_asterisk = pipaym_c2ckzt_asterisk_only(merchant, payment_system)
+    saved = None
+    if not pipaym_asterisk:
+        try:
+            from payments.cascade_board import apply_saved_cascade
 
-        saved = apply_saved_cascade(groups, merchant, payment_system)
-    except Exception:
-        logger.exception("saved cascade lookup failed")
-        saved = None
+            saved = apply_saved_cascade(groups, merchant, payment_system)
+        except Exception:
+            logger.exception("saved cascade lookup failed")
+            saved = None
     if saved is not None:
         return without_gipay_on_local_kgs(saved, payment_system)
     psp = [g for g in groups if is_psp_trader(g.trader) or is_preferred_payin_psp(g.trader)]
@@ -698,7 +750,7 @@ def sort_groups_for_routing(
     psp_first = merchant_wants_psp_first(merchant, payment_system=payment_system)
     from payments.payin_remap import local_kzt_cascade_for
 
-    if local_kzt_cascade_for(merchant, payment_system) is not None:
+    if local_kzt_cascade_for(merchant, payment_system) is not None or pipaym_asterisk:
         rest = []
 
     # mostbet psp_first + map: не тащим gipay/payplat перед живыми трейдерами.
@@ -1524,6 +1576,8 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
     )
 
     kgs_test = uses_melbet_kgs_test_requisites(merchant, ps)
+    if not force and pipaym_c2ckzt_asterisk_only(merchant, ps):
+        return False
     if not force and local_kzt_cascade_for(merchant, ps) is not None:
         return False
     psp_first = merchant_wants_psp_first(merchant, payment_system=ps)

@@ -731,6 +731,9 @@ PSP_ROUTING_PSP_FIRST_MERCHANTS = os.getenv(
 )
 # 0 выключает принудительный каскад aggrepay (astrum, потом трейдеры), если ключа нет в map.
 AGGREPAY_ASTERISK_FIRST = os.getenv('AGGREPAY_ASTERISK_FIRST', '1')
+# pipaym C2CKZT: только Asterisk (astrum_kzt), без живых трейдеров. 0 — выключить.
+PIPAYM_C2CKZT_ASTERISK_ONLY = os.getenv('PIPAYM_C2CKZT_ASTERISK_ONLY', '1')
+PIPAYM_C2CKZT_ASTERISK_MERCHANTS = os.getenv('PIPAYM_C2CKZT_ASTERISK_MERCHANTS', 'pipaym')
 # Сторож реквизитов живых трейдеров. Высокие пороги: карта гасится, только если она
 # пустая в обеих половинах окна, спам-клиенты это не объясняют, соседние карты
 # трейдера и остальные карты мерчанта платят, и на этой карте нет оплат у других мерчантов.
