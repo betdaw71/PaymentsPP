@@ -181,6 +181,44 @@ def ensure_watched_wallets_from_settings() -> int:
     return created
 
 
+def attach_watched_deposit_wallet(address: str, trader, *, disable_others: bool = True):
+    """Bind a TRC-20 address to trader: WatchedDepositWallet + ЛК Address.
+
+    Incoming USDT is credited by poll_watched_crypto_deposits. Does not sweep.
+    """
+    from trade.models import Address, WatchedDepositWallet
+
+    address = (address or "").strip()
+    if not address or trader is None or trader.balance_usdt_id is None:
+        raise ValueError("address and trader with USDT balance are required")
+    wallet, created = WatchedDepositWallet.objects.get_or_create(
+        address_public=address,
+        defaults={
+            "trader": trader,
+            "enabled": True,
+            "watch_from": timezone.now(),
+        },
+    )
+    fields: list[str] = []
+    if wallet.trader_id != trader.id:
+        wallet.trader = trader
+        fields.append("trader")
+    if not wallet.enabled:
+        wallet.enabled = True
+        fields.append("enabled")
+    if fields:
+        wallet.save(update_fields=fields)
+    if disable_others:
+        WatchedDepositWallet.objects.filter(trader=trader, enabled=True).exclude(pk=wallet.pk).update(
+            enabled=False
+        )
+    Address.objects.update_or_create(
+        address_public=address,
+        defaults={"balance": trader.balance_usdt},
+    )
+    return wallet, created
+
+
 def credit_incoming_for_wallet(wallet) -> dict:
     """Poll one watched wallet. Credits only transfers at/after wallet.watch_from."""
     from trade.models import CryptoDepositCredit, Transaction, TransactionType

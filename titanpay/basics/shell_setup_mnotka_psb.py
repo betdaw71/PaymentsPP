@@ -2,7 +2,7 @@
 
 Создаёт:
   - команду/трейдера mnotka, ставка 9.5%
-  - кошелёк TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d
+  - кошелёк THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL
   - PaymentSystem PSB (RUB), каскад только mnotka
   - PaymentSystem Vasl Bank и Dushanbe City Bank (RUB) + группы
     (реквизиты card + phone — слоты, трейдер подставит живые)
@@ -15,7 +15,7 @@
   docker compose exec -T -e APPLY=1 app python manage.py shell < titanpay/basics/shell_setup_mnotka_psb.py
 
 После APPLY=1 в .env:
-  TEAM_CRYPTO_DEPOSIT_WALLETS=...,TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:mnotka
+  TEAM_CRYPTO_DEPOSIT_WALLETS=...,THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL:mnotka
   CASH_REGISTER_OWED_TO_TRADERS=...,mnotka
 и перезапуск app/worker.
 """
@@ -47,14 +47,14 @@ from basics.models import (
 from basics.shell_merchant_solution import ensure_merchant_solution
 from merchant.models import Merchant
 from payments.models import RoutingCascade, RoutingCascadeSlot
-from trade.models import Address, WatchedDepositWallet
+from trade.crypto_deposit_watch import attach_watched_deposit_wallet
 
 APPLY = os.environ.get("APPLY", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 TRADER_USERNAME = os.environ.get("MNOTKA_USERNAME", "mnotka").strip() or "mnotka"
 DEPOSIT_ADDRESS = (
-    os.environ.get("MNOTKA_DEPOSIT_ADDRESS", "TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d").strip()
-    or "TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d"
+    os.environ.get("MNOTKA_DEPOSIT_ADDRESS", "THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL").strip()
+    or "THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL"
 )
 TRADER_PASSWORD = os.environ.get("MNOTKA_PASSWORD", "").strip()
 TEAM_NAME = os.environ.get("MNOTKA_TEAM_NAME", "mnotka").strip() or "mnotka"
@@ -318,14 +318,7 @@ def _ensure_trader(language: Language, currency: Currency) -> tuple[Trader, str]
         print(f"  ~ trader {TRADER_USERNAME}")
 
     if APPLY:
-        Address.objects.update_or_create(
-            address_public=DEPOSIT_ADDRESS,
-            defaults={"balance": trader.balance_usdt},
-        )
-        WatchedDepositWallet.objects.update_or_create(
-            address_public=DEPOSIT_ADDRESS,
-            defaults={"trader": trader, "enabled": True},
-        )
+        attach_watched_deposit_wallet(DEPOSIT_ADDRESS, trader, disable_others=True)
         print(f"  ~ wallet {DEPOSIT_ADDRESS}")
         from usermanagement.models import SupportMember
         from usermanagement.scope import sees_all

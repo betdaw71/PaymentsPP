@@ -440,7 +440,7 @@ CASH_REGISTER_ROLLING_MERCHANTS = os.getenv(
 # Живые трейдеры: их balance_usdt (+frozen) и insurance_deposit команды = наш долг им (пассив).
 CASH_REGISTER_OWED_TO_TRADERS = os.getenv(
     'CASH_REGISTER_OWED_TO_TRADERS',
-    'resdfe,resdfe1,cryptohub',
+    'resdfe,resdfe1,cryptohub,mnotka',
 )
 USDT_TRC20_CONTRACT = os.getenv('USDT_TRC20_CONTRACT', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t')
 TRONGRID_API_KEY = os.getenv('TRONGRID_API_KEY', os.getenv('TRONGRID_KEY', ''))
@@ -464,7 +464,8 @@ TEAM_CRYPTO_DEPOSIT_WALLETS = os.getenv(
     'TEAM_CRYPTO_DEPOSIT_WALLETS',
     'TTr5G2wrtchVEF4DfMRbNZZeZppHxyyWyL:resdfe,'
     'TJtxY4nnixqBGMf1PMqFokH8HirHxH7eXC:resdfe1,'
-    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub',
+    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub,'
+    'THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL:mnotka',
 )
 
 # FairPay PSP (колбек: {PUBLIC_API_URL}/api/v1/webhooks/psp/fairpay/)

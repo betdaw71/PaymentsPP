@@ -40,6 +40,7 @@ class CashRegisterMathTest(SimpleTestCase):
         names = owed_to_trader_names()
         self.assertIn("resdfe", names)
         self.assertIn("resdfe1", names)
+        self.assertIn("mnotka", names)
 
     def test_fx_spread_uses_psp_usd(self):
         self.assertEqual(fx_spread("100.00", "102.00"), Decimal("2.00"))
