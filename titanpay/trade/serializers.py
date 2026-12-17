@@ -13,6 +13,7 @@ from titanpay.settings import (
     C2C_NAME,
     PROTOCOL_C2C_NAME,
     C2CTRY_NAME,
+    PSB_NAME,
 )
 from trade.models import TransactionType, OutOrderStatus, InOrderStatus, InOrder, Transaction, WithdrawalRequest, \
     OutOrder, InOrderStatusChange
@@ -23,7 +24,7 @@ def payment_details_payload_for_order(payment_details, payment_system_name: str)
     """Реквизит в ответе списка ордеров: имя PS из UPI_INTENT_NAME (settings) — как карта Сбера."""
     if payment_details is None:
         return {}
-    if payment_system_name in (SBER_NAME, UPI_INTENT_NAME, C2C_NAME, PROTOCOL_C2C_NAME):
+    if payment_system_name in (SBER_NAME, UPI_INTENT_NAME, C2C_NAME, PROTOCOL_C2C_NAME, PSB_NAME):
         return PaymentDetailsSberOrderSerializer(payment_details).data
     if payment_system_name in (SBERDEP_NAME, C2CTRY_NAME):
         return PaymentDetailsSberDepOrderSerializer(payment_details).data
