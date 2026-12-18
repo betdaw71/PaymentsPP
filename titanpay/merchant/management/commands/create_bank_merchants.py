@@ -90,6 +90,31 @@ def resolve_payment_system(bank_key, systems):
     )
 
 
+CREATE_NAMES = {
+    "uralsib": "Uralsib",
+    "gazprom": "Gazprombank",
+}
+
+
+def clone_payment_system(source, name):
+    return PaymentSystem.objects.create(
+        name=name,
+        currency=source.currency,
+        expired_time_in=source.expired_time_in,
+        arbitrage_time_in=source.arbitrage_time_in,
+        auto_close_amount=source.auto_close_amount,
+        expired_time_out=source.expired_time_out,
+        confirm_time_out=source.confirm_time_out,
+        constrain_time_out=source.constrain_time_out,
+        required_fields=source.required_fields or {},
+        usdt_exchange_rate=source.usdt_exchange_rate,
+        last_update=source.last_update,
+        in_on=True,
+        out_on=False,
+        sbp_compatible=False,
+    )
+
+
 class Command(BaseCommand):
     help = (
         "Create brabus, Onyxpay and payscrow with PSB / Uralsib / Gazprom rates "
@@ -109,16 +134,24 @@ class Command(BaseCommand):
             raise CommandError("Currency RUB not found")
 
         systems = list(PaymentSystem.objects.filter(currency=currency))
-        resolved = {
-            bank: resolve_payment_system(bank, systems)
-            for bank in ("psb", "uralsib", "gazprom")
-        }
-        if len({ps.pk for ps in resolved.values()}) != 3:
-            raise CommandError("PSB, Uralsib and Gazprom resolved to the same payment system")
+        psb = resolve_payment_system("psb", systems)
+        resolved = {"psb": psb}
+        missing = []
+        for bank in ("uralsib", "gazprom"):
+            try:
+                resolved[bank] = resolve_payment_system(bank, systems)
+            except CommandError:
+                missing.append(bank)
 
         self.stdout.write("Payment systems:")
-        for bank, ps in resolved.items():
-            self.stdout.write(f"  {BANK_LABELS[bank]} -> {ps.name}")
+        self.stdout.write(f"  PSB -> {psb.name}")
+        for bank in ("uralsib", "gazprom"):
+            if bank in resolved:
+                self.stdout.write(f"  {BANK_LABELS[bank]} -> {resolved[bank].name}")
+            else:
+                self.stdout.write(
+                    f"  {BANK_LABELS[bank]} -> will create {CREATE_NAMES[bank]} from {psb.name}"
+                )
 
         if options["check"]:
             return
@@ -132,6 +165,14 @@ class Command(BaseCommand):
             raise CommandError(
                 "These usernames already exist, nothing was created: " + ", ".join(existing)
             )
+
+        for bank in missing:
+            created = clone_payment_system(psb, CREATE_NAMES[bank])
+            resolved[bank] = created
+            self.stdout.write(f"Created payment system {created.name}")
+
+        if len({ps.pk for ps in resolved.values()}) != 3:
+            raise CommandError("PSB, Uralsib and Gazprom resolved to the same payment system")
 
         language = Language.objects.filter(name="English").first() or Language.objects.first()
         if language is None:
