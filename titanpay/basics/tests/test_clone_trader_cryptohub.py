@@ -7,7 +7,16 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from basics.models import Balance, Currency, Language, PaymentSystem, Trader, TraderTeam, TraderTeamRates
+from basics.models import (
+    Balance,
+    Currency,
+    Language,
+    PaymentDetailsGroup,
+    PaymentSystem,
+    Trader,
+    TraderTeam,
+    TraderTeamRates,
+)
 from basics.shell_clone_trader_cryptohub import DEPOSIT_ADDRESS, MDR, XE_MARKUP, run
 from trade.models import Address, WatchedDepositWallet
 
@@ -57,6 +66,14 @@ class CloneCryptohubTest(TestCase):
         self.assertEqual(wallet.trader_id, trader.id)
         self.assertTrue(wallet.enabled)
         self.assertTrue(Address.objects.filter(address_public=DEPOSIT_ADDRESS, balance=trader.balance_usdt).exists())
+        groups = {
+            row.payment_system.name: row
+            for row in PaymentDetailsGroup.objects.filter(trader=trader).select_related("payment_system")
+        }
+        self.assertEqual(set(groups), {"C2CKZT", "SBP"})
+        for row in groups.values():
+            self.assertEqual(row.status, 7)
+            self.assertTrue(row.in_active)
 
     def test_apply_moves_wallet_off_another_trader(self):
         other_user = User.objects.create_user(username="mnotka", password="x")

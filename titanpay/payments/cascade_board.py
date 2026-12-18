@@ -428,6 +428,21 @@ def board(
         else:
             catalog[("human", trader.id)] = trader
 
+    # Teams with rates but no PaymentDetailsGroup yet (e.g. cryptohub after clone
+    # without requisites) must still appear in the cascade pool so staff can order them.
+    rate_teams = (
+        TraderTeamRates.objects.filter(payment_system=ps)
+        .exclude(team_id__isnull=True)
+        .select_related("team")
+    )
+    if team_ids is not None:
+        rate_teams = rate_teams.filter(team_id__in=list(allowed_teams))
+    for rate in rate_teams:
+        team = rate.team
+        if team is None:
+            continue
+        catalog.setdefault(("team", team.id), team)
+
     if cascade is not None and source != "rules":
         ordered_steps = []
         for slot in cascade.slots.select_related(
