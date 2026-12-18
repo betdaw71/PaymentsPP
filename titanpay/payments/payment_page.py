@@ -40,11 +40,19 @@ def uses_melbet_hosted_page(merchant) -> bool:
     return is_melbet_merchant(merchant)
 
 
-def _page_config() -> dict:
+def _page_config(request=None) -> dict:
+    """asset_base: на кабинете avapay.cc относительные /payment-page-assets ломаются (SPA)."""
+    asset_base = ""
+    host = ""
+    if request is not None:
+        host = (request.get_host() or "").split(":")[0].lower()
+    if host in {"avapay.cc", "www.avapay.cc"}:
+        asset_base = _pay_origin()
     return {
         "api_base": getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
         "client_gate": os.getenv("CLIENT_GATE", ""),
         "brand": getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
+        "asset_base": asset_base,
     }
 
 
@@ -365,7 +373,7 @@ def payment_page_preview(request, design="classic"):
                 "checkout_json": json.dumps(checkout, ensure_ascii=False),
                 "back_url": f"{payment_page_preview_base(request)}/",
                 "preview": True,
-                **_page_config(),
+                **_page_config(request),
             },
         )
         response["Content-Security-Policy"] = "frame-ancestors *"
@@ -389,7 +397,7 @@ def payment_page_preview(request, design="classic"):
                 "clipboard_json": json.dumps("4400430182839016\n5000", ensure_ascii=False),
                 "candidates_json": json.dumps(candidates, ensure_ascii=False),
                 "preview": True,
-                **_page_config(),
+                **_page_config(request),
             },
         )
         response["Content-Security-Policy"] = "frame-ancestors *"
@@ -400,7 +408,7 @@ def payment_page_preview(request, design="classic"):
             "pay_in_id": "preview",
             "default_locale": "ru",
             "preview_payload": preview_payload(raw),
-            **_page_config(),
+            **_page_config(request),
         }
         response = render(request, "payment_page/pay_click.html", ctx)
         response["Content-Security-Policy"] = "frame-ancestors *"
@@ -414,7 +422,7 @@ def payment_page_preview(request, design="classic"):
         "pay_in_id": "preview",
         "default_locale": "ru",
         "preview_payload": preview_payload(code),
-        **_page_config(),
+        **_page_config(request),
     }
     response = render(request, preview_template(code), ctx)
     response["Content-Security-Policy"] = "frame-ancestors *"
@@ -466,7 +474,7 @@ def payment_page(request, pay_in_id):
     ctx = {
         "pay_in_id": str(pay_in_id),
         "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
-        **_page_config(),
+        **_page_config(request),
     }
     return render(request, payment_page_template(pay_in, query_tpl), ctx)
 
@@ -502,7 +510,7 @@ def payment_page_psb_open(request, pay_in_id):
             "checkout": checkout,
             "checkout_json": json.dumps(checkout, ensure_ascii=False),
             "back_url": f"/{pay_in_id}/",
-            **_page_config(),
+            **_page_config(request),
         },
     )
 

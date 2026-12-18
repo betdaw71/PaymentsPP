@@ -50,6 +50,15 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn('aria-label="MELBET"', melbet_body)
         self.assertIn('"id": "kaspi"', melbet_body)
         self.assertIn("bank_actions", melbet_body)
+        # RequestFactory host is testserver → relative asset paths (empty asset_base).
+        self.assertIn("/payment-page-assets/melbet-logo.svg", melbet_body)
+        self.assertIn("ASSET_BASE", melbet_body)
+
+        from payments.payment_page import _page_config
+
+        cc_req = self.factory.get("/preview/payment-page/melbet/")
+        cc_req.META["HTTP_HOST"] = "avapay.cc"
+        self.assertEqual(_page_config(cc_req)["asset_base"], "https://pay.avapay.net")
 
         pipay = self._get("pipay")
         self.assertEqual(pipay.status_code, 200)
