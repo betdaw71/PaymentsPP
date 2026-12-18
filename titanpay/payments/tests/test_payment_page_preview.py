@@ -48,6 +48,8 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("4400430182839016", melbet_body)
         self.assertIn("melbet-logo.svg", melbet_body)
         self.assertIn('aria-label="MELBET"', melbet_body)
+        self.assertIn('"id": "kaspi"', melbet_body)
+        self.assertIn("bank_actions", melbet_body)
 
         pipay = self._get("pipay")
         self.assertEqual(pipay.status_code, 200)

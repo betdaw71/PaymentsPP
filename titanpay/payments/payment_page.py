@@ -258,12 +258,27 @@ def preview_payload(design: str | None = None) -> dict:
         "locale": "ru",
         "expires_at": expires_at,
         "requisites_available": True,
+        "page_mode": "h2h",
+        "show_fx_note": True,
+        "show_lang_kk": True,
         "payment_details": {
             "card_number": "4400430182839016",
             "owner": "IVAN IVANOV",
             "bank": "Kaspi",
         },
-        "bank_actions": [],
+        # Melbet KZT: красная кнопка Kaspi рисуется из bank_actions (не из шаблона).
+        "bank_actions": [
+            {
+                "id": "kaspi",
+                "label": "Оплатить через Kaspi",
+                "url": "https://kaspi.kz/pay/TransferToCard",
+                "android_url": (
+                    "intent://kaspi.kz/pay/TransferToCard#Intent;"
+                    "scheme=https;package=kz.kaspi.mobile;end"
+                ),
+                "hint": "Откройте Kaspi → Переводы",
+            }
+        ],
         "bank_guides": [],
         "receipt_required": False,
     }
