@@ -77,15 +77,15 @@
     <div class="grid">
       {% for page in pages %}
       <a class="card" href="/preview/payment-page/{{ page.code }}/">
-        <span class="code">{{ page.code }}</span>
+        <span class="code">{{ page.badge|default:page.code }}</span>
         <h2>{{ page.title }}</h2>
         <p>{{ page.blurb }}</p>
       </a>
       {% endfor %}
     </div>
     <p class="note">
-      Формы ПСБ/Газпром открываются через pay-домен с мок-API
-      (<code>{{ pay_origin }}</code>). После деплоя бэкенда они показывают полную SPA.
+      Формы ПСБ и Газпромбанка открываются на pay-домене
+      (<code>{{ pay_origin }}</code>) с демо-реквизитами.
     </p>
   </div>
 </body>

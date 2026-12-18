@@ -20,8 +20,9 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
     },
     {
         "code": "pipay",
-        "title": "PiPay / Ozon",
-        "blurb": "Ozon / PiPay one-click.",
+        "badge": "ozon",
+        "title": "Ozon",
+        "blurb": "Ozon one-click.",
     },
     {
         "code": "psb",
