@@ -211,7 +211,7 @@ const updateUserInfo = async () => {
                       v-model="userData.payment_page_design"
                       :items="pageDesignItems"
                       :label="$t('payment_page_design')"
-                      :preview-base="userData.payment_page_preview_base || ''"
+                      :show-preview="false"
                       :fallback-design="userData.default_payment_page_design || 'classic'"
                     />
                   </VCol>

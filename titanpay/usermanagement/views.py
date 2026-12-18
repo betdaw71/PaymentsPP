@@ -170,9 +170,6 @@ def get_me(request, *args, **kwargs):
         data["deferred_invoice"] = bool(user.merchant.deferred_invoice)
         data["default_payment_page_design"] = default_design()
         data["payment_page_designs"] = design_choices(include_inherit=True)
-        from payments.payment_page import payment_page_preview_base
-
-        data["payment_page_preview_base"] = payment_page_preview_base(request)
 
     elif hasattr(user, 'submerchant'):
         data["language"] = user.submerchant.language.name
