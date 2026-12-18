@@ -5,6 +5,7 @@ import { hexToRgb } from '@layouts/utils'
 import EventBus from "@/services/EventBus"
 import { useAuthStore } from "@/stores/useAuthStore"
 import navigationPermissions from "@/router/navigationPermissions"
+import { useCabinetDesign } from '@/composables/useCabinetDesign'
 
 const {
   syncInitialLoaderTheme,
@@ -21,6 +22,19 @@ syncConfigThemeWithVuetifyTheme ()
 
 const router = useRouter ()
 const authStore = useAuthStore ()
+const { enabled: cabinetV2 } = useCabinetDesign ()
+
+watch (
+  [cabinetV2, () => global.name.value],
+  ([enabled, themeName]) => {
+    document.body.classList.toggle ('cabinet-v2', enabled)
+    if (enabled && themeName !== 'cabinetV2')
+      global.name.value = 'cabinetV2'
+    else if (!enabled && themeName === 'cabinetV2')
+      global.name.value = 'custom'
+  },
+  { immediate: true },
+)
 
 onMounted (
   () => {

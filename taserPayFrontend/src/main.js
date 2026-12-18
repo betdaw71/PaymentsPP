@@ -7,6 +7,7 @@ import { loadFonts } from '@/plugins/webfontloader'
 import router from '@/router'
 import '@core/scss/template/index.scss'
 import '@styles/styles.scss'
+import '@/cabinet-v2/cabinet-v2.scss'
 
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
