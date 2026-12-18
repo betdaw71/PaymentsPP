@@ -43,26 +43,13 @@ def uses_melbet_hosted_page(merchant) -> bool:
 
 
 def _page_config(request=None) -> dict:
-    """asset_base: на кабинете avapay.cc относительные /payment-page-assets ломаются (SPA)."""
-    asset_base = ""
-    host = ""
-    if request is not None:
-        host = (request.get_host() or "").split(":")[0].lower()
-    if host in {"avapay.cc", "www.avapay.cc"}:
-        asset_base = _pay_origin()
+    """Превью на avapay.cc берёт /payment-page-assets с того же хоста."""
     return {
         "api_base": getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
         "client_gate": os.getenv("CLIENT_GATE", ""),
         "brand": getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
-        "asset_base": asset_base,
+        "asset_base": "",
     }
-
-
-def _pay_origin() -> str:
-    origin = (getattr(settings, "PAYMENT_PAGE_PAY_ORIGIN", None) or "https://pay.avapay.net").strip().rstrip("/")
-    if origin and "://" not in origin:
-        origin = f"https://{origin}"
-    return origin
 
 
 def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
@@ -335,7 +322,6 @@ def payment_page_preview_index(request):
         {
             "pages": preview_pages(),
             "base": base,
-            "pay_origin": _pay_origin(),
         },
     )
     response["Content-Security-Policy"] = "frame-ancestors *"
@@ -351,10 +337,8 @@ def payment_page_preview(request, design="classic"):
 
     if raw in PSB_FORM_PREVIEW_BY_CODE:
         preview_uuid, _state = PSB_FORM_PREVIEW_BY_CODE[raw]
-        # Форма грузит /assets с pay-хоста. Обёртка avapay.cc с iframe на телефоне
-        # часто остаётся пустой, поэтому превью открывает саму форму.
-        pay_url = f"{_pay_origin()}/paymentRequest/{preview_uuid}/"
-        return HttpResponseRedirect(pay_url)
+        # Форма и её /assets живут на том же .cc хосте, что и каталог превью.
+        return HttpResponseRedirect(f"/paymentRequest/{preview_uuid}/")
 
     if raw == "gazprom":
         ctx = {

@@ -58,7 +58,9 @@ class PaymentPagePreviewTests(SimpleTestCase):
 
         cc_req = self.factory.get("/preview/payment-page/melbet/")
         cc_req.META["HTTP_HOST"] = "avapay.cc"
-        self.assertEqual(_page_config(cc_req)["asset_base"], "https://pay.avapay.net")
+        self.assertEqual(_page_config(cc_req)["asset_base"], "")
+        cc_melbet = payment_page_preview(cc_req, design="melbet")
+        self.assertNotIn("pay.avapay.net", cc_melbet.content.decode("utf-8"))
 
         pipay = self._get("pipay")
         self.assertEqual(pipay.status_code, 200)
@@ -103,21 +105,25 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertNotIn("пипей", body.lower())
         self.assertIn(">ozon</span>", body)
         self.assertIn("/preview/payment-page/pipay/", body)
+        self.assertNotIn("pay.avapay.net", body)
+        self.assertIn("этом же сайте", body)
 
     def test_psb_form_preview_opens_pay_form(self):
         res = self._get("psb-form")
         self.assertEqual(res.status_code, 302)
         self.assertEqual(
             res["Location"],
-            f"https://pay.avapay.net/paymentRequest/{PSB_FORM_PREVIEW_UUID}/",
+            f"/paymentRequest/{PSB_FORM_PREVIEW_UUID}/",
         )
+        self.assertNotIn("pay.avapay.net", res["Location"])
 
         gazprom = self._get("psb-form-gazprom")
         self.assertEqual(gazprom.status_code, 302)
         self.assertEqual(
             gazprom["Location"],
-            f"https://pay.avapay.net/paymentRequest/{PSB_FORM_GAZPROM_PREVIEW_UUID}/",
+            f"/paymentRequest/{PSB_FORM_GAZPROM_PREVIEW_UUID}/",
         )
+        self.assertNotIn("pay.avapay.net", gazprom["Location"])
 
     def test_psb_launch_and_kaspi_previews(self):
         psb_launch = self._get("psb-launch")
