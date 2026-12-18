@@ -52,9 +52,8 @@ const resolvedDesign = computed(() => {
 const previewOrigin = computed(() => {
   if (props.previewBase)
     return String(props.previewBase).replace(/\/$/, '')
-  const api = import.meta.env.VITE_API_URL || 'https://api.avapay.net/api/v1'
 
-  return `${String(api).replace(/\/api\/v1\/?$/, '')}/preview/payment-page`
+  return 'https://avapay.cc/preview/payment-page'
 })
 
 const previewSrc = computed(() => `${previewOrigin.value}/${resolvedDesign.value}/`)

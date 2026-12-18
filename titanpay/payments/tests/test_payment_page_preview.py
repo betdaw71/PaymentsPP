@@ -2,7 +2,7 @@ from django.http import Http404
 from django.test import RequestFactory, SimpleTestCase
 
 from merchant.page_settings import DESIGN_CLASSIC, preview_design_code, preview_template
-from payments.payment_page import payment_page_preview, preview_payload
+from payments.payment_page import payment_page_preview, payment_page_preview_base, preview_payload
 
 
 class PaymentPagePreviewTests(SimpleTestCase):
@@ -53,3 +53,11 @@ class PaymentPagePreviewTests(SimpleTestCase):
     def test_unknown_design_is_404(self):
         with self.assertRaises(Http404):
             self._get("not-a-theme")
+
+    def test_preview_base_is_avapay_cc(self):
+        req = self.factory.get("/api/v1/merchants/")
+        req.META["HTTP_HOST"] = "api.avapay.net"
+        self.assertEqual(
+            payment_page_preview_base(req),
+            "https://avapay.cc/preview/payment-page",
+        )

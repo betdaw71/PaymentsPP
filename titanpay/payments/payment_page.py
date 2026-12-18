@@ -135,11 +135,12 @@ def preview_payload(design: str | None = None) -> dict:
     }
 
 
-def payment_page_preview_base(request) -> str:
-    explicit = (getattr(settings, "PAYMENT_PAGE_URL", None) or "").strip().rstrip("/")
-    if explicit:
-        return f"{explicit}/preview/payment-page"
-    return request.build_absolute_uri("/preview/payment-page").rstrip("/")
+def payment_page_preview_base(request=None) -> str:
+    """Кабинет на avapay.cc; iframe превью — тот же origin, не api.avapay.net."""
+    origin = (getattr(settings, "PAYMENT_PAGE_PREVIEW_ORIGIN", None) or "https://avapay.cc").strip().rstrip("/")
+    if origin and "://" not in origin:
+        origin = f"https://{origin}"
+    return f"{origin}/preview/payment-page"
 
 
 @xframe_options_exempt
