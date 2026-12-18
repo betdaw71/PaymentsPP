@@ -2,7 +2,19 @@ from django.http import Http404
 from django.test import RequestFactory, SimpleTestCase
 
 from merchant.page_settings import DESIGN_CLASSIC, preview_design_code, preview_template
-from payments.payment_page import payment_page_preview, payment_page_preview_base, preview_payload
+from payments.payment_page import (
+    payment_page_preview,
+    payment_page_preview_base,
+    payment_page_preview_index,
+    preview_payload,
+)
+from payments.preview_catalog import (
+    PREVIEW_CODES,
+    PSB_FORM_GAZPROM_PREVIEW_UUID,
+    PSB_FORM_PREVIEW_UUID,
+    preview_pages,
+)
+from payments.psb_payform import build_psb_form_preview, psb_payform_api
 
 
 class PaymentPagePreviewTests(SimpleTestCase):
@@ -61,3 +73,81 @@ class PaymentPagePreviewTests(SimpleTestCase):
             payment_page_preview_base(req),
             "https://avapay.cc/preview/payment-page",
         )
+
+    def test_preview_index_lists_all_pages(self):
+        request = self.factory.get("/preview/payment-page/")
+        res = payment_page_preview_index(request)
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        for page in preview_pages():
+            self.assertIn(page["code"], body)
+            self.assertIn(page["title"], body)
+        self.assertEqual(set(page["code"] for page in preview_pages()), PREVIEW_CODES)
+
+    def test_psb_form_preview_embeds_pay_iframe(self):
+        res = self._get("psb-form")
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn(str(PSB_FORM_PREVIEW_UUID), body)
+        self.assertIn("pay.avapay.net/paymentRequest/", body)
+
+        gazprom = self._get("psb-form-gazprom")
+        self.assertEqual(gazprom.status_code, 200)
+        gazprom_body = gazprom.content.decode("utf-8")
+        self.assertIn(str(PSB_FORM_GAZPROM_PREVIEW_UUID), gazprom_body)
+
+    def test_psb_launch_and_kaspi_previews(self):
+        psb_launch = self._get("psb-launch")
+        self.assertEqual(psb_launch.status_code, 200)
+        self.assertIn("992900123456", psb_launch.content.decode("utf-8").replace(" ", ""))
+        self.assertIn("Предпросмотр", psb_launch.content.decode("utf-8"))
+
+        kaspi = self._get("kaspi")
+        self.assertEqual(kaspi.status_code, 200)
+        self.assertIn("Kaspi", kaspi.content.decode("utf-8"))
+        self.assertIn("Предпросмотр", kaspi.content.decode("utf-8"))
+
+    def test_click_psb_and_uralsib_previews(self):
+        psb = self._get("click-psb")
+        self.assertEqual(psb.status_code, 200)
+        psb_body = psb.content.decode("utf-8")
+        self.assertIn("click_checkout", psb_body)
+        self.assertIn("click-psb.svg", psb_body)
+        self.assertIn("PREVIEW_PAYLOAD", psb_body)
+
+        uralsib = self._get("click-uralsib")
+        self.assertEqual(uralsib.status_code, 200)
+        uralsib_body = uralsib.content.decode("utf-8")
+        self.assertIn("click-uralsib.svg", uralsib_body)
+        self.assertIn('"sender": "uralsib"', uralsib_body)
+
+    def test_psb_form_preview_api_returns_demo(self):
+        request = self.factory.post(
+            f"/api/v2/external/payments/payins/forms/{PSB_FORM_PREVIEW_UUID}",
+            data=b'{"action":"show"}',
+            content_type="application/json",
+        )
+        res = psb_payform_api(request, PSB_FORM_PREVIEW_UUID)
+        self.assertEqual(res.status_code, 200)
+        payload = res.content.decode("utf-8")
+        self.assertIn("in:psbpay", payload)
+        self.assertIn("992988562395", payload)
+
+        gazprom_req = self.factory.post(
+            f"/api/v2/external/payments/payins/forms/{PSB_FORM_GAZPROM_PREVIEW_UUID}",
+            data=b'{"action":"show"}',
+            content_type="application/json",
+        )
+        gazprom = psb_payform_api(gazprom_req, PSB_FORM_GAZPROM_PREVIEW_UUID)
+        self.assertEqual(gazprom.status_code, 200)
+        self.assertIn("in:gazprompay", gazprom.content.decode("utf-8"))
+
+        demo = build_psb_form_preview("in:gazprompay")
+        self.assertEqual(demo["state"], "in:gazprompay")
+        self.assertEqual(demo["requisite"]["bank"], "vasl")
+
+    def test_click_preview_payload_shape(self):
+        psb = preview_payload("click-psb")
+        self.assertEqual(psb["click_checkout"]["sender"], "psb")
+        uralsib = preview_payload("click-uralsib")
+        self.assertEqual(uralsib["click_checkout"]["sender"], "uralsib")

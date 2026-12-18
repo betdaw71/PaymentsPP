@@ -324,6 +324,8 @@ PSP_XE_MARKUP_BY_TRADER = os.getenv(
 PAYMENT_PAGE_URL = os.getenv('PAYMENT_PAGE_URL')
 # Origin for admin iframe previews (cabinet is avapay.cc, not api.avapay.net).
 PAYMENT_PAGE_PREVIEW_ORIGIN = (os.getenv('PAYMENT_PAGE_PREVIEW_ORIGIN') or 'https://avapay.cc').strip()
+# Origin pay-домена для SPA-формы ПСБ в предпросмотре (assets + /api/v2 живут там).
+PAYMENT_PAGE_PAY_ORIGIN = (os.getenv('PAYMENT_PAGE_PAY_ORIGIN') or 'https://pay.avapay.net').strip()
 # auto | classic | melbet | pipay | psb — если у мерчанта не задан свой дизайн.
 PAYMENT_PAGE_DEFAULT_DESIGN = (os.getenv('PAYMENT_PAGE_DEFAULT_DESIGN') or 'auto').strip().lower()
 # 1 = Melbet clone (pay_melbet.html). 0 = rollback to generic pay.html without rebuild.

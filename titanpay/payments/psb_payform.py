@@ -17,6 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from payments.models import PayIn
+from payments.preview_catalog import PSB_FORM_PREVIEW_BY_UUID
 
 _ROOT = Path(__file__).resolve().parent / "static" / "psb_payform"
 _TAJIKISTAN = "Таджикистан"
@@ -208,6 +209,28 @@ def psb_payform_html() -> str:
     return _SHELL
 
 
+def build_psb_form_preview(state: str = "in:psbpay") -> dict:
+    """Демо-payload формы без заявки в БД (для /preview/ и фиксированных UUID)."""
+    now = timezone.now()
+    return {
+        "id": "preview",
+        "status": 0,
+        "amount": 500.0,
+        "state": state or "in:psbpay",
+        "idempotency_key": "preview",
+        "created_at": _iso(now),
+        "expired_at": _iso(now + timedelta(minutes=14)),
+        "requisite": {
+            "type": 6,
+            "requisite": "+992988562395",
+            "name": "Preview User",
+            "bank_country": _TAJIKISTAN,
+            "bank": "vasl",
+        },
+        "actions": ["requisites", "1click"],
+    }
+
+
 @xframe_options_exempt
 def psb_payform_shell(request, pay_in_id=None):
     return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
@@ -230,6 +253,13 @@ def serve_psb_static(request, bucket: str, filename: str):
 @csrf_exempt
 @require_POST
 def psb_payform_api(request, pay_in_id):
+    preview_state = PSB_FORM_PREVIEW_BY_UUID.get(pay_in_id)
+    if preview_state is not None:
+        body = build_psb_form_preview(preview_state)
+        body["id"] = str(pay_in_id)
+        body["idempotency_key"] = str(pay_in_id)
+        return JsonResponse({"response": body})
+
     try:
         pay_in = PayIn.objects.select_related(
             "status",

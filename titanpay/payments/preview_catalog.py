@@ -1,0 +1,80 @@
+"""Каталог всех hosted payment pages для /preview/payment-page/."""
+from __future__ import annotations
+
+from uuid import UUID
+
+# Фиксированные UUID для мок-API формы ПСБ (без живой заявки в БД).
+PSB_FORM_PREVIEW_UUID = UUID("00000000-0000-4000-8000-000000000001")
+PSB_FORM_GAZPROM_PREVIEW_UUID = UUID("00000000-0000-4000-8000-000000000002")
+
+PREVIEW_PAGES: tuple[dict[str, str], ...] = (
+    {
+        "code": "classic",
+        "title": "AvaPay classic",
+        "blurb": "Базовая страница (карта / C2C).",
+    },
+    {
+        "code": "melbet",
+        "title": "Melbet",
+        "blurb": "Клон Melbet для invoice-интеграции.",
+    },
+    {
+        "code": "pipay",
+        "title": "PiPay / Ozon",
+        "blurb": "Ozon / PiPay one-click.",
+    },
+    {
+        "code": "psb",
+        "title": "PSB dark (mobcom)",
+        "blurb": "Тёмная страница ПСБ → мобильная связь TJ.",
+    },
+    {
+        "code": "psb-form",
+        "title": "PSB → Васл (форма)",
+        "blurb": "SPA-форма трансграна ПСБ / Васл / Dushanbe.",
+    },
+    {
+        "code": "psb-form-gazprom",
+        "title": "Газпромбанк → Васл",
+        "blurb": "Та же форма с кнопкой Газпромбанка.",
+    },
+    {
+        "code": "psb-launch",
+        "title": "PSB deeplink launch",
+        "blurb": "Промежуточная страница открытия приложения ПСБ.",
+    },
+    {
+        "code": "kaspi",
+        "title": "Kaspi launch",
+        "blurb": "Промежуточная страница deeplink Kaspi (KZT).",
+    },
+    {
+        "code": "click-psb",
+        "title": "Click ПСБ",
+        "blurb": "1wpay-style click с диплинком ПСБ.",
+    },
+    {
+        "code": "click-uralsib",
+        "title": "Click Уралсиб",
+        "blurb": "1wpay-style click с диплинком Уралсиб.",
+    },
+)
+
+PREVIEW_CODES = frozenset(item["code"] for item in PREVIEW_PAGES)
+
+# Коды, которые также являются merchant design themes.
+DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "auto"})
+
+PSB_FORM_PREVIEW_BY_CODE = {
+    "psb-form": (PSB_FORM_PREVIEW_UUID, "in:psbpay"),
+    "psb-form-gazprom": (PSB_FORM_GAZPROM_PREVIEW_UUID, "in:gazprompay"),
+}
+
+PSB_FORM_PREVIEW_BY_UUID = {
+    PSB_FORM_PREVIEW_UUID: "in:psbpay",
+    PSB_FORM_GAZPROM_PREVIEW_UUID: "in:gazprompay",
+}
+
+
+def preview_pages() -> list[dict[str, str]]:
+    return [dict(item) for item in PREVIEW_PAGES]

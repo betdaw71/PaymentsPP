@@ -42,6 +42,7 @@ from payments.fynzah_views import FynzahWebhookView
 from payments.payment_page import (
     payment_page,
     payment_page_preview,
+    payment_page_preview_index,
     payment_page_psb_open,
     payment_page_redirect,
 )
@@ -113,6 +114,11 @@ urlpatterns = [
         "payment-page-assets/<str:filename>",
         serve_payment_page_asset,
         name="payment-page-asset",
+    ),
+    path(
+        'preview/payment-page/',
+        payment_page_preview_index,
+        name='payment-page-preview-index',
     ),
     path(
         'preview/payment-page/<str:design>/',
