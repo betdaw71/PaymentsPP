@@ -62,8 +62,11 @@ def page_defaults(request, *args, **kwargs):
         chosen = set_default_design(raw)
     else:
         chosen = default_design()
+    from payments.payment_page import payment_page_preview_base
+
     return Response({
         'payment_page_design': chosen,
         'designs': design_choices(include_inherit=False),
+        'preview_base': payment_page_preview_base(request),
     })
 

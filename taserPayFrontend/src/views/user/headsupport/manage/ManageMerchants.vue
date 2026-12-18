@@ -4,6 +4,7 @@ import { useAuthStore } from "@/stores/useAuthStore"
 import { requiredValidator } from "@validators"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 import EditMerchantDialog from "@/views/user/headsupport/manage/EditMerchantDialog.vue"
+import PaymentPageDesignSelect from "@/components/PaymentPageDesignSelect.vue"
 
 const { t } = useI18n ()
 const authStore = useAuthStore ()
@@ -27,6 +28,7 @@ const defaultDesignItems = ref ([
   { value: 'pipay', title: 'PiPay / Ozon' },
   { value: 'psb', title: 'PSB dark' },
 ])
+const previewBase = ref ('')
 const savingDefault = ref (false)
 
 const loadPageDefaults = () => {
@@ -37,6 +39,8 @@ const loadPageDefaults = () => {
       defaultDesign.value = response.data.payment_page_design || 'auto'
       if (Array.isArray (response.data.designs) && response.data.designs.length)
         defaultDesignItems.value = response.data.designs
+      if (response.data.preview_base)
+        previewBase.value = response.data.preview_base
     },
   )
 }
@@ -145,25 +149,24 @@ const editUser = user => {
                 <VRow>
                   <VCol
                     cols="12"
-                    md="8"
+                    md="6"
                   >
-                    <VSelect
+                    <PaymentPageDesignSelect
                       v-model="defaultDesign"
                       :items="defaultDesignItems"
-                      item-title="title"
-                      item-value="value"
                       :label="$t('payment_page_design')"
-                      prepend-inner-icon="tabler-palette"
+                      :preview-base="previewBase"
                     />
                   </VCol>
                   <VCol
                     cols="12"
-                    md="4"
-                    class="d-flex align-center"
+                    md="6"
+                    class="d-flex align-end"
                   >
                     <VBtn
                       color="primary"
                       :loading="savingDefault"
+                      class="mb-2"
                       @click="savePageDefaults"
                     >
                       {{ $t('save_page_settings') }}
@@ -220,6 +223,8 @@ const editUser = user => {
     <EditMerchantDialog
       v-model:is-dialog-visible="isEditDialogVisible"
       :data="editData"
+      :preview-base="previewBase"
+      :fallback-design="defaultDesign"
       @update="updateUsers"
     />
   </div>

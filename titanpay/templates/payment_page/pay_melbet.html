@@ -319,11 +319,17 @@
   <span class="hidden" id="txt-safe"></span>
   <span class="hidden" id="lang-label-full"></span>
 
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
   <script>
     const PAY_IN_ID = "{{ pay_in_id }}";
     const API_BASE = "{{ api_base }}";
     const CLIENT_GATE = "{{ client_gate|escapejs }}";
     const DEFAULT_LOCALE = "{{ default_locale|default:'kk' }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
     const SENT_KEY = `pay_sent_${PAY_IN_ID}`;
     const STEPS = { ru: [], kk: [] };
 
@@ -883,6 +889,10 @@
     }
     async function load() {
       applyStaticI18n();
+      if (PREVIEW_PAYLOAD) {
+        renderPay(PREVIEW_PAYLOAD);
+        return;
+      }
       try { renderPay(await fetchObtain()); }
       catch (e) { show("error"); document.getElementById("error").textContent = e.message || t("notFound"); }
     }

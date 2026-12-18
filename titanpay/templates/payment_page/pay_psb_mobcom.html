@@ -295,10 +295,16 @@
     </div>
   </div>
 
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
   <script>
     const PAY_IN_ID = "{{ pay_in_id }}";
     const API_BASE = "{{ api_base }}";
     const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
     const BRAND = "{{ brand|escapejs }}";
     const SENT_KEY = `pay_sent_${PAY_IN_ID}`;
 
@@ -453,6 +459,10 @@
     }
 
     async function boot() {
+      if (PREVIEW_PAYLOAD) {
+        renderPay(PREVIEW_PAYLOAD);
+        return;
+      }
       try {
         const data = await obtain();
         if (data.status === "Success" && data.success_url) {

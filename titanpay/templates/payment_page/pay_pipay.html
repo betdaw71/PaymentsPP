@@ -110,10 +110,16 @@
       <button type="button" class="guide-close" data-close>Закрыть</button>
     </div>
   </div>
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
   <script>
     const PAY_IN_ID = "{{ pay_in_id }}";
     const API_BASE = "{{ api_base }}";
     const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
     const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent || "") || /[?&]phone=1/.test(location.search);
 
     function headers() {
@@ -267,7 +273,7 @@
       app.appendChild(pay);
       startTimer(data.expires_at);
 
-      if (!sessionStorage.getItem(`pipay_notice_${PAY_IN_ID}`)) {
+      if (!PREVIEW_PAYLOAD && !sessionStorage.getItem(`pipay_notice_${PAY_IN_ID}`)) {
         document.getElementById("notice").classList.remove("hidden");
       }
     }
@@ -313,6 +319,10 @@
     }
 
     async function load() {
+      if (PREVIEW_PAYLOAD) {
+        route(PREVIEW_PAYLOAD);
+        return;
+      }
       const res = await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/obtain/`, { headers: headers() });
       if (!res.ok) {
         document.getElementById("app").innerHTML = `<div class="state"><h2>Платёж не найден</h2></div>`;

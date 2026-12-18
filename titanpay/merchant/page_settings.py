@@ -107,6 +107,18 @@ def resolve_design_code(merchant, query_tpl: str | None = None, pay_in=None) -> 
     return merchant_design(merchant)
 
 
+def preview_design_code(design: str | None) -> str:
+    """Код шаблона для предпросмотра. auto/пусто → classic."""
+    chosen = _normalize(design)
+    if chosen in (DESIGN_CLASSIC, DESIGN_MELBET, DESIGN_PIPAY, DESIGN_PSB):
+        return chosen
+    return DESIGN_CLASSIC
+
+
+def preview_template(design: str | None) -> str:
+    return DESIGN_TEMPLATES[preview_design_code(design)]
+
+
 def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
     """Имя Django-шаблона. auto — текущая эвристика метода/мерчанта."""
     from django.core.exceptions import ObjectDoesNotExist
