@@ -35,8 +35,18 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
     },
     {
         "code": "psb-form-gazprom",
-        "title": "Газпромбанк → Васл",
-        "blurb": "Та же форма с кнопкой Газпромбанка.",
+        "title": "Газпромбанк → Васл (форма)",
+        "blurb": "Старая SPA-форма с кнопкой Газпромбанка.",
+    },
+    {
+        "code": "gazprom",
+        "title": "Газпромбанк",
+        "blurb": "Страница оплаты через Газпромбанк: реквизиты, инструкция и открытие приложения.",
+    },
+    {
+        "code": "gazprom-open",
+        "title": "Газпромбанк · открытие приложения",
+        "blurb": "Промежуточная страница, которая пробует открыть приложение Газпромбанка.",
     },
     {
         "code": "psb-launch",
@@ -63,7 +73,7 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
 PREVIEW_CODES = frozenset(item["code"] for item in PREVIEW_PAGES)
 
 # Коды, которые также являются merchant design themes.
-DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "auto"})
+DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "gazprom", "auto"})
 
 PSB_FORM_PREVIEW_BY_CODE = {
     "psb-form": (PSB_FORM_PREVIEW_UUID, "in:psbpay"),

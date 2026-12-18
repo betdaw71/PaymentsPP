@@ -167,6 +167,34 @@ class PaymentPagePreviewTests(SimpleTestCase):
         uralsib = preview_payload("click-uralsib")
         self.assertEqual(uralsib["click_checkout"]["sender"], "uralsib")
 
+    def test_gazprom_preview_renders_checkout_and_assets(self):
+        res = self._get("gazprom")
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("Газпромбанк", body)
+        self.assertIn("992381636325", body)
+        self.assertIn("Kakharov Mirzo", body)
+        self.assertIn("gazprom-vasl-step-5.jpg", body)
+        self.assertIn("/preview/payment-page/gazprom-open/", body)
+
+        launch = self._get("gazprom-open")
+        self.assertEqual(launch.status_code, 200)
+        launch_body = launch.content.decode("utf-8")
+        self.assertIn("bank100000000001", launch_body)
+        self.assertIn("ru.gazprombank.android.mobilebank.app", launch_body)
+        self.assertIn("gazprom-logo.svg", launch_body)
+
+        logo = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/gazprom-logo.svg"),
+            "gazprom-logo.svg",
+        )
+        self.assertEqual(logo.status_code, 200)
+        step = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/gazprom-step-1.jpg"),
+            "gazprom-step-1.jpg",
+        )
+        self.assertEqual(step.status_code, 200)
+
     def test_melbet_logo_asset_is_served(self):
         request = self.factory.get("/payment-page-assets/melbet-logo.svg")
         res = serve_payment_page_asset(request, "melbet-logo.svg")

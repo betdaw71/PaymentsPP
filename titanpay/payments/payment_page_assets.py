@@ -33,6 +33,12 @@ def _asset_type(filename: str) -> str | None:
         return "image/svg+xml"
     if filename.startswith("melbet-") and filename.endswith(".svg"):
         return "image/svg+xml"
+    if filename.startswith("gazprom-") and filename.endswith(".svg"):
+        return "image/svg+xml"
+    if filename.startswith("gazprom-") and filename.endswith(".jpg"):
+        return "image/jpeg"
+    if filename.startswith("gazprom-") and filename.endswith(".png"):
+        return "image/png"
     return None
 
 

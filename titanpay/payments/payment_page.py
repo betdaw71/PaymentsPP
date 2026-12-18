@@ -13,6 +13,7 @@ from django.views.decorators.clickjacking import xframe_options_exempt
 from merchant.kzt_settlement import is_melbet_merchant
 from merchant.page_settings import (
     DESIGN_CODES,
+    DESIGN_GAZPROM,
     DESIGN_PIPAY,
     DESIGN_PSB,
     payment_page_template,
@@ -29,6 +30,7 @@ from payments.preview_catalog import (
     PSB_FORM_PREVIEW_BY_CODE,
     preview_pages,
 )
+from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
 from payments.psb_deeplinks import build_psb_checkout
 from payments.psb_payform import psb_payform_html
 
@@ -237,6 +239,29 @@ def preview_payload(design: str | None = None) -> dict:
                 "steps": [],
             },
         }
+    if (design or "").strip().lower() == "gazprom" or code == "gazprom":
+        checkout = build_gazprom_checkout(
+            amount="600",
+            currency="RUB",
+            phone="992381636325",
+            owner="Kakharov Mirzo",
+            bank="Васл банк",
+            open_url="/preview/payment-page/gazprom-open/",
+        )
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "600",
+            "currency": "RUB",
+            "payment_system": "Gazprombank",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "992381636325",
+                "owner": "Kakharov Mirzo",
+                "bank": "Васл банк",
+            },
+            "gazprom_checkout": checkout,
+        }
     if code == DESIGN_PSB:
         return {
             "id": "preview",
@@ -353,6 +378,40 @@ def payment_page_preview(request, design="classic"):
         title = "Газпромбанк → Васл" if "gazprom" in raw else "PSB → Васл"
         return _preview_frame_response(_psb_form_preview_html(pay_url=pay_url, title=title))
 
+    if raw == "gazprom":
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": preview_payload("gazprom"),
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_gazprom.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw == "gazprom-open":
+        checkout = build_gazprom_checkout(
+            amount="600",
+            currency="RUB",
+            phone="992381636325",
+            owner="Kakharov Mirzo",
+            bank="Васл банк",
+            open_url="/preview/payment-page/gazprom-open/",
+        )
+        response = render(
+            request,
+            "payment_page/gazprom_launch.html",
+            {
+                "back_url": "/preview/payment-page/gazprom/",
+                "preview": True,
+                "preview_json": json.dumps(True),
+                "candidates_json": json.dumps(checkout["candidates"], ensure_ascii=False),
+                **_page_config(request),
+            },
+        )
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
     if raw == "psb-launch":
         checkout = build_psb_checkout(
             amount="500",
@@ -468,6 +527,14 @@ def payment_page(request, pay_in_id):
     if force_psb:
         query_tpl = "psb"
 
+    if uses_gazprom_page(pay_in, query_tpl):
+        ctx = {
+            "pay_in_id": str(pay_in_id),
+            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
+            **_page_config(request),
+        }
+        return render(request, "payment_page/pay_gazprom.html", ctx)
+
     if uses_psb_form_shell(pay_in, query_tpl):
         return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
@@ -510,6 +577,40 @@ def payment_page_psb_open(request, pay_in_id):
             "checkout": checkout,
             "checkout_json": json.dumps(checkout, ensure_ascii=False),
             "back_url": f"/{pay_in_id}/",
+            **_page_config(request),
+        },
+    )
+
+
+@xframe_options_exempt
+def payment_page_gazprom_open(request, pay_in_id):
+    """Промежуточная страница: пробует открыть приложение Газпромбанка."""
+    try:
+        pay_in = PayIn.objects.select_related(
+            "currency",
+            "payment_system",
+            "order__payment_details__group__payment_system",
+        ).get(id=pay_in_id)
+    except PayIn.DoesNotExist as exc:
+        raise Http404("Payment not found") from exc
+
+    pd = _payment_details_from_payin(pay_in)
+    checkout = build_gazprom_checkout(
+        amount=pay_in.amount,
+        currency=getattr(getattr(pay_in, "currency", None), "symbol", None) or "RUB",
+        phone=pd.get("phone") or "",
+        owner=pd.get("owner") or "",
+        bank=pd.get("bank") or "",
+        pay_in_id=str(pay_in_id),
+    )
+    return render(
+        request,
+        "payment_page/gazprom_launch.html",
+        {
+            "back_url": f"/{pay_in_id}/",
+            "preview": False,
+            "preview_json": json.dumps(False),
+            "candidates_json": json.dumps(checkout["candidates"] or gazprom_app_candidates(), ensure_ascii=False),
             **_page_config(request),
         },
     )
