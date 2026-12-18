@@ -229,7 +229,8 @@ def run() -> None:
                 currency=src.currency,
                 blocked=False,
                 super_blocked=False,
-                manual_mode=False,
+                # Ручная команда без SMS: иначе cron гасит группы по auto_live (~2 мин).
+                manual_mode=True,
             )
             print("  + trader cryptohub")
         else:
@@ -237,7 +238,7 @@ def run() -> None:
             trader.is_boss = True
             trader.blocked = False
             trader.currency = src.currency
-            trader.manual_mode = False
+            trader.manual_mode = True
             trader.save(update_fields=["team", "is_boss", "blocked", "currency", "manual_mode"])
             print("  ~ trader cryptohub")
 

@@ -51,6 +51,7 @@ class CloneCryptohubTest(TestCase):
         finally:
             os.environ["APPLY"] = "0"
         trader = Trader.objects.select_related("team", "balance_usdt").get(user__username="cryptohub")
+        self.assertTrue(trader.manual_mode)
         self.assertEqual(trader.team.rate_in, MDR)
         self.assertEqual(trader.team.rate_out, MDR)
         rates = {
