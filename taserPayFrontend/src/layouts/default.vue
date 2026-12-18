@@ -1,12 +1,15 @@
 <script setup>
 import { useSkins } from '@core/composable/useSkins'
 import { useThemeConfig } from '@core/composable/useThemeConfig'
+import { useCabinetDesign } from '@/composables/useCabinetDesign'
 
 // @layouts plugin
 import { AppContentLayoutNav } from '@layouts/enums'
 
 const DefaultLayoutWithHorizontalNav = defineAsyncComponent(() => import('./components/DefaultLayoutWithHorizontalNav.vue'))
 const DefaultLayoutWithVerticalNav = defineAsyncComponent(() => import('./components/DefaultLayoutWithVerticalNav.vue'))
+const CabinetV2Layout = defineAsyncComponent(() => import('@/cabinet-v2/layouts/DefaultLayoutWithVerticalNav.vue'))
+const { enabled: cabinetV2 } = useCabinetDesign()
 const { width: windowWidth } = useWindowSize()
 const { appContentLayoutNav, switchToVerticalNavOnLtOverlayNavBreakpoint } = useThemeConfig()
 
@@ -19,7 +22,11 @@ injectSkinClasses()
 </script>
 
 <template>
-  <template v-if="appContentLayoutNav === AppContentLayoutNav.Vertical">
+  <CabinetV2Layout
+    v-if="cabinetV2"
+    v-bind="layoutAttrs"
+  />
+  <template v-else-if="appContentLayoutNav === AppContentLayoutNav.Vertical">
     <DefaultLayoutWithVerticalNav v-bind="layoutAttrs" />
   </template>
   <template v-else>
