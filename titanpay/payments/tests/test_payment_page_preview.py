@@ -97,19 +97,27 @@ class PaymentPagePreviewTests(SimpleTestCase):
         for page in preview_pages():
             self.assertIn(page["code"], body)
             self.assertIn(page["title"], body)
+            self.assertIn(page.get("badge") or page["code"], body)
         self.assertEqual(set(page["code"] for page in preview_pages()), PREVIEW_CODES)
+        self.assertNotIn("PiPay", body)
+        self.assertNotIn("пипей", body.lower())
+        self.assertIn(">ozon</span>", body)
+        self.assertIn("/preview/payment-page/pipay/", body)
 
-    def test_psb_form_preview_embeds_pay_iframe(self):
+    def test_psb_form_preview_opens_pay_form(self):
         res = self._get("psb-form")
-        self.assertEqual(res.status_code, 200)
-        body = res.content.decode("utf-8")
-        self.assertIn(str(PSB_FORM_PREVIEW_UUID), body)
-        self.assertIn("pay.avapay.net/paymentRequest/", body)
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(
+            res["Location"],
+            f"https://pay.avapay.net/paymentRequest/{PSB_FORM_PREVIEW_UUID}/",
+        )
 
         gazprom = self._get("psb-form-gazprom")
-        self.assertEqual(gazprom.status_code, 200)
-        gazprom_body = gazprom.content.decode("utf-8")
-        self.assertIn(str(PSB_FORM_GAZPROM_PREVIEW_UUID), gazprom_body)
+        self.assertEqual(gazprom.status_code, 302)
+        self.assertEqual(
+            gazprom["Location"],
+            f"https://pay.avapay.net/paymentRequest/{PSB_FORM_GAZPROM_PREVIEW_UUID}/",
+        )
 
     def test_psb_launch_and_kaspi_previews(self):
         psb_launch = self._get("psb-launch")
@@ -135,6 +143,15 @@ class PaymentPagePreviewTests(SimpleTestCase):
         uralsib_body = uralsib.content.decode("utf-8")
         self.assertIn("click-uralsib.svg", uralsib_body)
         self.assertIn('"sender": "uralsib"', uralsib_body)
+        chip = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/click-uralsib.svg"),
+            "click-uralsib.svg",
+        )
+        self.assertEqual(chip.status_code, 200)
+        chip_svg = b"".join(chip.streaming_content).decode("utf-8")
+        self.assertIn("#371C5B", chip_svg)
+        self.assertNotIn("#E30613", chip_svg)
+        self.assertNotIn("10.6 7.8h2.8L17 16.2", chip_svg)
 
     def test_psb_form_preview_api_returns_demo(self):
         request = self.factory.post(

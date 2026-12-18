@@ -325,29 +325,6 @@ def payment_page_preview_base(request=None) -> str:
     return f"{origin}/preview/payment-page"
 
 
-def _preview_frame_response(html: str) -> HttpResponse:
-    response = HttpResponse(html, content_type="text/html; charset=utf-8")
-    response["Content-Security-Policy"] = "frame-ancestors *"
-    return response
-
-
-def _psb_form_preview_html(*, pay_url: str, title: str) -> str:
-    safe_title = title.replace("<", "").replace(">", "")
-    return f"""<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>{safe_title}</title>
-<style>html,body{{margin:0;height:100%;background:#18181b}}iframe{{border:0;width:100%;height:100%}}</style>
-</head>
-<body>
-<iframe src="{pay_url}" title="{safe_title}" allow="clipboard-write"></iframe>
-</body>
-</html>
-"""
-
-
 @xframe_options_exempt
 def payment_page_preview_index(request):
     """Каталог всех предпросмотров платёжных страниц."""
@@ -374,9 +351,10 @@ def payment_page_preview(request, design="classic"):
 
     if raw in PSB_FORM_PREVIEW_BY_CODE:
         preview_uuid, _state = PSB_FORM_PREVIEW_BY_CODE[raw]
+        # Форма грузит /assets с pay-хоста. Обёртка avapay.cc с iframe на телефоне
+        # часто остаётся пустой, поэтому превью открывает саму форму.
         pay_url = f"{_pay_origin()}/paymentRequest/{preview_uuid}/"
-        title = "Газпромбанк → Васл" if "gazprom" in raw else "PSB → Васл"
-        return _preview_frame_response(_psb_form_preview_html(pay_url=pay_url, title=title))
+        return HttpResponseRedirect(pay_url)
 
     if raw == "gazprom":
         ctx = {
