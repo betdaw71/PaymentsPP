@@ -8,6 +8,7 @@ from payments.payment_page import (
     payment_page_preview_index,
     preview_payload,
 )
+from payments.payment_page_assets import serve_payment_page_asset
 from payments.preview_catalog import (
     PREVIEW_CODES,
     PSB_FORM_GAZPROM_PREVIEW_UUID,
@@ -43,7 +44,10 @@ class PaymentPagePreviewTests(SimpleTestCase):
     def test_melbet_and_pipay_and_psb_previews(self):
         melbet = self._get("melbet")
         self.assertEqual(melbet.status_code, 200)
-        self.assertIn("4400430182839016", melbet.content.decode("utf-8"))
+        melbet_body = melbet.content.decode("utf-8")
+        self.assertIn("4400430182839016", melbet_body)
+        self.assertIn("melbet-logo.svg", melbet_body)
+        self.assertIn('aria-label="MELBET"', melbet_body)
 
         pipay = self._get("pipay")
         self.assertEqual(pipay.status_code, 200)
@@ -151,3 +155,14 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertEqual(psb["click_checkout"]["sender"], "psb")
         uralsib = preview_payload("click-uralsib")
         self.assertEqual(uralsib["click_checkout"]["sender"], "uralsib")
+
+    def test_melbet_logo_asset_is_served(self):
+        request = self.factory.get("/payment-page-assets/melbet-logo.svg")
+        res = serve_payment_page_asset(request, "melbet-logo.svg")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "image/svg+xml")
+        mark = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/melbet-mark.svg"),
+            "melbet-mark.svg",
+        )
+        self.assertEqual(mark.status_code, 200)

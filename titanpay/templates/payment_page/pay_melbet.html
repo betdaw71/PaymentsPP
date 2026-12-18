@@ -35,8 +35,23 @@
       padding: calc(10px + env(safe-area-inset-top)) 0 calc(118px + env(safe-area-inset-bottom));
       position: relative;
     }
-    .top-row { display: flex; justify-content: flex-end; align-items: center; padding: 4px 16px 10px; }
-    .lang { position: relative; }
+    .top-row {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; padding: 4px 16px 12px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+      text-decoration: none; color: inherit;
+    }
+    .brand-logo {
+      height: 34px; width: auto; max-width: min(168px, 58vw);
+      display: block; object-fit: contain;
+    }
+    .brand-bar {
+      width: 42px; height: 3px; border-radius: 2px; background: #12b7c9;
+      margin: 4px 0 0 2px;
+    }
+    .lang { position: relative; flex-shrink: 0; }
     .lang-pill {
       display: inline-flex; align-items: center; gap: 8px; border: 1px solid #e6ebf2;
       background: #fff; border-radius: 14px; padding: 8px 12px; font-size: 13px; font-weight: 600;
@@ -227,6 +242,12 @@
       <div class="hidden" id="pay-screen">
         <span class="hidden" id="txt-nav"></span>
         <div class="top-row">
+          <div class="brand" aria-label="MELBET">
+            <div>
+              <img class="brand-logo" src="/payment-page-assets/melbet-logo.svg" alt="MELBET" width="168" height="34">
+              <div class="brand-bar" aria-hidden="true"></div>
+            </div>
+          </div>
           <div class="lang">
             <button type="button" class="lang-pill" id="lang-toggle" aria-haspopup="true" aria-expanded="false">
               <span id="lang-flag" class="ru-flag"><i></i><i></i><i></i></span>
