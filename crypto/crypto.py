@@ -13,15 +13,21 @@ SENDER_PRIVATE_KEY = os.getenv('SENDER_PRIVATE_KEY')
 BANK_ADDRESS = os.getenv('BANK_ADDRESS')
 
 
-provider = HTTPProvider(api_key=os.getenv('TRONGRID_KEY'))
+def _env_decimal(name, default):
+    raw = (os.getenv(name) or '').strip()
+    return Decimal(raw or default)
+
+
+provider = HTTPProvider(api_key=os.getenv('TRONGRID_KEY') or os.getenv('TRONGRID_API_KEY'))
 client = Tron(provider=provider)
 
-TARGET_BALANCE = Decimal(os.getenv('TRX_TARGET_BALANCE'))
+TARGET_BALANCE = _env_decimal('TRX_TARGET_BALANCE', '0')
 
 
-BALANCE_CHECKER_ADDRESS = os.getenv('BALANCE_CHECKER_ADDRESS')
-USDT_ADDRESS = os.getenv('USDT_ADDRESS')
-FEE_VALUE = Decimal(os.getenv('FEE_VALUE'))
+# Same mainnet contracts as crypto/utils.py, used when the container env has no override.
+BALANCE_CHECKER_ADDRESS = os.getenv('BALANCE_CHECKER_ADDRESS') or 'THTpm6P6cPgLEMVaAsXQiRSRB9FcTyUwGx'
+USDT_ADDRESS = os.getenv('USDT_ADDRESS') or 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'
+FEE_VALUE = _env_decimal('FEE_VALUE', '0')
 
 
 with open('files/ABI/BalanceCheckerABI.json') as f:
