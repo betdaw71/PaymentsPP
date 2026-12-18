@@ -28,6 +28,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  showPreview: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -80,22 +84,24 @@ const caption = computed(() => {
       :density="density"
       prepend-inner-icon="tabler-palette"
     />
-    <p class="text-sm text-medium-emphasis mt-3 mb-2">
-      {{ caption }}
-    </p>
-    <div
-      class="payment-page-preview"
-      :class="{ 'payment-page-preview--compact': compact }"
-    >
-      <iframe
-        :key="previewSrc"
-        :src="previewSrc"
-        :title="t('payment_page_preview')"
-        class="payment-page-preview__frame"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-      />
-    </div>
+    <template v-if="showPreview">
+      <p class="text-sm text-medium-emphasis mt-3 mb-2">
+        {{ caption }}
+      </p>
+      <div
+        class="payment-page-preview"
+        :class="{ 'payment-page-preview--compact': compact }"
+      >
+        <iframe
+          :key="previewSrc"
+          :src="previewSrc"
+          :title="t('payment_page_preview')"
+          class="payment-page-preview__frame"
+          loading="lazy"
+          referrerpolicy="no-referrer"
+        />
+      </div>
+    </template>
   </div>
 </template>
 
