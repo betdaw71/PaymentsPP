@@ -39,7 +39,12 @@ from payments.payplat_views import PayplatWebhookView
 from payments.grx_views import GrxWebhookView
 from payments.pipay_views import PipayWebhookView
 from payments.fynzah_views import FynzahWebhookView
-from payments.payment_page import payment_page, payment_page_psb_open, payment_page_redirect
+from payments.payment_page import (
+    payment_page,
+    payment_page_preview,
+    payment_page_psb_open,
+    payment_page_redirect,
+)
 from payments.payment_page_assets import serve_payment_page_asset
 from payments.psb_payform import psb_payform_api, psb_payform_shell, serve_psb_static
 from basics.security_txt import security_txt
@@ -108,6 +113,11 @@ urlpatterns = [
         "payment-page-assets/<str:filename>",
         serve_payment_page_asset,
         name="payment-page-asset",
+    ),
+    path(
+        'preview/payment-page/<str:design>/',
+        payment_page_preview,
+        name='payment-page-preview',
     ),
     # Платёжная страница (invoice / redirect): pay.{domain}/{uuid}
     path('<uuid:pay_in_id>/', payment_page, name='payment-page'),

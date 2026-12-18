@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -10,7 +11,15 @@ from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
 
 from merchant.kzt_settlement import is_melbet_merchant
-from merchant.page_settings import payment_page_template, uses_psb_form_shell
+from merchant.page_settings import (
+    DESIGN_CODES,
+    DESIGN_PIPAY,
+    DESIGN_PSB,
+    payment_page_template,
+    preview_design_code,
+    preview_template,
+    uses_psb_form_shell,
+)
 from payments.deferred_payin import is_deferred_pending, materialize_deferred_payin
 from payments.models import PayIn
 from payments.payment_page_enrich import resolve_locale
@@ -31,6 +40,124 @@ def _page_config() -> dict:
         "client_gate": os.getenv("CLIENT_GATE", ""),
         "brand": getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
     }
+
+
+def preview_payload(design: str | None = None) -> dict:
+    """Демо-данные obtain, чтобы шаблон открылся без живой заявки."""
+    expires_at = int(time.time()) + 14 * 60
+    code = preview_design_code(design)
+    if code == DESIGN_PIPAY:
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "1500.00",
+            "currency": "RUB",
+            "payment_system": "Ozon",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "998901234567",
+                "owner": "IVAN IVANOV",
+                "bank": "Octobank",
+            },
+            "pipay_checkout": {
+                "method": "ozon",
+                "kind": "phone",
+                "kicker": "Оплата с Ozon в 1 клик",
+                "button": "Оплатить в один клик",
+                "chip": "click-ozon.svg",
+                "amount": "1500.00",
+                "amount_label": "1 500 ₽",
+                "currency": "RUB",
+                "fields": [
+                    {
+                        "id": "phone",
+                        "label": "Телефон получателя",
+                        "value": "+998 90 123 45 67",
+                        "copy": "998901234567",
+                    },
+                    {
+                        "id": "lastName",
+                        "label": "Фамилия получателя",
+                        "value": "Ivanov",
+                        "copy": "Ivanov",
+                    },
+                    {
+                        "id": "firstName",
+                        "label": "Имя получателя",
+                        "value": "Ivan",
+                        "copy": "Ivan",
+                    },
+                ],
+                "bank": "Octobank",
+                "bank_logo": "click-octobank.svg",
+                "country": "Узбекистан",
+                "recipient": "Ivan Ivanov",
+                "steps": [],
+            },
+        }
+    if code == DESIGN_PSB:
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "5000",
+            "currency": "RUB",
+            "payment_system": "PSB",
+            "expires_at": expires_at,
+            "appearance": {"brand": "AvaPay"},
+            "payment_details": {
+                "phone": "992900123456",
+                "bank": "Вавилон Мобайл",
+                "owner": "Вавилон Мобайл",
+            },
+            "psb_checkout": {
+                "phone": "992900123456",
+                "phone_display": "+992 90 012 3456",
+                "operator": "Вавилон Мобайл",
+            },
+        }
+    return {
+        "id": "preview",
+        "status": "New",
+        "amount": "5000.00",
+        "currency": "KZT",
+        "payment_system": "C2CKZT",
+        "locale": "ru",
+        "expires_at": expires_at,
+        "requisites_available": True,
+        "payment_details": {
+            "card_number": "4400430182839016",
+            "owner": "IVAN IVANOV",
+            "bank": "Kaspi",
+        },
+        "bank_actions": [],
+        "bank_guides": [],
+        "receipt_required": False,
+    }
+
+
+def payment_page_preview_base(request) -> str:
+    explicit = (getattr(settings, "PAYMENT_PAGE_URL", None) or "").strip().rstrip("/")
+    if explicit:
+        return f"{explicit}/preview/payment-page"
+    return request.build_absolute_uri("/preview/payment-page").rstrip("/")
+
+
+@xframe_options_exempt
+def payment_page_preview(request, design="classic"):
+    """Предпросмотр дизайна для селекта в админке. Без живой заявки, можно в iframe."""
+    raw = (design or "").strip().lower()
+    if raw and raw not in DESIGN_CODES:
+        raise Http404("Unknown payment page design")
+    code = preview_design_code(raw)
+    ctx = {
+        "pay_in_id": "preview",
+        "default_locale": "ru",
+        "preview_payload": preview_payload(code),
+        **_page_config(),
+    }
+    response = render(request, preview_template(code), ctx)
+    response["Content-Security-Policy"] = "frame-ancestors *"
+    return response
 
 
 def _payment_details_from_payin(pay_in: PayIn) -> dict:

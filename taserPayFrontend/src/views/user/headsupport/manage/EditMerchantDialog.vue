@@ -5,6 +5,7 @@ import { useBaseStore } from "@/stores/useBaseStore"
 import { requiredValidator } from "@validators"
 import { paymentSystemLabel } from "@core/utils/formatters"
 import { useMerchantStore } from "@/stores/useMerchantStore"
+import PaymentPageDesignSelect from "@/components/PaymentPageDesignSelect.vue"
 
 const props = defineProps ({
   data: {
@@ -21,6 +22,14 @@ const props = defineProps ({
   isDialogVisible: {
     type: Boolean,
     required: true,
+  },
+  previewBase: {
+    type: String,
+    default: '',
+  },
+  fallbackDesign: {
+    type: String,
+    default: 'classic',
   },
 })
 
@@ -379,13 +388,12 @@ const savePaymentSystem = index => {
                       cols="12"
                       md="6"
                     >
-                      <VSelect
+                      <PaymentPageDesignSelect
                         v-model="data.payment_page_design"
                         :items="pageDesignItems"
-                        item-title="title"
-                        item-value="value"
                         :label="t('payment_page_design')"
-                        prepend-inner-icon="tabler-palette"
+                        :preview-base="previewBase"
+                        :fallback-design="fallbackDesign"
                       />
                     </VCol>
                     <VCol
@@ -620,14 +628,14 @@ const savePaymentSystem = index => {
                         />
                       </VCol>
                       <VCol cols="12">
-                        <VSelect
+                        <PaymentPageDesignSelect
                           v-model="fee.payment_page_design"
                           :items="pageDesignItems"
-                          item-title="title"
-                          item-value="value"
                           :label="$t('payment_page_design')"
+                          :preview-base="previewBase"
+                          :fallback-design="data.payment_page_design || fallbackDesign"
                           density="compact"
-                          prepend-inner-icon="tabler-palette"
+                          compact
                         />
                       </VCol>
                     </VRow>
