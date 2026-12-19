@@ -1172,13 +1172,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     ),
         pay_in,
     )
-    representation = fzc.enrich_payin_payment_details(representation, pay_in)
-    details = representation.get("payment_details")
-    if isinstance(details, dict):
-        from payments.serializers import copy_pipaym_phone_to_card
-
-        representation["payment_details"] = copy_pipaym_phone_to_card(pay_in, details)
-    return representation
+    return fzc.enrich_payin_payment_details(representation, pay_in)
 
 def payin_routed_group(pay_in: Any):
     """PaymentDetailsGroup, подобранная роутингом для pay-in."""
