@@ -60,6 +60,11 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
         "blurb": "Промежуточная страница deeplink Kaspi (KZT).",
     },
     {
+        "code": "psb-qr",
+        "title": "ПСБ → Васл",
+        "blurb": "Оплата с ПСБ: реквизиты, QR, диплинк и пошаговая инструкция.",
+    },
+    {
         "code": "click-psb",
         "title": "Click ПСБ",
         "blurb": "1wpay-style click с диплинком ПСБ.",

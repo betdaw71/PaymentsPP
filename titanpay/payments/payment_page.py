@@ -31,6 +31,7 @@ from payments.preview_catalog import (
     preview_pages,
 )
 from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
+from payments.psb_click_checkout import build_psb_click_checkout
 from payments.psb_deeplinks import build_psb_checkout
 from payments.psb_payform import psb_payform_html
 
@@ -171,6 +172,28 @@ def preview_payload(design: str | None = None) -> dict:
     """Демо-данные obtain, чтобы шаблон открылся без живой заявки."""
     expires_at = int(time.time()) + 14 * 60
     raw = (design or "").strip().lower()
+    if raw == "psb-qr":
+        checkout = build_psb_click_checkout(
+            amount="711",
+            phone="992900123456",
+            bank="НБКО Васл",
+            owner="IVAN IVANOV",
+            payment_url="https://avapay.cc/preview/payment-page/psb-qr/",
+        )
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "711",
+            "currency": "RUB",
+            "payment_system": "PSB",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "992900123456",
+                "owner": "IVAN IVANOV",
+                "bank": "НБКО Васл",
+            },
+            "click_checkout": checkout,
+        }
     if raw in {"click-psb", "click-uralsib"}:
         return _click_preview_payload(
             sender="uralsib" if raw == "click-uralsib" else "psb",
@@ -424,6 +447,17 @@ def payment_page_preview(request, design="classic"):
         response["Content-Security-Policy"] = "frame-ancestors *"
         return response
 
+    if raw == "psb-qr":
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": preview_payload("psb-qr"),
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_psb_click.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
     if raw in {"click-psb", "click-uralsib"}:
         ctx = {
             "pay_in_id": "preview",
@@ -497,14 +531,17 @@ def payment_page(request, pay_in_id):
         }
         return render(request, "payment_page/pay_gazprom.html", ctx)
 
-    if uses_psb_form_shell(pay_in, query_tpl):
-        return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
-
     ctx = {
         "pay_in_id": str(pay_in_id),
         "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
         **_page_config(request),
     }
+    if query_tpl == "psb-form" and uses_psb_form_shell(pay_in, "auto"):
+        return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
+
+    if uses_psb_form_shell(pay_in, query_tpl):
+        return render(request, "payment_page/pay_psb_click.html", ctx)
+
     return render(request, payment_page_template(pay_in, query_tpl), ctx)
 
 
