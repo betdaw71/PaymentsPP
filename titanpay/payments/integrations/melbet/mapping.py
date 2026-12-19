@@ -17,6 +17,20 @@ _NSPK_QR_ALIASES = {
     "nspk_qr",
 }
 
+# 1xbet: ПСБ трансгран (Россия → банки Таджикистана).
+_PSB_TRANSGRAN_METHOD = "psb"
+_PSB_TRANSGRAN_ALIASES = {
+    "psb",
+    "psbtransgran",
+    "psb_transgran",
+    "psb transgran",
+    "transgran_psb",
+    "psb_tg",
+    "псб",
+    "псб трансгран",
+    "псб_трансгран",
+}
+
 TERMINAL_CALLBACK_STATUSES = frozenset({"Success", "Failed", "Declined", "Expired"})
 
 MELBET_STATUS_SUCCESS = "SUCCESS"
@@ -61,9 +75,12 @@ def sender_bank_for_melbet_method(melbet_method: str | None) -> str | None:
 
 def normalize_merchant_method(method: str | None) -> str:
     text = re.sub(r"\s+", " ", (method or "").strip().lower())
-    if text in _NSPK_QR_ALIASES or text.replace(" ", "_") in _NSPK_QR_ALIASES:
+    collapsed = text.replace(" ", "_")
+    if text in _NSPK_QR_ALIASES or collapsed in _NSPK_QR_ALIASES:
         return _NSPK_QR_METHOD
-    return re.sub(r"[^a-z0-9_]+", "_", text.replace(" ", "_")).strip("_")
+    if text in _PSB_TRANSGRAN_ALIASES or collapsed in _PSB_TRANSGRAN_ALIASES:
+        return _PSB_TRANSGRAN_METHOD
+    return re.sub(r"[^a-z0-9_]+", "_", collapsed).strip("_")
 
 
 def resolve_method_entry(
