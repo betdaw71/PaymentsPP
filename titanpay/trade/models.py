@@ -1,7 +1,7 @@
 import uuid
 import logging
 from basics.models import Language, Currency, PaymentSystem, Balance, TrafficType, Trader, PaymentDetails, \
-    PaymentDetailsGroup, TraderTeamRates
+    PaymentDetailsGroup
 from django.contrib.auth.models import User
 from sms.models import SMS
 from merchant.models import Merchant, MerchantSolution
@@ -9,7 +9,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
-from trade.utils import choose_trader_in, choose_trader_out, check_details, calculate_fees
+from trade.utils import choose_trader_in, choose_trader_out, check_details, calculate_fees, payin_team_rate, payin_team_rate_or_none
 from django.utils import timezone
 from decimal import Decimal
 from titanpay.settings import SYSTEM_INTERVAL_VALUE, ARBITRAGE_LIMIT
@@ -157,7 +157,11 @@ class InOrder(models.Model):
         usd_amount = quote.merchant_usd
 
         merchant_fee = merchant_payin_fee(solution=solution, amount=amount, usd_amount=usd_amount)
-        team_rate = TraderTeamRates.objects.get(team=chosen_detail.group.trader.team, payment_system=payment_system_obj)
+        team_rate = payin_team_rate(
+            chosen_detail.group.trader.team,
+            payment_system_obj,
+            chosen_detail.group.payment_system,
+        )
         trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
 
         from merchant.agent_fee import compute_in_order_agent_fee
@@ -512,9 +516,10 @@ class InOrder(models.Model):
             self, trader, amount=paid_amount, payment_system=self.solution.payment_system
         )
         new_usd = quote.merchant_usd
-        team_rate = TraderTeamRates.objects.get(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
+        team_rate = payin_team_rate(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
         )
         from merchant.tiered_mdr import merchant_payin_fee
 
@@ -703,9 +708,10 @@ class InOrder(models.Model):
             self, trader, amount=paid_amount, payment_system=self.solution.payment_system
         )
         new_usd = quote.merchant_usd
-        team_rate = TraderTeamRates.objects.get(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
+        team_rate = payin_team_rate(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
         )
         from merchant.tiered_mdr import merchant_payin_fee
 
@@ -1105,8 +1111,6 @@ class InOrder(models.Model):
         # psp_usd от старой суммы, и касса показывала курсовую прибыль из разрыва.
         from payments.dual_fx import apply_dual_fx_to_order
         from merchant.tiered_mdr import merchant_payin_fee
-        from basics.models import TraderTeamRates
-
         trader = self.payment_details.group.trader
         quote = apply_dual_fx_to_order(
             self,
@@ -1118,10 +1122,11 @@ class InOrder(models.Model):
         new_merchant_fee = merchant_payin_fee(
             solution=self.solution, amount=new_amount, usd_amount=new_usd_amount
         )
-        team_rate = TraderTeamRates.objects.filter(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
-        ).first()
+        team_rate = payin_team_rate_or_none(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
+        )
         if team_rate is not None:
             new_trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
         else:

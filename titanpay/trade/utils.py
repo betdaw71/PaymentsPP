@@ -8,6 +8,32 @@ import re
 from decimal import Decimal
 
 
+def payin_team_rate(team, order_payment_system, group_payment_system=None):
+    """Ставка pay-in команды.
+
+    Заявка PSB / Uralsib / Gazprombank выдаёт реквизит Vasl или Dushanbe City.
+    Если у команды есть ставка этого банка, берём её. Иначе — ставку метода заявки.
+    """
+    from trade.routing.ps_names import psb_bank_ps_names
+
+    group_name = getattr(group_payment_system, "name", None)
+    if group_payment_system is not None and group_name in psb_bank_ps_names():
+        bank_rate = TraderTeamRates.objects.filter(
+            team=team,
+            payment_system=group_payment_system,
+        ).first()
+        if bank_rate is not None:
+            return bank_rate
+    return TraderTeamRates.objects.get(team=team, payment_system=order_payment_system)
+
+
+def payin_team_rate_or_none(team, order_payment_system, group_payment_system=None):
+    try:
+        return payin_team_rate(team, order_payment_system, group_payment_system)
+    except TraderTeamRates.DoesNotExist:
+        return None
+
+
 def calculate_fees(amount, solution: MerchantSolution, trader: Trader, direction='in'):
     try:
         team_rate_obj = TraderTeamRates.objects.get(

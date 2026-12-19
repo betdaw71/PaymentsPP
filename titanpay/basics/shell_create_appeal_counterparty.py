@@ -35,10 +35,13 @@ DEFAULT_MERCHANTS = [
     ("pandapay", "PandaPay"),
     ("alemkredit", "Alemkredit"),
     ("lunatrixpay", "LunatrixPay"),
+    ("pipaym", "PiPayM"),
 ]
 LIVE_TRADERS = [
     ("resdfe", "resdfe"),
     ("resdfe1", "resdfe1"),
+    ("mnotka", "mnotka"),
+    ("clownpay", "clownpay"),
 ]
 TEST_TRADER_USERNAME = os.environ.get("TEST_TRADER_USERNAME", "kzt_c2c_test")
 TEST_TRADER_COUNTERPARTY_NAME = os.environ.get(
