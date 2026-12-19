@@ -12,6 +12,9 @@ class MelbetIntegrationAuthentication(BaseAuthentication):
     """x-api-key + x-signature (HMAC-SHA256 raw body). Does not use Token/SHA256 Merchant API."""
 
     keyword = "Melbet"
+    key_field = "public_key"
+    secret_field = "secret_key"
+    active_field = "active"
 
     def authenticate(self, request):
         api_key = request.headers.get("x-api-key") or request.META.get("HTTP_X_API_KEY")
@@ -23,14 +26,14 @@ class MelbetIntegrationAuthentication(BaseAuthentication):
 
         try:
             config = MelbetIntegrationConfig.objects.select_related("merchant__user").get(
-                public_key=api_key,
-                active=True,
+                **{self.key_field: api_key, self.active_field: True},
             )
         except MelbetIntegrationConfig.DoesNotExist as exc:
             raise AuthenticationFailed("Invalid API key") from exc
 
+        secret = getattr(config, self.secret_field, "") or ""
         body = b"" if request.method == "GET" else (request.body or b"")
-        if not verify_body(body, signature, config.secret_key):
+        if not secret or not verify_body(body, signature, secret):
             raise AuthenticationFailed("Unvalid signature")
 
         if config.whitelist_on:
@@ -41,3 +44,11 @@ class MelbetIntegrationAuthentication(BaseAuthentication):
 
         request.melbet_config = config
         return (config.merchant.user, None)
+
+
+class MelbetReportAuthentication(MelbetIntegrationAuthentication):
+    """Read-only report key. The payment key is a different field and does not match."""
+
+    key_field = "report_public_key"
+    secret_field = "report_secret_key"
+    active_field = "report_active"

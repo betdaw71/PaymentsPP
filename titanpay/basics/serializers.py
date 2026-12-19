@@ -6,9 +6,9 @@ from basics.models import Language, Currency, Balance, Trader, TrafficType, Paym
     TraderTeam, PaymentDetailsGroup, TeamLead, TraderTeamRates
 from basics.utils import generate_address, check_pd_data
 from usermanagement.models import SupportMember
-from titanpay.settings import SBER_NAME, SBP_NAME, SBERPAY_NAME, C2C_NAME, PROTOCOL_C2C_NAME, C2CTRY_NAME
+from titanpay.settings import C2CTRY_NAME
 from trade.models import Address
-from merchant.models import Merchant
+from merchant.models import Agent, Merchant
 from django.contrib.auth.models import User
 from django.db.utils import IntegrityError
 
@@ -32,9 +32,15 @@ class TrafficTypeSerializer(serializers.ModelSerializer):
 
 
 class PaymentSystemSerializer(serializers.ModelSerializer):
+    currency_symbol = serializers.SerializerMethodField()
+
     class Meta:
         model = PaymentSystem
-        fields = ['id', 'name', 'currency', 'in_on', 'out_on']
+        fields = ['id', 'name', 'currency', 'currency_symbol', 'in_on', 'out_on']
+
+    def get_currency_symbol(self, obj):
+        currency = getattr(obj, "currency", None)
+        return getattr(currency, "symbol", None) or ""
 
 
 class BalanceSerializer(serializers.ModelSerializer):
@@ -90,7 +96,7 @@ class TraderShortSupportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Trader
-        fields = ('id', 'email', 'username', 'blocked', 'telegram', 'phone')
+        fields = ('id', 'email', 'username', 'blocked', 'telegram', 'phone', 'manual_mode')
 
     def get_email(self, obj):
         return obj.user.email
@@ -186,10 +192,10 @@ class TraderCreateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         balance = Balance.objects.create(type=0)
         frozen_balance = Balance.objects.create(type=1)
-        address = generate_address()
+        deposit_address = validated_data.pop('address', None) or generate_address()
         trader = Trader.objects.create(
             user=validated_data['user'],
-            boss=validated_data['boss'],
+            boss=validated_data.get('boss'),
             is_boss=validated_data['is_boss'],
             team=validated_data['team'],
             currency=validated_data['currency'],
@@ -197,8 +203,8 @@ class TraderCreateSerializer(serializers.ModelSerializer):
             frozen_balance_usdt=frozen_balance
         )
 
-        if trader.is_boss and address:
-            Address.objects.create(address_public=address, balance=balance)
+        if trader.is_boss and deposit_address:
+            Address.objects.create(address_public=deposit_address, balance=balance)
         return trader
 
 
@@ -207,11 +213,21 @@ class SupportMemberSerializer(serializers.ModelSerializer):
     email = serializers.SerializerMethodField()
     first_name = serializers.SerializerMethodField()
     last_name = serializers.SerializerMethodField()
+    is_partner_admin = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = SupportMember
-        fields = ('id', 'telegram', 'phone', 'is_head', 'language', 'controlled_teams', 'controlled_merchants', 'username', 'email', 'first_name', 'last_name')
-        extra_kwargs = {"controlled_teams": {"required": False, "allow_null": True}, "controlled_merchants": {"required": False, "allow_null": True}}
+        fields = (
+            'id', 'telegram', 'phone', 'is_head', 'is_partner_admin', 'language',
+            'controlled_teams', 'controlled_merchants', 'controlled_agents', 'controlled_teamleads',
+            'username', 'email', 'first_name', 'last_name',
+        )
+        extra_kwargs = {
+            "controlled_teams": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_merchants": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_agents": {"required": False, "allow_null": True, "allow_empty": True},
+            "controlled_teamleads": {"required": False, "allow_null": True, "allow_empty": True},
+        }
 
     def get_username(self, obj):
         return obj.user.username
@@ -236,18 +252,23 @@ class SupportMemberCreateSerializer(serializers.ModelSerializer):
     user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), validators=[UniqueValidator(queryset=SupportMember.objects.all()), UniqueValidator(queryset=Trader.objects.all()), UniqueValidator(queryset=Merchant.objects.all())])
     telegram = serializers.CharField(required=True)
     phone = serializers.CharField()
-    controlled_teams = serializers.PrimaryKeyRelatedField(queryset=TraderTeam.objects.all(), many=True)
-    controlled_merchants = serializers.PrimaryKeyRelatedField(queryset=Merchant.objects.all(), many=True)
+    controlled_teams = serializers.PrimaryKeyRelatedField(queryset=TraderTeam.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_merchants = serializers.PrimaryKeyRelatedField(queryset=Merchant.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_agents = serializers.PrimaryKeyRelatedField(queryset=Agent.objects.all(), many=True, required=False, allow_empty=True)
+    controlled_teamleads = serializers.PrimaryKeyRelatedField(queryset=TeamLead.objects.all(), many=True, required=False, allow_empty=True)
 
     class Meta:
         model = SupportMember
-        fields = ('user', 'telegram', 'phone', 'controlled_teams', 'controlled_merchants')
+        fields = ('user', 'telegram', 'phone', 'controlled_teams', 'controlled_merchants', 'controlled_agents', 'controlled_teamleads')
 
 
 class PaymentDetailsSberSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentDetails
-        fields = ('id', 'status',  'amount', 'sberpay_enabled', 'sbp_enabled', 'card_number', 'phone', 'deposit_number')
+        fields = (
+            'id', 'status', 'amount', 'sberpay_enabled', 'sbp_enabled',
+            'card_number', 'phone', 'qr_payload', 'bank_name', 'deposit_number',
+        )
 
 
 class PaymentDetailsGroupShortTraderSerializer(serializers.ModelSerializer):
@@ -266,9 +287,13 @@ class PaymentDetailsGroupShortSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         representation = super().to_representation(instance)
 
-        representation['trader'] = instance.trader.user.username
-        representation['currency'] = instance.currency.symbol
-        representation['payment_system'] = instance.payment_system.name
+        trader = getattr(instance, "trader", None)
+        user = getattr(trader, "user", None) if trader is not None else None
+        currency = getattr(instance, "currency", None)
+        payment_system = getattr(instance, "payment_system", None)
+        representation["trader"] = getattr(user, "username", "") or ""
+        representation["currency"] = getattr(currency, "symbol", None) or ""
+        representation["payment_system"] = getattr(payment_system, "name", None) or ""
 
         return representation
 
@@ -283,14 +308,20 @@ class PaymentDetailsGroupFullSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         details = PaymentDetails.objects.filter(group=instance, status=1)
 
-        ps_name = instance.payment_system.name
+        payment_system = getattr(instance, "payment_system", None)
+        ps_name = getattr(payment_system, "name", None) or ""
 
-        representation['trader'] = instance.trader.user.username
-        representation['currency'] = instance.currency.symbol
-        representation['payment_system'] = instance.payment_system.id
-        representation['volume_in'] = instance.limit_per_period
+        trader = getattr(instance, "trader", None)
+        user = getattr(trader, "user", None) if trader is not None else None
+        currency = getattr(instance, "currency", None)
+        representation["trader"] = getattr(user, "username", "") or ""
+        representation["currency"] = getattr(currency, "symbol", None) or ""
+        representation["payment_system"] = getattr(payment_system, "id", None)
+        representation["volume_in"] = instance.limit_per_period
 
-        if ps_name in (SBER_NAME, C2C_NAME, PROTOCOL_C2C_NAME):
+        from trade.routing.ps_names import card_like_ps_names
+
+        if ps_name in card_like_ps_names():
             representation['details'] = PaymentDetailsSberSerializer(details, many=True).data
         elif ps_name == C2CTRY_NAME:
             representation['details'] = PaymentDetailsSerializer(details, many=True).data
@@ -300,9 +331,21 @@ class PaymentDetailsGroupFullSerializer(serializers.ModelSerializer):
 
 
 class PaymentDetailsSerializer(serializers.ModelSerializer):
+    deposit_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    qr_payload = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    bank_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
     class Meta:
         model = PaymentDetails
-        fields = ['sberpay_enabled', 'sbp_enabled', 'card_number', 'phone', 'deposit_number']
+        fields = [
+            'sberpay_enabled', 'sbp_enabled', 'card_number', 'phone',
+            'qr_payload', 'bank_name', 'deposit_number',
+        ]
+        extra_kwargs = {
+            'deposit_number': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'qr_payload': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+        }
 
 
 class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
@@ -310,16 +353,29 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PaymentDetailsGroup
-        fields = ('owner', 'currency', 'payment_system', 'min_amount_out', 'max_amount_out', 'in_active', 'out_active', 'allowed_traffic', 'details', 'deposit_number_on', 'bic', 'work_type')
+        fields = (
+            'owner', 'currency', 'payment_system',
+            'min_amount_out', 'max_amount_out', 'min_amount_in', 'max_amount_in',
+            'amount_diff', 'deal_interval_sec',
+            'in_active', 'out_active', 'allowed_traffic', 'details',
+            'deposit_number_on', 'bic', 'work_type',
+        )
 
     def create(self, validated_data):
         traffic_types = validated_data.pop('allowed_traffic')
         if 'details' in validated_data.keys():
             details_data = validated_data.pop('details')
             payment_details_group = PaymentDetailsGroup.objects.create(**validated_data)
+            ps = validated_data.get('payment_system')
+            ps_name = ((ps.name if ps is not None else '') or '').upper()
             for detail_data in details_data:
                 try:
-                    data = check_pd_data(detail_data)
+                    data = check_pd_data(
+                        detail_data,
+                        require_deposit=validated_data.get('work_type') == 'by_deposit_number',
+                        require_qr_or_phone=ps_name == 'QRKGS',
+                        require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
+                    )
                     details = PaymentDetails.objects.create(group=payment_details_group, **data)
                 except IntegrityError as e:
                     raise ValidationError(detail=e.args[0])
@@ -396,23 +452,58 @@ class PaymentDetailsSberActionSerializer(serializers.ModelSerializer):
 
 
 class PaymentDetailsSberAddSerializer(serializers.ModelSerializer):
+    deposit_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    qr_payload = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    bank_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     class Meta:
         model = PaymentDetails
-        fields = ('sberpay_enabled', 'sbp_enabled', 'card_number', 'phone', 'deposit_number', 'group')
+        fields = (
+            'sberpay_enabled', 'sbp_enabled', 'card_number', 'phone',
+            'qr_payload', 'bank_name', 'deposit_number', 'group',
+        )
+        extra_kwargs = {
+            'deposit_number': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'qr_payload': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+        }
 
     def to_internal_value(self, data):
+        data = data.copy()
         if data.get('phone') == '':
             data['phone'] = None
         if data.get('card_number') == '':
             data['card_number'] = None
+        if data.get('qr_payload') == '':
+            data['qr_payload'] = None
+        if data.get('bank_name') == '':
+            data['bank_name'] = None
         if data.get('sberpay_enabled') == '':
             data['sberpay_enabled'] = False
         if data.get('sbp_enabled') == '':
             data['sbp_enabled'] = False
 
-        if data['phone'] is None and (data['sbp_enabled'] or data['sberpay_enabled']):
+        if data.get('phone') is None and (data.get('sbp_enabled') or data.get('sberpay_enabled')):
             raise ValidationError({'details': 'Phone cannot be empty if SBP or SberPay is enabled'})
+
+        from basics.utils import check_pd_data
+
+        group = data.get('group')
+        work_type = None
+        ps_name = ''
+        if group:
+            g = PaymentDetailsGroup.objects.filter(pk=group).select_related('payment_system').only(
+                'work_type', 'payment_system__name'
+            ).first()
+            work_type = g.work_type if g else None
+            ps_name = (g.payment_system.name if g and g.payment_system_id else '') or ''
+        ps_name = ps_name.upper()
+        data = check_pd_data(
+            data,
+            require_deposit=work_type == 'by_deposit_number',
+            require_qr_or_phone=ps_name == 'QRKGS',
+            require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
+        )
         return super().to_internal_value(data)
 
 
@@ -443,6 +534,10 @@ class MinMaxAmountOutSerializer(serializers.Serializer):
     min_amount_out = serializers.DecimalField(max_digits=32, decimal_places=2)
     max_amount_out = serializers.DecimalField(max_digits=32, decimal_places=2)
     volume_in = serializers.DecimalField(max_digits=32, decimal_places=2)
+    min_amount_in = serializers.DecimalField(max_digits=32, decimal_places=2, required=False)
+    max_amount_in = serializers.DecimalField(max_digits=32, decimal_places=2, required=False)
+    amount_diff = serializers.DecimalField(max_digits=32, decimal_places=2, required=False)
+    deal_interval_sec = serializers.IntegerField(required=False, min_value=0)
 
 
 class TeamLeadSerializer(serializers.ModelSerializer):

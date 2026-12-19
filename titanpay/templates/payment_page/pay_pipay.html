@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b10">
+  <title>Оплата</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: #f4f1ea;
+      background: radial-gradient(120% 80% at 50% -10%, #2a2140 0%, transparent 55%), #0c0b10;
+      font-family: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .wrap { width: min(420px, calc(100% - 28px)); margin: 0 auto; padding: 28px 0 40px; display: grid; gap: 12px; }
+    .card { background: #17161d; border: 1px solid rgba(255,255,255,.06); border-radius: 22px; }
+    .head { padding: 16px 16px 14px; }
+    .brand { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; }
+    .brand strong { text-align: center; font-size: 1.05rem; font-weight: 700; }
+    .close {
+      color: #e9d5ff; background: #2a2033; border: 0; border-radius: 999px;
+      width: 28px; height: 28px; cursor: pointer; font-size: 16px;
+    }
+    .kicker { text-align: center; color: #d8b4fe; margin: 10px 0 0; font-size: .92rem; }
+    .amount { text-align: center; letter-spacing: -.03em; margin: 6px 0 0; font-size: 2rem; font-weight: 750; }
+    .exact {
+      color: #f5d98a; text-align: center; background: #2a2416; border-radius: 999px;
+      margin: 12px 0 0; padding: 8px 12px; font-size: .82rem;
+    }
+    .fields { padding: 8px 16px 10px; }
+    .field { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.05); }
+    .field:first-child { border-top: 0; }
+    .field p, .bank p, .timer span, .qr p { color: #a39bb4; margin: 0; font-size: .78rem; }
+    .field strong { display: block; margin-top: 2px; font-size: 1rem; letter-spacing: .02em; }
+    .icon, .copy {
+      color: #d8b4fe; background: #241c30; border-radius: 999px; width: 28px; height: 28px;
+      display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(216,180,254,.35);
+    }
+    .copy { border: 0; cursor: pointer; }
+    .bank { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; }
+    .bank img { width: 36px; height: 36px; border-radius: 10px; background: #fff; }
+    .bank strong { display: block; margin-top: 2px; }
+    .country { color: #d9d3e4; display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; }
+    .pay { padding: 14px; }
+    .timer { display: flex; justify-content: space-between; align-items: center; margin: 0 0 12px; }
+    .timer strong { color: #fff; display: block; margin-top: 2px; font-size: 1.15rem; }
+    .ring {
+      width: 28px; height: 28px; border-radius: 999px;
+      background: conic-gradient(#c084fc var(--p, 70%), #2a2433 0);
+      -webkit-mask: radial-gradient(9px, transparent 98%, #000 100%);
+      mask: radial-gradient(9px, transparent 98%, #000 100%);
+    }
+    .open {
+      width: 100%; border: 0; border-radius: 999px; padding: 14px 16px; cursor: pointer;
+      background: #fff; color: #17161d; font: inherit; font-weight: 700; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .open img { width: 22px; height: 22px; background: #fff; border-radius: 6px; }
+    .guide-link { color: #e9d5ff; background: transparent; border: 0; width: 100%; margin-top: 8px; padding: 8px; cursor: pointer; font: inherit; }
+    .qr { text-align: center; padding: 18px 16px 16px; }
+    .qr img { width: 180px; height: 180px; background: #fff; border-radius: 16px; padding: 8px; }
+    .qr p { max-width: 26ch; margin: 12px auto 0; line-height: 1.35; }
+    .hidden { display: none !important; }
+    .modal {
+      position: fixed; inset: 0; z-index: 30; background: rgba(8,7,12,.62);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      background: #1b1822; border: 1px solid rgba(255,255,255,.06); border-radius: 22px;
+      width: 100%; max-width: 380px; padding: 22px 18px 16px; text-align: center;
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 1.2rem; }
+    .modal-card p { color: #d8b4fe; margin: 0 0 16px; line-height: 1.4; }
+    .modal-card img { width: 100%; max-height: 46dvh; object-fit: contain; border-radius: 14px; margin-bottom: 10px; }
+    .nav { display: flex; justify-content: space-between; align-items: center; color: #d8b4fe; margin-bottom: 12px; }
+    .nav button, .ok {
+      border: 0; border-radius: 999px; cursor: pointer; font: inherit;
+    }
+    .nav button { width: 36px; height: 36px; background: #2a2433; color: #fff; }
+    .nav button:disabled { opacity: .35; }
+    .ok, .guide-close {
+      width: 100%; color: #fff; background: linear-gradient(#e9a0ff, #c026d3 45%, #a21caf);
+      border: 0; border-radius: 999px; padding: 14px 16px; font-weight: 700; cursor: pointer;
+    }
+    .guide-close { background: #2a2433; margin-top: 8px; }
+    .state { text-align: center; padding: 48px 8px; }
+    .state p { color: #d8b4fe; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app"><p class="kicker">Загрузка…</p></div>
+  <div class="modal hidden" id="notice">
+    <div class="modal-card">
+      <h2>Зачисление займет до 10 минут</h2>
+      <p>Пожалуйста, дождитесь зачисления средств и не создавайте повторные заявки на этом способе оплаты.</p>
+      <button type="button" class="ok" id="notice-ok">Понятно</button>
+    </div>
+  </div>
+  <div class="modal hidden" id="guide">
+    <div class="modal-card">
+      <div class="nav">
+        <button type="button" data-prev aria-label="Назад">‹</button>
+        <span data-count></span>
+        <button type="button" data-next aria-label="Дальше">›</button>
+      </div>
+      <img alt="">
+      <h2></h2>
+      <p></p>
+      <button type="button" class="guide-close" data-close>Закрыть</button>
+    </div>
+  </div>
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
+  <script>
+    const PAY_IN_ID = "{{ pay_in_id }}";
+    const API_BASE = "{{ api_base }}";
+    const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
+    const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent || "") || /[?&]phone=1/.test(location.search);
+
+    function headers() {
+      const h = { Accept: "application/json" };
+      if (CLIENT_GATE) h.GATE = CLIENT_GATE;
+      return h;
+    }
+    function copy(text) {
+      if (!text || !navigator.clipboard) return;
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    function icon(id) {
+      const common = `viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"`;
+      if (id === "phone") return `<svg ${common}><path d="M7 3h3l1.5 4-2 1a12 12 0 006.5 6.5l1-2 4 1.5v3a2 2 0 01-2 2A16 16 0 015 5a2 2 0 012-2z"/></svg>`;
+      if (id === "card") return `<svg ${common}><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>`;
+      return `<svg ${common}><circle cx="12" cy="8" r="3"/><path d="M5 19c1.5-3 4-4.5 7-4.5S17.5 16 19 19"/></svg>`;
+    }
+    function flag() {
+      return `<svg class="flag" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true"><rect width="20" height="14" fill="#1eb2e8"/><rect width="20" height="4.6" y="4.7" fill="#fff"/><rect width="20" height="4.6" y="9.4" fill="#1eb53a"/><rect width="20" height="0.6" y="4.4" fill="#ce1126"/><rect width="20" height="0.6" y="9.1" fill="#ce1126"/></svg>`;
+    }
+
+    let steps = [];
+    let stepIndex = 0;
+    let checkout = null;
+
+    function openBank() {
+      if (!checkout) return;
+      const url = /android/i.test(navigator.userAgent) ? checkout.android_url : checkout.ios_url;
+      const field = (checkout.fields || [])[0];
+      copy(field && field.copy);
+      if (url) window.location.href = url;
+    }
+
+    function renderGuide() {
+      const step = steps[stepIndex];
+      if (!step) return;
+      const box = document.getElementById("guide");
+      box.classList.remove("hidden");
+      box.querySelector("img").src = step.image;
+      box.querySelector("h2").textContent = step.title;
+      box.querySelector("p").textContent = step.text;
+      box.querySelector("[data-prev]").disabled = stepIndex === 0;
+      box.querySelector("[data-next]").disabled = stepIndex >= steps.length - 1;
+      box.querySelector("[data-count]").textContent = `${stepIndex + 1} / ${steps.length}`;
+    }
+
+    function render(data) {
+      checkout = data.pipay_checkout;
+      if (!checkout) {
+        document.getElementById("app").innerHTML = `<div class="state"><h2>Реквизиты недоступны</h2></div>`;
+        return;
+      }
+      steps = checkout.steps || [];
+      const app = document.getElementById("app");
+      app.replaceChildren();
+
+      const head = document.createElement("section");
+      head.className = "card head";
+      head.innerHTML = `<div class="brand"><span></span><strong>Оплата</strong><button type="button" class="close" aria-label="Закрыть">×</button></div>`;
+      const kicker = document.createElement("p");
+      kicker.className = "kicker";
+      kicker.textContent = checkout.kicker || "";
+      const amount = document.createElement("h1");
+      amount.className = "amount";
+      amount.textContent = checkout.amount_label || "";
+      const exact = document.createElement("p");
+      exact.className = "exact";
+      exact.textContent = `● Оплатите ровно ${checkout.amount_label || ""} одним переводом`;
+      head.append(kicker, amount, exact);
+      head.querySelector(".close").addEventListener("click", cancelPay);
+      app.appendChild(head);
+
+      const fields = document.createElement("section");
+      fields.className = "card fields";
+      (checkout.fields || []).forEach((field) => {
+        const row = document.createElement("div");
+        row.className = "field";
+        const mark = document.createElement("span");
+        mark.className = "icon";
+        mark.innerHTML = icon(field.id);
+        const meta = document.createElement("div");
+        const label = document.createElement("p");
+        label.textContent = field.label;
+        const value = document.createElement("strong");
+        value.textContent = field.value;
+        meta.append(label, value);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "copy";
+        btn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></svg>`;
+        btn.addEventListener("click", () => copy(field.copy || field.value));
+        row.append(mark, meta, btn);
+        fields.appendChild(row);
+      });
+      app.appendChild(fields);
+
+      if (!mobile && checkout.qr_image) {
+        const qr = document.createElement("section");
+        qr.className = "card qr";
+        const img = document.createElement("img");
+        img.alt = "QR";
+        img.src = checkout.qr_image;
+        const caption = document.createElement("p");
+        caption.textContent = "Отсканируйте QR-код с помощью смартфона, чтобы оплатить в один клик";
+        qr.append(img, caption);
+        app.appendChild(qr);
+      }
+
+      const bank = document.createElement("section");
+      bank.className = "card bank";
+      const logo = document.createElement("img");
+      logo.alt = "";
+      logo.src = `/payment-page-assets/${checkout.bank_logo}`;
+      const meta = document.createElement("div");
+      const cap = document.createElement("p");
+      cap.textContent = "Банк получателя";
+      const name = document.createElement("strong");
+      name.textContent = checkout.bank || "";
+      meta.append(cap, name);
+      const country = document.createElement("span");
+      country.className = "country";
+      country.innerHTML = flag();
+      country.append(document.createTextNode(checkout.country || ""));
+      bank.append(logo, meta, country);
+      app.appendChild(bank);
+
+      const pay = document.createElement("section");
+      pay.className = "card pay";
+      const timer = document.createElement("p");
+      timer.className = "timer";
+      timer.innerHTML = `<span>Время на оплату:<strong id="left">--:--</strong></span><span class="ring" id="ring"></span>`;
+      pay.appendChild(timer);
+      if (mobile) {
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "open";
+        const chip = document.createElement("img");
+        chip.alt = "";
+        chip.src = `/payment-page-assets/${checkout.chip}`;
+        open.appendChild(chip);
+        open.append(document.createTextNode("Оплатить в один клик"));
+        open.addEventListener("click", openBank);
+        pay.appendChild(open);
+      }
+      const guide = document.createElement("button");
+      guide.type = "button";
+      guide.className = "guide-link";
+      guide.textContent = "Пошаговая инструкция";
+      guide.addEventListener("click", () => { stepIndex = 0; renderGuide(); });
+      pay.appendChild(guide);
+      app.appendChild(pay);
+      startTimer(data.expires_at);
+
+      if (!PREVIEW_PAYLOAD && !sessionStorage.getItem(`pipay_notice_${PAY_IN_ID}`)) {
+        document.getElementById("notice").classList.remove("hidden");
+      }
+    }
+
+    let timerId = null;
+    function startTimer(expiresAt) {
+      clearInterval(timerId);
+      const end = Number(expiresAt || 0) * 1000;
+      const tick = () => {
+        const node = document.getElementById("left");
+        const ring = document.getElementById("ring");
+        if (!node) return;
+        const left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+        node.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+        if (ring) ring.style.setProperty("--p", `${Math.min(100, Math.round(left / 900 * 100))}%`);
+      };
+      tick();
+      timerId = setInterval(tick, 1000);
+    }
+
+    async function cancelPay() {
+      if (!confirm("Отменить платёж?")) return;
+      await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/cancel/`, { method: "POST", headers: headers() });
+      document.getElementById("app").innerHTML = `<div class="state"><h2>Платёж отменён</h2></div>`;
+    }
+
+    function route(data) {
+      const status = data.status || "";
+      if (status === "Success") {
+        document.getElementById("app").innerHTML = `<div class="state"><h2>Оплата прошла</h2><p>Возвращаем на сайт магазина…</p></div>`;
+        if (data.success_url) setTimeout(() => { window.location.href = data.success_url; }, 1200);
+        return;
+      }
+      if (status === "Failed" || status === "Declined") {
+        document.getElementById("app").innerHTML = `<div class="state"><h2>Платёж не выполнен</h2></div>`;
+        return;
+      }
+      if (data.pending_verification) {
+        document.getElementById("app").innerHTML = `<div class="state"><h2>Ожидаем подтверждение</h2><p>Зачисление может занять до 10 минут.</p></div>`;
+        return;
+      }
+      render(data);
+    }
+
+    async function load() {
+      if (PREVIEW_PAYLOAD) {
+        route(PREVIEW_PAYLOAD);
+        return;
+      }
+      const res = await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/obtain/`, { headers: headers() });
+      if (!res.ok) {
+        document.getElementById("app").innerHTML = `<div class="state"><h2>Платёж не найден</h2></div>`;
+        return;
+      }
+      route(await res.json());
+    }
+
+    document.getElementById("notice-ok").addEventListener("click", () => {
+      sessionStorage.setItem(`pipay_notice_${PAY_IN_ID}`, "1");
+      document.getElementById("notice").classList.add("hidden");
+    });
+    document.querySelector("#guide [data-prev]").addEventListener("click", () => { stepIndex = Math.max(0, stepIndex - 1); renderGuide(); });
+    document.querySelector("#guide [data-next]").addEventListener("click", () => { stepIndex = Math.min(steps.length - 1, stepIndex + 1); renderGuide(); });
+    document.querySelector("#guide [data-close]").addEventListener("click", () => document.getElementById("guide").classList.add("hidden"));
+    load();
+  </script>
+</body>
+</html>

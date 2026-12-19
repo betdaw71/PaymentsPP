@@ -13,10 +13,88 @@ class Merchant(models.Model):
     user = models.OneToOneField(to=User, on_delete=models.CASCADE)
     balance = models.ForeignKey(to=Balance, on_delete=models.DO_NOTHING, null=True, related_name='available_merchant')
     frozen_balance = models.ForeignKey(to=Balance, on_delete=models.DO_NOTHING, null=True, related_name='frozen_merchant')
+    balance_kzt = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='available_merchant_kzt',
+    )
+    frozen_balance_kzt = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='frozen_merchant_kzt',
+    )
+    balance_kgs = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='available_merchant_kgs',
+    )
+    frozen_balance_kgs = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='frozen_merchant_kgs',
+    )
     payment_systems = models.ManyToManyField(to=PaymentSystem)
     language = models.ForeignKey(to=Language, on_delete=models.SET_NULL, null=True)
     telegram = models.CharField(max_length=64, default=None, null=True)
     phone = models.CharField(max_length=64, default=None, null=True)
+    rolling_reserve = models.DecimalField(
+        max_digits=20,
+        decimal_places=2,
+        default=0,
+        help_text='USDT sent to merchant as rolling reserve. Informational; not part of available balance. '
+                  'Net position = rolling_reserve - available_balance.',
+    )
+    agent = models.ForeignKey(
+        'Agent',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='merchants',
+    )
+    # Пусто — платформенный дефолт. auto / classic / melbet / pipay / psb.
+    payment_page_design = models.CharField(max_length=32, blank=True, default="")
+    # Invoice redirect: создавать заявку в шопе только после перехода по ссылке.
+    deferred_invoice = models.BooleanField(default=False)
+
+
+class PlatformConfig(models.Model):
+    """Одна строка: дизайн платёжной страницы по умолчанию."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    payment_page_design = models.CharField(max_length=32, default="auto")
+
+    @classmethod
+    def load(cls) -> "PlatformConfig":
+        obj, _ = cls.objects.get_or_create(pk=1, defaults={"payment_page_design": "auto"})
+        return obj
+
+
+class Agent(models.Model):
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    user = models.OneToOneField(to=User, on_delete=models.CASCADE)
+    balance = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        related_name='available_agent',
+    )
+    frozen_balance = models.ForeignKey(
+        to=Balance,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='frozen_agent',
+    )
+    commission_percent = models.DecimalField(default=Decimal('0.20'), max_digits=8, decimal_places=4)
+    telegram = models.CharField(max_length=64, default=None, null=True, blank=True)
+    language = models.ForeignKey(to=Language, on_delete=models.SET_NULL, null=True)
 
 
 class MerchantSolution(models.Model):
@@ -33,6 +111,10 @@ class MerchantSolution(models.Model):
     min_limit_out = models.DecimalField(default=0, max_digits=32, decimal_places=2)
     max_limit_in = models.DecimalField(default=0, max_digits=32, decimal_places=2)
     max_limit_out = models.DecimalField(default=0, max_digits=32, decimal_places=2)
+    # 1.04 = xe+4. Пусто — наценка из XE_KZT_MARKUP_BY_MERCHANT / метода.
+    xe_markup = models.DecimalField(null=True, blank=True, max_digits=6, decimal_places=2)
+    # Пусто — дизайн мерчанта / платформы. auto / classic / melbet / pipay / psb.
+    payment_page_design = models.CharField(max_length=32, blank=True, default="")
 
 
 class SubMerchant(models.Model):

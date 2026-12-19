@@ -1,15 +1,17 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django_filters.rest_framework import DjangoFilterBackend
 import django_filters
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.db.models import Q
 from rest_framework.decorators import action
-from basics.models import Trader, Balance, PaymentDetails, TraderTeam, TraderTeamRates
+from basics.models import Trader, Balance, PaymentDetails, TraderTeam, TraderTeamRates, TeamLead
 from basics.serializers import TraderTeamSerializer, TraderTeamRatesSerializer
-from payments.models import PayOut
-from trade.utils2 import send_to_fastapi, orders_excel_http_response
+from payments.models import PayIn, PayOut
+from payments.payin_trace import cascade_provider_responses
+from trade.ledger import user_balance_ids
+from trade.utils2 import send_to_fastapi, orders_excel_http_response, transactions_excel_http_response, withdrawals_excel_http_response
 from usermanagement.models import SupportMember
 from trade.serializers import WithdrawalRequestSupportSerializer, WithdrawalRequestBasicSerializer, \
     WithdrawalRequestCreateSerializer, WithdrawalRequestApproveSerializer, WithdrawalRequestRejectSerializer, \
@@ -21,6 +23,7 @@ from trade.serializers import WithdrawalRequestSupportSerializer, WithdrawalRequ
     InOrderTraderBossFullSerializer, InOrderTraderListSerializer, InOrderTraderFullSerializer, \
     OutOrderTraderBossListSerializer, OutOrderTraderBossFullSerializer, OutOrderTraderListSerializer, \
     OutOrderTraderFullSerializer, TransactionSubMerchantSerializer, TransactionTeamLeadSerializer, \
+    TransactionAgentSerializer, \
     InOrderTeamLeadSerializer, OutOrderTeamLeadSerializer, InOrderMerchantListSerializer, InOrderSupportListSerializer, \
     OutOrderMerchantListSerializer, OutOrderSupportListSerializer, OutOrderCheckSerializer, RecalculateTraderSerializer
 from merchant.models import Merchant
@@ -45,10 +48,59 @@ class WithdrawalRequestFilter(django_filters.FilterSet):
             'status': ['in'],
             'amount': ['gte', 'lte'],
             'date': ['range'],
-            'from_user__username': ['in'],
+            'from_user__username': ['exact', 'in'],
             'comment': ['exact'],
             'address_to': ['exact'],
         }
+
+
+def support_withdrawal_queryset(support_member: SupportMember):
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    ids = set()
+    teams = support_member.controlled_teams.all()
+    bosses = Trader.objects.filter(team__in=teams, is_boss=True)
+    ids.update(Balance.objects.filter(available__in=bosses).values_list("id", flat=True))
+
+    if sees_all(support_member):
+        ids.update(Balance.objects.filter(available_merchant__isnull=False).values_list("id", flat=True))
+        ids.update(Balance.objects.filter(teamlead__isnull=False).values_list("id", flat=True))
+        ids.update(Balance.objects.filter(available_agent__isnull=False).values_list("id", flat=True))
+    elif is_partner_admin(support_member):
+        ids.update(
+            Balance.objects.filter(available_merchant__in=support_member.controlled_merchants.all()).values_list("id", flat=True)
+        )
+        ids.update(
+            Balance.objects.filter(teamlead__in=support_member.controlled_teamleads.all()).values_list("id", flat=True)
+        )
+        ids.update(
+            Balance.objects.filter(available_agent__in=support_member.controlled_agents.all()).values_list("id", flat=True)
+        )
+
+    if not ids:
+        return WithdrawalRequest.objects.none()
+    return WithdrawalRequest.objects.filter(balance_id__in=ids)
+
+
+def withdrawal_allowed(support_member: SupportMember, withdrawal_request) -> bool:
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    balance = withdrawal_request.balance
+    if balance.available_merchant.exists() or balance.teamlead.exists() or balance.available_agent.exists():
+        if sees_all(support_member):
+            return True
+        if not is_partner_admin(support_member):
+            return False
+        if balance.available_merchant.filter(pk__in=support_member.controlled_merchants.values("pk")).exists():
+            return True
+        if balance.teamlead.filter(pk__in=support_member.controlled_teamleads.values("pk")).exists():
+            return True
+        if balance.available_agent.filter(pk__in=support_member.controlled_agents.values("pk")).exists():
+            return True
+        return False
+
+    trader = balance.available.get()
+    return trader.team_id in support_member.controlled_teams.values_list("id", flat=True)
 
 
 class WithdrawalRequestViewset(viewsets.ModelViewSet):
@@ -76,23 +128,10 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
 
         support_member: SupportMember = request.user.supportmember
 
-        teams = support_member.controlled_teams.all()
         withdrawal_request = WithdrawalRequest.objects.get(id=id)
 
-        if withdrawal_request.balance.available_merchant.exists() or withdrawal_request.balance.teamlead.exists():
-            if not support_member.is_head:
-                return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support ot do that!'})
-
-            try:
-                withdrawal_request.approve(serializer_data["tx_id"])
-            except ValidationError as e:
-                return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
-
-            return Response(status=status.HTTP_200_OK)
-
-        trader = withdrawal_request.balance.available.get()
-        if trader.team not in teams:
-            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this team!'})
+        if not withdrawal_allowed(support_member, withdrawal_request):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this withdrawal!'})
 
         try:
             withdrawal_request.approve(serializer_data["tx_id"])
@@ -114,23 +153,11 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
 
         support_member: SupportMember = request.user.supportmember
 
-        teams = support_member.controlled_teams.all()
         withdrawal_request = WithdrawalRequest.objects.get(id=id)
 
-        if withdrawal_request.balance.available_merchant.exists() or withdrawal_request.balance.teamlead.exists():
-            if not support_member.is_head:
-                return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support ot do that!'})
+        if not withdrawal_allowed(support_member, withdrawal_request):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this withdrawal!'})
 
-            try:
-                withdrawal_request.reject(serializer_data["comment"])
-            except ValidationError as e:
-                return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
-
-            return Response(status=status.HTTP_200_OK)
-
-        trader = withdrawal_request.balance.available.get()
-        if trader.team not in teams:
-            return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You have no control over this team!'})
         try:
             withdrawal_request.reject(serializer_data["comment"])
         except ValidationError as e:
@@ -139,7 +166,7 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
         return Response(status=status.HTTP_200_OK)
 
     def get_serializer_class(self):
-        if hasattr(self.request.user, 'trader') or hasattr(self.request.user, 'merchant') or hasattr(self.request.user, 'teamlead'):
+        if hasattr(self.request.user, 'trader') or hasattr(self.request.user, 'merchant') or hasattr(self.request.user, 'teamlead') or hasattr(self.request.user, 'agent'):
             return WithdrawalRequestBasicSerializer
         if hasattr(self.request.user, 'supportmember'):
             return WithdrawalRequestSupportSerializer
@@ -153,24 +180,18 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
         if hasattr(self.request.user, 'teamlead'):
             return WithdrawalRequest.objects.filter(balance=self.request.user.teamlead.balance)
 
+        if hasattr(self.request.user, 'agent'):
+            return WithdrawalRequest.objects.filter(balance=self.request.user.agent.balance)
+
         if not hasattr(self.request.user, 'supportmember'):
             return WithdrawalRequest.objects.none()
 
-        support_member: SupportMember = self.request.user.supportmember
+        return support_withdrawal_queryset(self.request.user.supportmember)
 
-        teams = support_member.controlled_teams.all()
-
-        bosses = Trader.objects.filter(team__in=teams, is_boss=True)
-
-        balances = Balance.objects.filter(available__in=bosses)
-
-        if not support_member.is_head:
-            return WithdrawalRequest.objects.filter(balance__in=balances)
-
-        merchants = Merchant.objects.all()
-        merchant_balances = Balance.objects.filter(available_merchant__in=merchants)
-        query = WithdrawalRequest.objects.filter(Q(balance__in=merchant_balances) | Q(balance__in=balances))
-        return query
+    @action(detail=False, methods=['GET'], permission_classes=[IsAuthenticated], url_path='export')
+    def export_withdrawals(self, request):
+        queryset = self.filter_queryset(self.get_queryset()).order_by('-date')[:10000]
+        return withdrawals_excel_http_response(queryset)
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -201,6 +222,21 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
                 return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
             return Response(status=status.HTTP_201_CREATED)
 
+        if hasattr(request.user, 'agent'):
+            agent = request.user.agent
+            if agent.balance is None or agent.balance.amount < serializer_data["amount"]:
+                return Response(status=status.HTTP_400_BAD_REQUEST, data={'error': 'Not enough funds!'})
+            try:
+                WithdrawalRequest.create(
+                    _from=agent.balance,
+                    amount=serializer_data["amount"],
+                    address_to=serializer_data["address"],
+                    from_user=request.user,
+                )
+            except ValidationError as e:
+                return Response(status=status.HTTP_400_BAD_REQUEST, data=e.detail)
+            return Response(status=status.HTTP_201_CREATED)
+
         if not hasattr(request.user, 'trader'):
             return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You cannot withdraw!'})
 
@@ -222,12 +258,18 @@ class WithdrawalRequestViewset(viewsets.ModelViewSet):
         return Response(status=status.HTTP_201_CREATED)
 
 
+class CharInFilter(django_filters.BaseInFilter, django_filters.CharFilter):
+    pass
+
+
 class TransactionFilter(django_filters.FilterSet):
+    direction = django_filters.CharFilter(method='filter_direction')
+    transaction_type__name__in = CharInFilter(method='filter_transaction_types')
+
     class Meta:
         model = Transaction
         fields = {
             'id': ['exact'],
-            'transaction_type__name': ['in'],  # Transaction Type Name
             'value': ['gte', 'lte'],
             'creation_date': ['range'],
             'linked_in_order': ['exact'],
@@ -243,6 +285,33 @@ class TransactionFilter(django_filters.FilterSet):
             'to_balance__type': ['in'],  # to: (2 or 3) for internal Balances
             'from_balance__type': ['in'],  # to: (2 or 3) for internal Balances
         }
+
+    def filter_direction(self, queryset, name, value):
+        """incoming/outcoming относительно балансов запросившего, включая KZT-балансы мерчанта."""
+        value = (value or '').strip().lower()
+        if value in ('', 'all'):
+            return queryset
+
+        request = getattr(self, 'request', None)
+        balance_ids = user_balance_ids(getattr(request, 'user', None) if request is not None else None)
+        if not balance_ids:
+            return queryset
+
+        if value == 'incoming':
+            return queryset.filter(to_balance_id__in=balance_ids)
+        if value in ('outcoming', 'outgoing'):
+            return queryset.filter(from_balance_id__in=balance_ids)
+        return queryset
+
+    def filter_transaction_types(self, queryset, name, value):
+        names = [str(part).strip() for part in (value or []) if str(part).strip()]
+        if not names:
+            return queryset
+        q = Q(transaction_type__name__in=names)
+        # Merchant payouts are Charge (frozen → aggregator), not crypto Withdrawal.
+        if any(part.lower() == 'withdrawal' for part in names):
+            q |= Q(transaction_type__name='Charge', linked_out_order__isnull=False)
+        return queryset.filter(q)
 
 
 class TransactionViewset(viewsets.ModelViewSet):
@@ -268,27 +337,22 @@ class TransactionViewset(viewsets.ModelViewSet):
             return TransactionSubMerchantSerializer
         if hasattr(self.request.user, 'teamlead'):
             return TransactionTeamLeadSerializer
+        if hasattr(self.request.user, 'agent'):
+            return TransactionAgentSerializer
         if hasattr(self.request.user, 'supportmember'):
             return TransactionSupportSerializer
         return TransactionTraderSerializer
 
     def get_queryset(self):
-        if hasattr(self.request.user, 'trader') or hasattr(self.request.user, 'merchant'):
-            balance = self.request.user.trader.balance_usdt if hasattr(self.request.user, 'trader') else self.request.user.merchant.balance
-            frozen_balance = self.request.user.trader.frozen_balance_usdt if hasattr(self.request.user, 'trader') else self.request.user.merchant.frozen_balance
-            combined_queryset = Transaction.objects.filter(Q(from_balance=balance) | Q(to_balance=balance) | Q(from_balance=frozen_balance) | Q(to_balance=frozen_balance))
-            return combined_queryset
-
-        if hasattr(self.request.user, 'submerchant'):
-            balance = self.request.user.submerchant.merchant.balance
-            frozen_balance = self.request.user.submerchant.merchant.balance
-            combined_queryset = Transaction.objects.filter(Q(from_balance=balance) | Q(to_balance=balance) | Q(from_balance=frozen_balance) | Q(to_balance=frozen_balance))
-            return combined_queryset
-
-        if hasattr(self.request.user, 'teamlead'):
-            balance = self.request.user.teamlead.balance
-            combined_queryset = Transaction.objects.filter(Q(from_balance=balance) | Q(to_balance=balance))
-            return combined_queryset
+        balance_ids = user_balance_ids(self.request.user)
+        if balance_ids:
+            return Transaction.objects.filter(
+                Q(from_balance_id__in=balance_ids) | Q(to_balance_id__in=balance_ids)
+            ).select_related(
+                'transaction_type',
+                'linked_in_order__status',
+                'linked_out_order__status',
+            )
 
         if not hasattr(self.request.user, 'supportmember'):
             return Transaction.objects.none()
@@ -297,21 +361,62 @@ class TransactionViewset(viewsets.ModelViewSet):
 
         teams = support_member.controlled_teams.all()
 
-        if support_member.is_head:
-            merchants = Merchant.objects.all()
-            balances = Balance.objects.filter(Q(available__team__in=teams) | Q(trader_frozen__team__in=teams) | Q(available_merchant__in=merchants) | Q(frozen_merchant__in=merchants))
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        if sees_all(support_member) or is_partner_admin(support_member):
+            merchants = Merchant.objects.all() if sees_all(support_member) else support_member.controlled_merchants.all()
+            balances = Balance.objects.filter(
+                Q(available__team__in=teams)
+                | Q(trader_frozen__team__in=teams)
+                | Q(available_merchant__in=merchants)
+                | Q(frozen_merchant__in=merchants)
+                | Q(available_merchant_kzt__in=merchants)
+                | Q(frozen_merchant_kzt__in=merchants)
+                | Q(available_merchant_kgs__in=merchants)
+                | Q(frozen_merchant_kgs__in=merchants)
+            )
         else:
             balances = Balance.objects.filter(Q(available__team__in=teams) | Q(trader_frozen__team__in=teams))
 
         queryset = Transaction.objects.filter(Q(from_balance__in=balances) | Q(to_balance__in=balances))
         return queryset
 
+    @action(detail=False, methods=['GET'], permission_classes=[IsAuthenticated], url_path='export')
+    def export_transactions(self, request):
+        queryset = self.filter_queryset(self.get_queryset()).order_by('-creation_date')[:10000]
+        return transactions_excel_http_response(queryset, user=request.user, filename_prefix="transactions")
+
+
+class CharInFilter(django_filters.BaseInFilter, django_filters.CharFilter):
+    pass
+
+
+def _filter_in_order_id(queryset, _name, value):
+    from trade.order_id_query import apply_order_id_filter
+
+    return apply_order_id_filter(queryset, value, "pay_in")
+
+
+def _filter_out_order_id(queryset, _name, value):
+    from trade.order_id_query import apply_order_id_filter
+
+    return apply_order_id_filter(queryset, value, "pay_out")
+
 
 class InOrderFilter(django_filters.FilterSet):
+    payment_system__name__in = CharInFilter(field_name='solution__payment_system__name')
+    currency__symbol__in = CharInFilter(field_name='solution__payment_system__currency__symbol')
+    traffic_type__name__in = CharInFilter(field_name='solution__traffic__name')
+    trader__user__username__in = CharInFilter(field_name='payment_details__group__trader__user__username')
+    trader__team__name__in = CharInFilter(field_name='payment_details__group__trader__team__name')
+    merchant__user__username__in = CharInFilter(field_name='solution__merchant__user__username')
+    transaction_id = django_filters.CharFilter(field_name='pay_in__id')
+    customer_id = django_filters.CharFilter(field_name='pay_in__client__client_id')
+    id = django_filters.CharFilter(method=_filter_in_order_id)
+
     class Meta:
         model = InOrder
         fields = {
-            'id': ['exact'],
             'creation_date': ['range'],
             'payment_details__group__trader__user__username': ['in'],
             'payment_details__group__trader__team__name': ['in'],
@@ -332,8 +437,50 @@ class InOrderFilter(django_filters.FilterSet):
         }
 
 
+def _partner_order_filter(support_member: SupportMember, *, merchant_field: str, team_field: str):
+    merchants = support_member.controlled_merchants.all()
+    teams = support_member.controlled_teams.all()
+    query = Q()
+    has_scope = False
+    if merchants.exists():
+        query |= Q(**{merchant_field: merchants})
+        has_scope = True
+    if teams.exists():
+        query |= Q(**{team_field: teams})
+        has_scope = True
+    return query if has_scope else None
+
+
 def _support_in_orders_queryset(support_member: SupportMember):
     """Заявки саппорта, включая Cannot process без payment_details (не прошли роутинг)."""
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    if sees_all(support_member):
+        return InOrder.objects.all()
+
+    if is_partner_admin(support_member):
+        routed = _partner_order_filter(
+            support_member,
+            merchant_field="solution__merchant__in",
+            team_field="payment_details__group__trader__team__in",
+        )
+        merchants = support_member.controlled_merchants.all()
+        parts = []
+        if routed is not None:
+            parts.append(routed)
+        if merchants.exists():
+            parts.append(Q(
+                payment_details__isnull=True,
+                status__name="Cannot process",
+                solution__merchant__in=merchants,
+            ))
+        if not parts:
+            return InOrder.objects.none()
+        query = parts[0]
+        for part in parts[1:]:
+            query |= part
+        return InOrder.objects.filter(query)
+
     if support_member.is_head:
         return InOrder.objects.all()
 
@@ -444,6 +591,25 @@ class InOrderViewset(viewsets.ModelViewSet):
             else:
                 return InOrderSupportSerializer
         return InOrderTraderListSerializer
+
+    @action(
+        detail=True,
+        methods=["GET"],
+        permission_classes=[HeadSupportPermission],
+        url_path="payin-trace",
+    )
+    def payin_trace(self, request, id=None):
+        """Ответы каскада одной заявки. Запрос только когда голова саппорта нажала кнопку."""
+        order = self.get_object()
+        pay_in_id = PayIn.objects.filter(order_id=order.id).values_list("id", flat=True).first()
+        if pay_in_id is None:
+            return Response({"pay_in": None, "entries": [], "truncated": False})
+        entries, truncated = cascade_provider_responses(pay_in_id)
+        return Response({
+            "pay_in": str(pay_in_id),
+            "entries": entries,
+            "truncated": truncated,
+        })
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
@@ -657,7 +823,10 @@ class InOrderViewset(viewsets.ModelViewSet):
             if serializer_data['amount'] == order.amount:
                 return Response(status=status.HTTP_400_BAD_REQUEST, data={'error': 'Amount has not changed'})
 
-            order.support_recalculate(serializer_data['amount'])
+            if order.status.name == "Completed":
+                order.open_recalc_arbitrage(serializer_data['amount'])
+            else:
+                order.support_recalculate(serializer_data['amount'])
 
         elif hasattr(request.user, 'trader'):
             order = InOrder.objects.get(id=id)
@@ -695,42 +864,16 @@ class InOrderViewset(viewsets.ModelViewSet):
 
         return Response(status=status.HTTP_200_OK, data={'error': f'Status code: {status_code}'})
 
-    @action(detail=False, methods=['GET'], permission_classes=[TraderPermission | SupportPermission], url_path='export')
+    @action(detail=False, methods=['GET'], permission_classes=[IsAuthenticated], url_path='export')
     def export_orders(self, request):
-        if hasattr(request.user, 'trader'):
-            trader: Trader = request.user.trader
+        queryset = self.filter_queryset(self.get_queryset())
+        status_filter = (request.query_params.get('status__name__in') or '').strip()
+        status_names = [s.strip() for s in status_filter.split(',') if s.strip()]
+        if status_names and 'Cannot process' not in status_names:
+            queryset = queryset.exclude(status__name="Cannot process")
 
-            queryset = InOrder.objects.filter(payment_details__group__trader=trader)
-
-        elif hasattr(request.user, 'supportmember'):
-            support_member = request.user.supportmember
-
-            if support_member.is_head:
-                queryset = InOrder.objects.all()
-            else:
-                merchants = support_member.controlled_merchants.all()
-                teams = support_member.controlled_teams.all()
-
-                query = Q()
-                if teams.exists():
-                    query &= Q(payment_details__group__trader__team__in=teams)
-                if merchants.exists():
-                    query &= Q(solution__merchant__in=merchants)
-
-                queryset = InOrder.objects.filter(query) if query else OutOrder.objects.none()
-
-        else:
-
-            queryset = InOrder.objects.none()
-
-        now = timezone.now()
-
-        start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        start_of_previous_day = start_of_today - timedelta(days=1)
-
-        # queryset = queryset.filter(creation_date__gte=start_of_previous_day, creation_date__lt=start_of_today)
-
-        return orders_excel_http_response(queryset, filename_prefix="orders_in")
+        for_merchant = hasattr(request.user, 'merchant') or hasattr(request.user, 'submerchant')
+        return orders_excel_http_response(queryset, filename_prefix="orders_in", for_merchant=for_merchant)
 
     @action(detail=False, methods=['GET'], permission_classes=[TraderPermission], url_path='reasons')
     def get_reasons(self, request):
@@ -739,10 +882,19 @@ class InOrderViewset(viewsets.ModelViewSet):
 
 
 class OutOrderFilter(django_filters.FilterSet):
+    payment_system__name__in = CharInFilter(field_name='solution__payment_system__name')
+    currency__symbol__in = CharInFilter(field_name='solution__payment_system__currency__symbol')
+    traffic_type__name__in = CharInFilter(field_name='solution__traffic__name')
+    trader__user__username__in = CharInFilter(field_name='payment_details__group__trader__user__username')
+    trader__team__name__in = CharInFilter(field_name='payment_details__group__trader__team__name')
+    merchant__user__username__in = CharInFilter(field_name='solution__merchant__user__username')
+    transaction_id = django_filters.CharFilter(field_name='pay_out__id')
+    customer_id = django_filters.CharFilter(field_name='pay_out__client__client_id')
+    id = django_filters.CharFilter(method=_filter_out_order_id)
+
     class Meta:
         model = OutOrder
         fields = {
-            'id': ['exact'],
             'creation_date': ['range'],
             'first_creation_date': ['range'],
             'payment_details__group__trader__user__username': ['in'],
@@ -786,6 +938,19 @@ class OutOrderViewset(viewsets.ModelViewSet):
 
         if hasattr(self.request.user, 'supportmember'):
             support_member: SupportMember = self.request.user.supportmember
+
+            from usermanagement.scope import is_partner_admin, sees_all
+
+            if sees_all(support_member):
+                return OutOrder.objects.all()
+
+            if is_partner_admin(support_member):
+                query = _partner_order_filter(
+                    support_member,
+                    merchant_field="solution__merchant__in",
+                    team_field="payment_details__group__trader__team__in",
+                )
+                return OutOrder.objects.filter(query) if query is not None else OutOrder.objects.none()
 
             if support_member.is_head:
                 return OutOrder.objects.all()
@@ -1099,42 +1264,18 @@ class OutOrderViewset(viewsets.ModelViewSet):
         data = [{"name": reason[0]} for reason in OutOrder.REJECTION_CHOICES]
         return Response(status=status.HTTP_200_OK, data=data)
 
-    @action(detail=False, methods=['GET'], permission_classes=[TraderPermission | SupportPermission], url_path='export')
+    @action(detail=False, methods=['GET'], permission_classes=[IsAuthenticated], url_path='export')
     def export_orders(self, request):
-        if hasattr(request.user, 'trader'):
-            trader: Trader = request.user.trader
+        queryset = self.filter_queryset(self.get_queryset())
+        queryset = queryset.exclude(status__name__in=["Cannot process", "Failed"])
 
-            queryset = OutOrder.objects.filter(payment_details__group__trader=trader)
-
-        elif hasattr(request.user, 'supportmember'):
-            support_member = request.user.supportmember
-
-            if support_member.is_head:
-                queryset = OutOrder.objects.all()
-            else:
-                merchants = support_member.controlled_merchants.all()
-                teams = support_member.controlled_teams.all()
-
-                query = Q()
-                if teams.exists():
-                    query &= Q(payment_details__group__trader__team__in=teams)
-                if merchants.exists():
-                    query &= Q(solution__merchant__in=merchants)
-
-                queryset = OutOrder.objects.filter(query) if query else OutOrder.objects.none()
-
-        else:
-
-            queryset = OutOrder.objects.none()
-
-        now = timezone.now()
-
-        start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        start_of_previous_day = start_of_today - timedelta(days=1)
-
-        # queryset = queryset.filter(creation_date__gte=start_of_previous_day, creation_date__lt=start_of_today)
-
-        return orders_excel_http_response(queryset, filename_prefix="orders_out")
+        for_merchant = hasattr(request.user, 'merchant') or hasattr(request.user, 'submerchant')
+        return orders_excel_http_response(
+            queryset,
+            filename_prefix="orders_out",
+            for_merchant=for_merchant,
+            payment_fk_id_field='pay_out__id',
+        )
 
 
 class TraderTeamRatesViewset(viewsets.ModelViewSet):
@@ -1147,13 +1288,18 @@ class TraderTeamRatesViewset(viewsets.ModelViewSet):
     search_fields = "__all__"
     ordering_fields = "__all__"
     ordering = ['id']
-    http_method_names = ['get', 'post', 'delete']
+    http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_queryset(self):
         user = self.request.user
+        from usermanagement.scope import is_partner_admin, sees_all
+
         if hasattr(user, 'supportmember'):
-            if user.supportmember.is_head:
+            if sees_all(user.supportmember):
                 return TraderTeamRates.objects.all()
+            if is_partner_admin(user.supportmember):
+                return TraderTeamRates.objects.filter(team__in=user.supportmember.controlled_teams.all())
+            return TraderTeamRates.objects.none()
         elif hasattr(user, 'trader'):
             return TraderTeamRates.objects.filter(team=user.trader.team)
         else:
@@ -1161,6 +1307,13 @@ class TraderTeamRatesViewset(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        from usermanagement.scope import is_partner_admin, partner_owns_team
+
+        member = getattr(request.user, "supportmember", None)
+        if is_partner_admin(member):
+            team = TraderTeam.objects.filter(id=request.data.get("team")).first()
+            if not partner_owns_team(member, team):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This team is outside your pool"})
         serializer = TraderTeamRatesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -1168,4 +1321,31 @@ class TraderTeamRatesViewset(viewsets.ModelViewSet):
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        """Голова саппорта меняет только курс ставки команды (xe+N)."""
+        extra = set(request.data.keys()) - {"xe_markup"}
+        if extra:
+            return Response(
+                {"error": "only xe_markup can be changed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        instance = self.get_object()
+        raw = request.data.get("xe_markup", None)
+        if raw in (None, "", "null"):
+            instance.xe_markup = None
+        else:
+            try:
+                value = Decimal(str(raw))
+            except (InvalidOperation, TypeError, ValueError):
+                return Response({"xe_markup": "must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+            if value < Decimal("0.5") or value > Decimal("2"):
+                return Response(
+                    {"xe_markup": "must be between 0.5 and 2"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            instance.xe_markup = value
+        instance.save(update_fields=["xe_markup"])
+        return Response(TraderTeamRatesSerializer(instance).data)
 

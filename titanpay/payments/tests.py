@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from decimal import Decimal
+from unittest.mock import patch
 from rest_framework.authtoken.models import Token
 from django.test import TestCase, Client
 from django.contrib.auth.models import User
@@ -82,7 +83,8 @@ class TestHeadSupCreations(TestCase):
 
         request = self.client.post(url, data, format='json')
 
-    def test_create_merchant(self):
+    @patch('usermanagement.serializers.generate_address', return_value='0xgeneratedaddress')
+    def test_create_merchant(self, _mock_generate_address):
         url = '/api/v1/auth/register-merchant/'
         data = {
             "username": "username",
@@ -90,9 +92,9 @@ class TestHeadSupCreations(TestCase):
             "password": "password11!Q",
             "password2": "password11!Q",
             "email": "email@mail.ru",
-            "address": "0x00400440"
         }
-        request = self.client.post(url, data, format='json')
+        request = self.client.post(url, data, content_type='application/json')
+        self.assertEqual(request.status_code, 201, request.content)
 
 
 class TestHeadSupOrders(TestCase):
@@ -159,7 +161,6 @@ class TestHeadSupOrders(TestCase):
             "password": "password11!Q",
             "password2": "password11!Q",
             "email": "merchant@mail.ru",
-            "address": "0x00400440"
         }
         request = self.client.post(url, data, format='json')
 

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070a14">
+  <title>1win — оплата ПСБ (demo)</title>
+  <style>
+    :root {
+      --bg: #070a14; --panel-2: #0c1322; --text: #f3f6fb; --muted: #8fa0b8;
+      --accent: #4f8cff; --accent-2: #7ab8ff; --warn: #f5c451;
+      --warn-bg: rgba(245, 196, 81, .08); --warn-border: rgba(245, 196, 81, .28);
+      --border: rgba(255,255,255,.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--text);
+      font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(120% 70% at 50% -15%, #1a2b55 0%, transparent 55%),
+        linear-gradient(180deg, #0b1220 0%, var(--bg) 48%, #05070f 100%);
+      min-height: 100vh; min-height: 100dvh;
+    }
+    .page {
+      width: min(430px, 100%); min-height: 100vh; min-height: 100dvh; margin: 0 auto;
+      padding: calc(env(safe-area-inset-top) + 14px) 20px calc(env(safe-area-inset-bottom) + 18px);
+      display: flex; flex-direction: column;
+    }
+    .top { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin-bottom: 18px; }
+    .brand { text-align: center; font-weight: 800; font-size: 1.35rem; }
+    .brand .one { color: #3b82f6; }
+    .amount-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .amount { display: flex; align-items: center; gap: 8px; font-size: 2rem; font-weight: 750; }
+    .timer {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px;
+      background: rgba(74, 130, 255, .12); color: var(--accent-2); font-weight: 700;
+    }
+    .banner {
+      display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; margin-bottom: 14px;
+      background: var(--warn-bg); border: 1px solid var(--warn-border); color: #f7e7b2; font-size: .92rem;
+    }
+    .banner strong { color: var(--warn); }
+    .card {
+      background: linear-gradient(180deg, #121b2d 0%, #0e1626 100%);
+      border: 1px solid var(--border); border-radius: 18px; padding: 16px;
+    }
+    .step { display: grid; grid-template-columns: 22px 1fr; gap: 10px; margin-bottom: 12px; line-height: 1.4; }
+    .step-n {
+      width: 22px; height: 22px; border-radius: 999px; background: rgba(79,140,255,.15);
+      color: var(--accent-2); display: grid; place-items: center; font-size: .78rem; font-weight: 700;
+    }
+    .field {
+      display: grid; grid-template-columns: 40px 1fr 32px; gap: 10px; align-items: center;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-top: 10px;
+    }
+    .field-icon { width: 40px; height: 40px; border-radius: 12px; background: #182338; display: grid; place-items: center; color: var(--accent-2); }
+    .field-icon.op { background: #f5c451; color: #1a1200; font-weight: 800; font-size: 12px; }
+    .field label { display: block; color: var(--muted); font-size: .75rem; }
+    .spacer { flex: 1; min-height: 24px; }
+    .pay {
+      display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+      border: 0; border-radius: 16px; padding: 16px; color: #fff; font: inherit; font-weight: 750;
+      text-decoration: none; background: linear-gradient(90deg, #ff6a3d 0%, #7b5cff 48%, #ff4d8d 100%);
+    }
+    .psb-badge { background: rgba(255,255,255,.12); border-radius: 8px; padding: 4px 8px; font-size: .85rem; font-weight: 800; }
+    .psb-badge span:first-child { color: #ff5402; }
+    .meta {
+      margin-top: 12px; padding: 12px; border-radius: 12px; background: #0b1220;
+      border: 1px solid var(--border); font-size: .75rem; color: var(--muted); word-break: break-all;
+    }
+    .meta code { color: var(--accent-2); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <span></span>
+      <div class="brand"><span class="one">1</span>win</div>
+      <span></span>
+    </div>
+    <div class="amount-row">
+      <div class="amount">500 ₽</div>
+      <div class="timer">⏱ 8:00</div>
+    </div>
+    <div class="banner">
+      <span>ⓘ</span>
+      <div>Оплатите одним переводом ровно <strong>500 ₽</strong></div>
+    </div>
+    <div class="card">
+      <div class="step"><div class="step-n">1</div><div>В приложении <b>ПСБ</b> выберите <b>Платежи</b> → <b>За рубеж</b></div></div>
+      <div class="step"><div class="step-n">2</div><div><b>Таджикистан</b> 🇹🇯 → <b>Мобильная связь</b></div></div>
+      <div class="field">
+        <div class="field-icon">☎</div>
+        <div><label>Телефон получателя</label><strong>+992 91 851 8283</strong></div>
+        <span></span>
+      </div>
+      <div class="field">
+        <div class="field-icon op">BM</div>
+        <div><label>Оператор</label><strong>Вавилон Мобайл</strong></div>
+        <span></span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <a class="pay" id="pay" href="psbmobile://auth/operations?code=25835&1=918518283&2=500">
+      <span>Оплатить</span>
+      <span class="psb-badge"><span>ПС</span><span>Б</span></span>
+      <span>↗</span>
+    </a>
+    <div class="meta">
+      <div><b>Android:</b> <code id="and"></code></div>
+      <div style="margin-top:8px"><b>iOS #1:</b> <code id="ios"></code></div>
+    </div>
+  </div>
+  <script>
+    const android = "psbmobile://auth/operations?code=25835&1=918518283&2=500";
+    const ios = "com.dvoe.teaceremony://auth/operations?code=25835&1=918518283&2=500";
+    document.getElementById("and").textContent = android;
+    document.getElementById("ios").textContent = ios;
+    const isAndroid = /android/i.test(navigator.userAgent);
+    document.getElementById("pay").href = isAndroid ? android : ios;
+  </script>
+</body>
+</html>

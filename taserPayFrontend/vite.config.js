@@ -43,7 +43,7 @@ export default ({ mode }) => {
         layoutsDirs: './src/layouts/',
       }),
       Components ({
-        dirs: [ 'src/@core/components', 'src/views/demos' ],
+        dirs: [ 'src/@core/components', 'src/views/demos', 'src/components/ui', 'src/components/account', 'src/components/ap' ],
         dts: true,
       }),
       AutoImport ({
@@ -65,8 +65,9 @@ export default ({ mode }) => {
       obfuscator({
         global: true,
         options: {
-          debugProtection: true,
-          deadCodeInjectionThreshold: 10,
+          // debugProtection / deadCodeInjection вешают 4GB VPS на rendering chunks.
+          debugProtection: false,
+          deadCodeInjection: false,
           stringArray: true,
         },
       }),

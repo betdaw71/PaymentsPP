@@ -15,11 +15,7 @@ const snackbar = ref ({
   message: 'Permission denied!',
 })
 
-const teamData = ref ({
-  "team_id": "undefined",
-  "traders": [],
-  "senior_traders": [],
-})
+const teamData = ref ([])
 
 const userData = ref ({
   id: "",
@@ -130,7 +126,16 @@ const editRates = team => {
               @click="updateTeam"
             />
           </VCardTitle>
+          <VAlert
+            v-if="!teamData.length"
+            type="info"
+            variant="tonal"
+            class="ma-4"
+          >
+            {{ $t('team_pool_empty') }}
+          </VAlert>
           <VTabs
+            v-else
             v-model="tab_settings.tab"
             show-arrows
           >
@@ -318,6 +323,7 @@ const editRates = team => {
     <EditTraderDialog
       v-model:is-dialog-visible="isEditTraderDialogVisible"
       :user-data="userData"
+      @submit="updateTeam"
     />
     <EditRatesDialog
       v-model:is-dialog-visible="isEditDialogVisible"

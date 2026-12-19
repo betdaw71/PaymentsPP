@@ -102,8 +102,10 @@ def get_filters_inorder(request, *args, **kwargs):
         payment_systems = PaymentSystem.objects.filter(currency__in=currencies).distinct()
         data["payment_system"] = [{"name": ps.name} for ps in payment_systems]
 
-        if user.supportmember.is_head:
-            merchants = Merchant.objects.all()
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        if sees_all(user.supportmember) or is_partner_admin(user.supportmember):
+            merchants = Merchant.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_merchants.all()
             data["merchants"] = [{"name": merch.user.username} for merch in merchants]
 
     return Response(status=status.HTTP_200_OK, data=data)
@@ -155,8 +157,10 @@ def get_filters_outorder(request, *args, **kwargs):
         payment_systems = PaymentSystem.objects.filter(currency__in=currencies).distinct()
         data["payment_system"] = [{"name": ps.name} for ps in payment_systems]
 
-        if user.supportmember.is_head:
-            merchants = Merchant.objects.all()
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        if sees_all(user.supportmember) or is_partner_admin(user.supportmember):
+            merchants = Merchant.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_merchants.all()
             data["merchants"] = [{"name": merch.user.username} for merch in merchants]
 
     return Response(status=status.HTTP_200_OK, data=data)
@@ -249,10 +253,12 @@ def get_solutions(request, *args, **kwargs):
     if not hasattr(user, 'supportmember'):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not from support!'})
 
-    if not user.supportmember.is_head:
+    from usermanagement.scope import is_partner_admin, sees_all
+
+    if not sees_all(user.supportmember) and not is_partner_admin(user.supportmember):
         return Response(status=status.HTTP_403_FORBIDDEN, data={'error': 'You are not head of support!'})
     data = []
-    teams = TraderTeam.objects.all()
+    teams = TraderTeam.objects.all() if sees_all(user.supportmember) else user.supportmember.controlled_teams.all()
     for team in teams:
         fee_objs = TraderTeamRates.objects.filter(team=team)
         fees = TraderTeamRatesSerializer(fee_objs, many=True)

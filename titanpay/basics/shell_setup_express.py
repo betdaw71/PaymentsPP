@@ -1,0 +1,302 @@
+"""Кабинет мерчанта Express и контракт обменника.
+
+Express ходит на https://api.avapay.net :
+  GET  /api/v1/payment_settings/
+  POST /api/v1/exchange/
+  GET  /api/v1/exchange/<id>/
+  POST /api/v1/exchange/<id>/cancel/
+  POST /api/v1/exchange/<id>/upload-receipt/
+  GET  /api/v1/balance/
+  POST /api/v1/balance/withdrawal/
+  GET  /api/v1/balance/withdrawal/
+
+Заголовок: Authorization: Bearer <токен>
+Вебхук к ним: тело как Python json.dumps, заголовок SIGN.
+
+Методы Ozon / TBank идут на PiPay (payment_system Ozon|TBank + cross_border_currency).
+Сначала поднимите шоп: shell_setup_pipay.py с APPLY=1.
+
+  docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_express.py
+"""
+from __future__ import annotations
+
+import datetime
+import os
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.db import transaction
+
+from basics.models import Balance, Currency, Language, PaymentSystem, TrafficType
+from basics.shell_merchant_solution import ensure_merchant_solution
+from merchant.models import Merchant
+from payments.integrations.express.models import ExpressIntegrationConfig, ExpressMethod
+from trade.models import Address
+
+MERCHANT_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express")
+DEFAULT_PASSWORD = os.environ.get("EXPRESS_MERCHANT_PASSWORD", "Express_Merchant_2026!")
+BEARER = os.environ.get("EXPRESS_BEARER_TOKEN", "OhivSjzJNObuq7bqCM-CmkUfbYHKZOsYneeXq_rc3aw")
+SIGN_SECRET = os.environ.get("EXPRESS_WEBHOOK_SECRET", "93af69d585508456d51e3fef478acf38a3ef34f63ce468885a140c71ce1f2012")
+
+# Express merchant rates (also MerchantSolution.mdr_in).
+EXPRESS_MDR = {
+    "TBank": Decimal("11.5"),
+    "Ozon": Decimal("13"),
+    "PSB": Decimal("11"),
+}
+
+METHODS = (
+    {
+        "code": "rub-card",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_CARD,
+        "payment_system_name": "C2C",
+        "cross_border_currency": "",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": Decimal("8"),
+    },
+    {
+        "code": "rub-sbp",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_SBP,
+        "payment_system_name": "SBP",
+        "cross_border_currency": "",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": Decimal("8"),
+    },
+    {
+        "code": "rub-ozon",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Ozon",
+        "cross_border_currency": "UZS",
+        "min_amount": Decimal("100"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["Ozon"],
+    },
+    {
+        "code": "rub-tbank",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "TBank",
+        "cross_border_currency": "UZS",
+        "min_amount": Decimal("100"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["TBank"],
+    },
+    {
+        "code": "rub-transgran-tjs",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Ozon",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("100"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["Ozon"],
+    },
+    {
+        "code": "rub-psb",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "PSB",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("1000"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["PSB"],
+    },
+)
+
+PIPAY_PS_NAMES = ("Ozon", "TBank")
+HUMAN_PS_NAMES = ("PSB",)
+PS_FIELDS = {
+    "phone": {"regex": r"^.+$", "pattern": "phone"},
+    "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
+    "owner": {"regex": r"^.+$", "pattern": "holder"},
+    "bank": {"regex": r"^.+$", "pattern": "bank"},
+    "payment_form_url": {"regex": r"^https?://.+$", "pattern": "url"},
+}
+
+
+def _deposit_address(username: str) -> str:
+    try:
+        from basics.utils import generate_address
+
+        address = generate_address()
+        if address:
+            return address
+    except Exception as exc:
+        print(f"  ! crypto service unavailable ({exc}); placeholder address")
+    return f"express_{username}"
+
+
+def _ensure_ps(currency: Currency, name: str) -> PaymentSystem:
+    ps = PaymentSystem.objects.filter(name=name, currency=currency).first()
+    defaults = {
+        "usdt_exchange_rate": Decimal("100"),
+        "expired_time_in": datetime.timedelta(minutes=15),
+        "arbitrage_time_in": datetime.timedelta(minutes=30),
+        "auto_close_amount": Decimal("-1"),
+        "expired_time_out": datetime.timedelta(minutes=15),
+        "confirm_time_out": datetime.timedelta(minutes=15),
+        "constrain_time_out": datetime.timedelta(hours=4),
+        "in_on": True,
+        "out_on": False,
+        "sbp_compatible": True,
+        "required_fields": PS_FIELDS,
+    }
+    if ps is None:
+        ps = PaymentSystem.objects.create(name=name, currency=currency, **defaults)
+        print(f"  + PaymentSystem {name}")
+        return ps
+    ps.in_on = True
+    ps.required_fields = PS_FIELDS
+    ps.save(update_fields=["in_on", "required_fields"])
+    print(f"  ~ PaymentSystem {name}")
+    return ps
+
+
+def _wire_solutions(merchant: Merchant) -> None:
+    """Ozon/TBank → PiPay; PSB → human trader mnotka (shell_setup_mnotka_psb.py)."""
+    from payments.pipay_client import pipay_trader_username
+
+    traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
+    currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+    default_limits = {
+        "min_limit_in": Decimal("1000"),
+        "max_limit_in": Decimal("150000"),
+        "min_limit_out": Decimal("1000"),
+        "max_limit_out": Decimal("150000"),
+    }
+    # Ozon / TBank: Express min 100 RUB.
+    pipay_limits = {
+        "min_limit_in": Decimal("100"),
+        "max_limit_in": Decimal("150000"),
+        "min_limit_out": Decimal("100"),
+        "max_limit_out": Decimal("150000"),
+    }
+    for name in (*PIPAY_PS_NAMES, *HUMAN_PS_NAMES):
+        ps = _ensure_ps(currency, name)
+        rate = EXPRESS_MDR[name]
+        limits = pipay_limits if name in PIPAY_PS_NAMES else default_limits
+        ensure_merchant_solution(
+            merchant,
+            ps,
+            traffic,
+            overwrite_limits=True,
+            overwrite_mdr=True,
+            limits=limits,
+            mdr_in=rate,
+            mdr_out=rate,
+        )
+        print(f"  ~ Express MDR {name} {rate}% min_in={limits['min_limit_in']}")
+    trader_name = pipay_trader_username()
+    from basics.models import Trader
+
+    if Trader.objects.filter(user__username=trader_name).exists():
+        print(f"  ~ PiPay trader {trader_name} present — Ozon/TBank go through the shop")
+    else:
+        print(f"  ! PiPay trader {trader_name} missing — run shell_setup_pipay.py with APPLY=1")
+    if Trader.objects.filter(user__username="mnotka").exists():
+        print("  ~ trader mnotka present — PSB cascade is human-only")
+    else:
+        print("  ! trader mnotka missing — run shell_setup_mnotka_psb.py with APPLY=1")
+
+
+@transaction.atomic
+def run(password: str = DEFAULT_PASSWORD) -> dict:
+    print("=" * 60)
+    print("Express — exchanger API")
+    print("=" * 60)
+    language, _ = Language.objects.get_or_create(name="English")
+    user, created = User.objects.get_or_create(
+        username=MERCHANT_USERNAME,
+        defaults={"email": f"{MERCHANT_USERNAME}@merchant.local", "first_name": "Express"},
+    )
+    if created:
+        user.set_password(password)
+        user.save()
+        print(f"  + user {MERCHANT_USERNAME}")
+    else:
+        print(f"  ~ user {MERCHANT_USERNAME}")
+
+    if hasattr(user, "merchant"):
+        merchant = user.merchant
+        print(f"  ~ merchant {merchant.id}")
+    else:
+        balance = Balance.objects.create(type=0, amount=Decimal("0"))
+        frozen = Balance.objects.create(type=1, amount=Decimal("0"))
+        merchant = Merchant.objects.create(
+            user=user,
+            language=language,
+            balance=balance,
+            frozen_balance=frozen,
+            telegram="@express",
+            phone="+79000000002",
+        )
+        Address.objects.create(balance=balance, address_public=_deposit_address(MERCHANT_USERNAME))
+        print(f"  + merchant {merchant.id}")
+
+    config = ExpressIntegrationConfig.objects.filter(merchant=merchant).first()
+    if config is None:
+        config = ExpressIntegrationConfig.objects.create(
+            merchant=merchant,
+            bearer_token=BEARER,
+            webhook_secret=SIGN_SECRET,
+            active=True,
+        )
+        print("  + express credentials")
+    else:
+        config.bearer_token = BEARER
+        config.webhook_secret = SIGN_SECRET
+        config.active = True
+        config.save(update_fields=["bearer_token", "webhook_secret", "active", "updated_at"])
+        print("  ~ express credentials refreshed")
+
+    _wire_solutions(merchant)
+
+    # Live USDT/RUB (Rapira → ABCEX) for commission / net_usdt; fallback 100.
+    usdt_rate = Decimal("100")
+    try:
+        from payments.grx_client import fetch_rapira_usdt_rub
+
+        live = fetch_rapira_usdt_rub()
+        if live is not None and live > 0:
+            usdt_rate = live
+            print(f"  ~ USDT/RUB red top {usdt_rate}")
+        else:
+            print("  ! USDT/RUB unavailable — ExpressMethod.usdt_rate=100")
+    except Exception as exc:
+        print(f"  ! USDT/RUB fetch failed ({exc}) — usdt_rate=100")
+
+    for row in METHODS:
+        method, made = ExpressMethod.objects.update_or_create(
+            config=config,
+            code=row["code"],
+            defaults={**row, "usdt_rate": usdt_rate, "receipt_required": False, "active": True},
+        )
+        geo = method.cross_border_currency or "-"
+        print(
+            f"  {'+' if made else '~'} method {method.code} "
+            f"ps={method.payment_system_name or '-'} geo={geo} fee {method.total_fee}% rate {method.usdt_rate}"
+        )
+
+    print("\nАдрес API")
+    print("  https://api.avapay.net")
+    print("Токен (Bearer)")
+    print(f"  {config.bearer_token}")
+    print("Секрет подписи")
+    print(f"  {config.webhook_secret}")
+    print("Отмена заявки: включена")
+    print("Подпись вебхука: Заголовок SIGN")
+    print(
+        "Methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
+        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 11% → mnotka)"
+    )
+    print(f"Логин кабинета: {MERCHANT_USERNAME}")
+    print(f"Пароль кабинета: {password}")
+    return {"merchant_id": str(merchant.id), "bearer_token": config.bearer_token}
+
+
+run()

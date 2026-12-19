@@ -4,7 +4,9 @@ import { useAuthStore } from "@/stores/useAuthStore"
 import { requiredValidator } from "@validators"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 import EditMerchantDialog from "@/views/user/headsupport/manage/EditMerchantDialog.vue"
+import PaymentPageDesignSelect from "@/components/PaymentPageDesignSelect.vue"
 
+const { t } = useI18n ()
 const authStore = useAuthStore ()
 const baseStore = useBaseStore ()
 const merchantStore = useMerchantStore ()
@@ -18,6 +20,56 @@ const snackbar = ref ({
 
 const usersData = ref ([])
 const editData = ref ({})
+const defaultDesign = ref ('auto')
+const defaultDesignItems = ref ([
+  { value: 'auto', title: 'Авто (по методу)' },
+  { value: 'classic', title: 'AvaPay' },
+  { value: 'melbet', title: 'Melbet' },
+  { value: 'pipay', title: 'PiPay / Ozon' },
+  { value: 'psb', title: 'PSB dark' },
+])
+const previewBase = ref ('')
+const savingDefault = ref (false)
+
+const loadPageDefaults = () => {
+  merchantStore.getPageDefaults ().then (
+    response => {
+      if (response.error)
+        return
+      defaultDesign.value = response.data.payment_page_design || 'auto'
+      if (Array.isArray (response.data.designs) && response.data.designs.length)
+        defaultDesignItems.value = response.data.designs
+      if (response.data.preview_base)
+        previewBase.value = response.data.preview_base
+    },
+  )
+}
+
+const savePageDefaults = () => {
+  savingDefault.value = true
+  merchantStore.updatePageDefaults ({ payment_page_design: defaultDesign.value }).then (
+    response => {
+      savingDefault.value = false
+      if (response.error)
+        throw response.error
+      defaultDesign.value = response.data.payment_page_design || defaultDesign.value
+      snackbar.value = {
+        enabled: true,
+        type: 'success',
+        message: t ('merchant_edit_dialog.success'),
+      }
+    },
+  ).catch (
+    error => {
+      savingDefault.value = false
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error?.error || error?.message || error,
+      }
+    },
+  )
+}
 
 const updateUsers = () => {
   merchantStore.getMerchantFees ({}).then (
@@ -49,6 +101,7 @@ const updateUsers = () => {
 onMounted (
   () => {
     updateUsers ()
+    loadPageDefaults ()
   },
 )
 
@@ -86,6 +139,43 @@ const editUser = user => {
               @click="updateUsers"
             />
           </VCardTitle>
+          <VCol cols="12">
+            <VCard class="ma-2">
+              <VCardTitle>{{ $t('payment_page_design_default') }}</VCardTitle>
+              <VCardText>
+                <p class="text-sm text-medium-emphasis mb-4">
+                  {{ $t('payment_page_design_default_hint') }}
+                </p>
+                <VRow>
+                  <VCol
+                    cols="12"
+                    md="6"
+                  >
+                    <PaymentPageDesignSelect
+                      v-model="defaultDesign"
+                      :items="defaultDesignItems"
+                      :label="$t('payment_page_design')"
+                      :preview-base="previewBase"
+                    />
+                  </VCol>
+                  <VCol
+                    cols="12"
+                    md="6"
+                    class="d-flex align-end"
+                  >
+                    <VBtn
+                      color="primary"
+                      :loading="savingDefault"
+                      class="mb-2"
+                      @click="savePageDefaults"
+                    >
+                      {{ $t('save_page_settings') }}
+                    </VBtn>
+                  </VCol>
+                </VRow>
+              </VCardText>
+            </VCard>
+          </VCol>
           <VCol cols="12">
             <VCard>
               <VCardText>
@@ -133,6 +223,8 @@ const editUser = user => {
     <EditMerchantDialog
       v-model:is-dialog-visible="isEditDialogVisible"
       :data="editData"
+      :preview-base="previewBase"
+      :fallback-design="defaultDesign"
       @update="updateUsers"
     />
   </div>

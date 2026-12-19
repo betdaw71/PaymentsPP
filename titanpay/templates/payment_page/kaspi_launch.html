@@ -148,6 +148,9 @@
     document.getElementById("btn-open-primary").onclick = () => openCandidate(pickAutoCandidate());
 
     renderCandidates();
+    {% if preview %}
+    setStatus(t("Предпросмотр — deeplink не открываем автоматически", "Предпросмотр — deeplink не открываем автоматически"));
+    {% else %}
     copyAll().then(() => {
       const primary = pickAutoCandidate();
       if (primary) {
@@ -157,6 +160,7 @@
         setStatus(t("Deeplink жоқ — деректерді қолмен енгізіңіз", "Нет deeplink — введите данные вручную"));
       }
     });
+    {% endif %}
   </script>
 </body>
 </html>

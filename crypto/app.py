@@ -8,7 +8,7 @@ from fastapi import FastAPI
 setup_db()
 
 app = FastAPI()
-FEE_VALUE = Decimal(os.getenv('FEE_VALUE'))
+FEE_VALUE = Decimal((os.getenv('FEE_VALUE') or '0').strip() or '0')
 
 
 @app.post("/deposits/")
@@ -25,3 +25,9 @@ async def deps():
 async def create_addr():
     address = create_address()
     return {"address": address}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8082)

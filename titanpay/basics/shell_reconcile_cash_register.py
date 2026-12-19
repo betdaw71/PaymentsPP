@@ -1,5 +1,5 @@
 """
-Трёхсторонняя сверка кассы: TitanPay + ExpayOne + Protocol.
+Трёхсторонняя сверка кассы: AvaPay + ExpayOne + Protocol.
 
   python3 basics/shell_reconcile_cash_register.py
 
@@ -290,7 +290,7 @@ def run(
         plat_p, exp_p, prot_p = plat, exp, prot
 
     print("=" * 72)
-    print("СВЕРКА КАССЫ: TitanPay + ExpayOne + Protocol")
+    print("СВЕРКА КАССЫ: AvaPay + ExpayOne + Protocol")
     print("=" * 72)
     print(f"  Platform:  {len(plat)} rows | { _date_range(plat)}")
     print(f"  ExpayOne:  {len(exp)} rows | {_date_range(exp)}")
