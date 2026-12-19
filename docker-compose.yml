@@ -115,6 +115,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./promo:/usr/share/nginx/html:ro
+      - ./promo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - project_network
     labels:
@@ -130,6 +131,18 @@ services:
       - "traefik.http.routers.promo-http.middlewares=promo-redirect@docker"
       - "traefik.http.middlewares.promo-redirect.redirectscheme.scheme=https"
       - "traefik.http.middlewares.promo-redirect.redirectscheme.permanent=true"
+      # Public landing on the cabinet host. Higher priority than the SPA so /promo
+      # never falls through to the platform frontend, login, or cabinet chrome.
+      - "traefik.http.routers.promo-path-cc.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc.entrypoints=websecure"
+      - "traefik.http.routers.promo-path-cc.tls=true"
+      - "traefik.http.routers.promo-path-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.promo-path-cc.priority=170"
+      - "traefik.http.routers.promo-path-cc.service=promo"
+      - "traefik.http.routers.promo-path-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc-http.entrypoints=web"
+      - "traefik.http.routers.promo-path-cc-http.priority=170"
+      - "traefik.http.routers.promo-path-cc-http.middlewares=promo-redirect@docker"
 
   db:
     image: postgres:15
