@@ -189,6 +189,10 @@ class PaymentDetailsGroup(models.Model):
     auto_live = models.DateTimeField(default=five_minutes_ago, editable=True)
 
     work_type = models.CharField(max_length=24, default='by_card', choices=WORK_TYPE_CHOICES, null=True, blank=True)
+    # PSB / Uralsib / Gazprombank / Ozon: трансгран, гео и банк задаются на группе.
+    transgran = models.BooleanField(default=False)
+    transgran_geo = models.CharField(max_length=8, blank=True, default="")
+    bank_name = models.CharField(max_length=128, blank=True, null=True, default=None)
 
     def update_balance(self):
         self.amount = PaymentDetails.objects.filter(group=self, status=1).aggregate(Sum('amount'))['amount__sum']
@@ -229,8 +233,9 @@ class PaymentDetails(models.Model):
     # ELQR / QRKGS: URL фото QR (media/S3) или строка — на платёжной странице.
     qr_payload = models.TextField(blank=True, null=True, default=None)
     # Банк получателя для local KGS phone/card (и опционально QR).
+    # Для трансграна банк группы копируется сюда при сохранении реквизита.
     bank_name = models.CharField(max_length=128, blank=True, null=True, default=None)
-    # PSB / Uralsib / Gazprombank / Ozon: реквизит трансграна на конкретное гео.
+    # Копия настроек трансграна группы: уникальность и старые выборки смотрят на реквизит.
     transgran = models.BooleanField(default=False)
     transgran_geo = models.CharField(max_length=8, blank=True, default="")
     deposit_number = models.CharField(max_length=20, validators=[sber_deposit_number_validator])
@@ -244,13 +249,23 @@ class PaymentDetails(models.Model):
             ),
             UniqueConstraint(
                 fields=['phone'],
-                condition=Q(status=1),
+                condition=Q(status=1, transgran=False),
                 name='unique_active_phone'
             ),
             UniqueConstraint(
                 fields=['card_number'],
-                condition=Q(status=1),
+                condition=Q(status=1, transgran=False),
                 name='unique_active_card_number'
+            ),
+            UniqueConstraint(
+                fields=['group', 'phone'],
+                condition=Q(status=1, transgran=True),
+                name='unique_active_transgran_phone_per_group'
+            ),
+            UniqueConstraint(
+                fields=['group', 'card_number'],
+                condition=Q(status=1, transgran=True),
+                name='unique_active_transgran_card_per_group'
             )
         ]
 

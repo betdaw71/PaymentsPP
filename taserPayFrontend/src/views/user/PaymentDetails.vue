@@ -204,7 +204,7 @@ const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
           cols="12"
         >
           <template
-            v-if="fieldShown(field, field_type) && ((field_type?.unique && props.id === 0 && props.workType === 'by_card') || !field_type?.unique) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
+            v-if="fieldShown(field, field_type) && ((!field_type?.unique) || !localDetail.id || (props.id === 0 && props.workType === 'by_card')) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
           >
             <div v-if="field_type?.type === 'image'">
               <VFileInput

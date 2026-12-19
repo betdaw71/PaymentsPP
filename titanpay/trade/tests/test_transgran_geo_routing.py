@@ -91,6 +91,22 @@ class TransgranGeoRoutingTest(TestCase):
         )
         return detail if ok else None
 
+    def test_group_geo_routes_even_when_detail_geo_is_blank(self):
+        group = self._group(self.psb, "PSB GROUP")
+        group.transgran = True
+        group.transgran_geo = "TJS"
+        group.bank_name = "Vasl Bank"
+        group.save(update_fields=["transgran", "transgran_geo", "bank_name"])
+        detail = self._detail(
+            group,
+            phone="+992901110010",
+            deposit="10000000000000000010",
+        )
+        picked = self._pick(self.psb, "TJS")
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked.id, detail.id)
+        self.assertIsNone(self._pick(self.psb, "UZS"))
+
     def test_psb_tjs_picks_tjs_requisite_not_uzs(self):
         group = self._group(self.psb, "PSB OWNER")
         tjs = self._detail(

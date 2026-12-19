@@ -276,6 +276,10 @@ def _pd_bank_for_client(instance) -> str | None:
     custom = (getattr(instance, "bank_name", None) or "").strip()
     if custom:
         return custom
+    group = getattr(instance, "group", None)
+    group_bank = (getattr(group, "bank_name", None) or "").strip() if group is not None else ""
+    if group_bank:
+        return group_bank
     return translate_bank(instance.group.payment_system.name)
 
 

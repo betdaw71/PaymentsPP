@@ -73,28 +73,18 @@ def banks_for_geo(geo: str) -> list[str]:
 
 
 def requisite_form_fields() -> dict:
-    """Схема полей кабинета: переключатель, гео и банк видны вместе с картой и телефоном."""
+    """Реквизит группы: карта и телефон. Трансгран, гео и банк задаются на группе."""
     return {
         "card_number": {"type": "number", "unique": False, "cash": False},
-        "phone": {"type": "text", "unique": True, "cash": False},
-        "transgran": {"type": "bool", "unique": False, "cash": False},
-        "transgran_geo": {
-            "type": "select",
-            "unique": False,
-            "cash": False,
-            "options": list(GEO_OPTIONS),
-            "show_if": {"transgran": True},
-        },
-        "bank_name": {
-            "type": "select",
-            "unique": False,
-            "cash": False,
-            "options": [],
-            "options_from": "transgran_geo",
-            "options_by": {geo: list(banks) for geo, banks in BANKS_BY_GEO.items()},
-            "show_if": {"transgran": True},
-            "show_if_filled": True,
-        },
+        # unique=False: кабинет показывает телефон на каждом реквизите, не только на первом.
+        "phone": {"type": "text", "unique": False, "cash": False},
+    }
+
+
+def group_form_schema() -> dict:
+    return {
+        "geo_options": list(GEO_OPTIONS),
+        "banks_by_geo": {geo: list(banks) for geo, banks in BANKS_BY_GEO.items()},
     }
 
 
@@ -109,7 +99,7 @@ def _truthy(value) -> bool:
 
 
 def apply_transgran_fields(data: dict, ps_name: str | None) -> dict:
-    """Нормализует флаги трансграна. Для чужих PS поля сбрасываются."""
+    """Реквизит трансгран-метода: карта или телефон. Гео и банк приходят с группы."""
     from rest_framework.exceptions import ValidationError
 
     if not is_transgran_requisite_ps(ps_name):
@@ -117,11 +107,31 @@ def apply_transgran_fields(data: dict, ps_name: str | None) -> dict:
         data.pop("transgran_geo", None)
         return data
 
+    data.pop("transgran", None)
+    data.pop("transgran_geo", None)
+    has_card = bool(data.get("card_number"))
+    has_phone = bool(data.get("phone"))
+    if not has_card and not has_phone:
+        raise ValidationError({"details": ["Укажите карту или телефон реквизита."]})
+    return data
+
+
+def apply_group_transgran_fields(data: dict, ps_name: str | None) -> dict:
+    """Нормализует трансгран, гео и банк группы."""
+    from rest_framework.exceptions import ValidationError
+
+    if not is_transgran_requisite_ps(ps_name):
+        data["transgran"] = False
+        data["transgran_geo"] = ""
+        data["bank_name"] = None
+        return data
+
     enabled = _truthy(data.get("transgran"))
     data["transgran"] = enabled
     geo = normalize_geo(data.get("transgran_geo"))
     if not enabled:
         data["transgran_geo"] = ""
+        data["bank_name"] = None
         return data
 
     if geo not in GEO_OPTIONS:
@@ -136,16 +146,31 @@ def apply_transgran_fields(data: dict, ps_name: str | None) -> dict:
     if allowed and bank not in allowed:
         raise ValidationError({"bank_name": ["Этот банк не относится к выбранному гео."]})
     data["bank_name"] = bank
+    return data
 
-    has_card = bool(data.get("card_number"))
-    has_phone = bool(data.get("phone"))
-    if not has_card and not has_phone:
-        raise ValidationError({"details": ["Укажите карту или телефон трансгран-реквизита."]})
+
+def stamp_detail_from_group(data: dict, group) -> dict:
+    """Копирует трансгран группы на реквизит, чтобы роутинг и уникальность видели те же значения."""
+    ps = getattr(group, "payment_system", None)
+    ps_name = getattr(ps, "name", None)
+    if not is_transgran_requisite_ps(ps_name):
+        data["transgran"] = False
+        data["transgran_geo"] = ""
+        return data
+
+    enabled = bool(getattr(group, "transgran", False))
+    data["transgran"] = enabled
+    data["transgran_geo"] = normalize_geo(getattr(group, "transgran_geo", "")) if enabled else ""
+    if enabled:
+        data["bank_name"] = getattr(group, "bank_name", None) or None
     return data
 
 
 def detail_destination_geo(detail) -> str:
     """Гео реквизита. Старые PSB / Vasl / Dushanbe без флага считаются Таджикистаном."""
+    group = getattr(detail, "group", None)
+    if group is not None and getattr(group, "transgran", False):
+        return normalize_geo(getattr(group, "transgran_geo", ""))
     if getattr(detail, "transgran", False):
         return normalize_geo(getattr(detail, "transgran_geo", ""))
 
@@ -178,7 +203,9 @@ def detail_matches_order_geo(detail, order_geo: str, sender_ps_name: str | None)
     if wanted:
         return dest == wanted
 
-    if getattr(detail, "transgran", False) and dest and dest != "TJS":
+    group = getattr(detail, "group", None)
+    flagged = bool(getattr(detail, "transgran", False) or (group is not None and getattr(group, "transgran", False)))
+    if flagged and dest and dest != "TJS":
         return False
     return True
 

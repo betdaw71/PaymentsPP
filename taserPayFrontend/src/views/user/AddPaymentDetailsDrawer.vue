@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
+import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
 
 const props = defineProps ({
   isDrawerOpen: {
@@ -65,6 +66,15 @@ const baseData = ref ({
   in_active: false,
   out_active: false,
   work_type: "by_card",
+  transgran: false,
+  transgran_geo: "",
+  bank_name: "",
+})
+
+const transgranSchema = computed(() => {
+  const schemas = options.value.transgran_groups || {}
+
+  return schemas[itemData.value.payment_system] || null
 })
 
 
@@ -252,6 +262,9 @@ watch (
         card_number: { type: "number", unique: false, cash: false },
       }))
       itemData.value.details = []
+      itemData.value.transgran = false
+      itemData.value.transgran_geo = ""
+      itemData.value.bank_name = ""
       // C2CKGS / PHONEKGS / QRKGS: сразу показать карту/телефон/банк/фото QR
       // (иначе селект банка только после кнопки «Add payment detail» внизу).
       const psName = (options.value.payment_systems || []).find(
@@ -266,7 +279,6 @@ watch (
       }
     }
   },
-  { deep: true },
 )
 onMounted (
   () => {
@@ -389,6 +401,11 @@ const updateDetail = (index, data) => {
                   ]"
                 />
               </VCol>
+              <TransgranGroupFields
+                v-if="transgranSchema"
+                v-model="itemData"
+                :schema="transgranSchema"
+              />
               <VCol cols="12">
                 <AppSelect
                   v-model="itemData.currency"

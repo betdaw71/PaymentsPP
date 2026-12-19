@@ -94,6 +94,9 @@ def _detail_bank(detail) -> str:
     if custom:
         return custom
     group = getattr(detail, "group", None)
+    group_bank = (getattr(group, "bank_name", None) or "").strip() if group is not None else ""
+    if group_bank:
+        return group_bank
     ps = getattr(group, "payment_system", None) if group is not None else None
     return (getattr(ps, "name", None) or "").strip()
 
@@ -102,6 +105,9 @@ def _bank_country(detail) -> str:
     from trade.routing.transgran_requisite import GEO_COUNTRY_RU, normalize_geo
 
     geo = normalize_geo(getattr(detail, "transgran_geo", ""))
+    if not geo:
+        group = getattr(detail, "group", None)
+        geo = normalize_geo(getattr(group, "transgran_geo", "")) if group is not None else ""
     if geo in GEO_COUNTRY_RU:
         return GEO_COUNTRY_RU[geo]
     return _TAJIKISTAN

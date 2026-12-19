@@ -370,9 +370,24 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
             'amount_diff', 'deal_interval_sec',
             'in_active', 'out_active', 'allowed_traffic', 'details',
             'deposit_number_on', 'bic', 'work_type',
+            'transgran', 'transgran_geo', 'bank_name',
         )
+        extra_kwargs = {
+            'transgran': {'required': False},
+            'transgran_geo': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+        }
+
+    def validate(self, attrs):
+        from trade.routing.transgran_requisite import apply_group_transgran_fields
+
+        ps = attrs.get('payment_system')
+        apply_group_transgran_fields(attrs, ps.name if ps is not None else '')
+        return attrs
 
     def create(self, validated_data):
+        from trade.routing.transgran_requisite import stamp_detail_from_group
+
         traffic_types = validated_data.pop('allowed_traffic')
         if 'details' in validated_data.keys():
             details_data = validated_data.pop('details')
@@ -388,6 +403,7 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
                         require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
                         ps_name=ps.name if ps is not None else '',
                     )
+                    stamp_detail_from_group(data, payment_details_group)
                     details = PaymentDetails.objects.create(group=payment_details_group, **data)
                 except IntegrityError as e:
                     raise ValidationError(detail=e.args[0])
@@ -526,6 +542,12 @@ class PaymentDetailsSberAddSerializer(serializers.ModelSerializer):
             require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
             ps_name=ps_name,
         )
+        if group:
+            group_obj = PaymentDetailsGroup.objects.filter(pk=group).select_related('payment_system').first()
+            if group_obj is not None:
+                from trade.routing.transgran_requisite import stamp_detail_from_group
+
+                stamp_detail_from_group(data, group_obj)
         return super().to_internal_value(data)
 
 

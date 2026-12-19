@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
+import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
 
 
 const props = defineProps ({
@@ -100,6 +101,12 @@ const getItemById = async id => {
 }
 
 const payment_system_options = ref ({})
+
+const transgranSchema = computed(() => {
+  const schemas = options.value.transgran_groups || {}
+
+  return schemas[itemData.value.payment_system] || null
+})
 
 const workTypes = ref([
   "by_card",
@@ -383,7 +390,7 @@ const detailsBaseData = computed (() => {
 
     return {
       ...Object.keys(currentFields.value).reduce ((acc, key) => {
-        acc[key] = currentFields.value[key] === "bool"? false : ""
+        acc[key] = currentFields.value[key]?.type === "bool" ? false : ""
 
         return acc
       }, {}),
@@ -698,6 +705,12 @@ const switchSelection = (values, name, key) => {
                     ]"
                   />
                 </VCol>
+                <TransgranGroupFields
+                  v-if="transgranSchema"
+                  v-model="itemData"
+                  :schema="transgranSchema"
+                  readonly
+                />
                 <VCol cols="12">
                   <AppSelect
                     v-model="itemData.currency"

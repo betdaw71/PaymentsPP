@@ -347,6 +347,14 @@ def get_pdgroup_creation_data(request, *args, **kwargs):
     data["payment_systems"] = PaymentSystemSerializer(payment_systems, many=True).data
     data["currencies"] = CurrencySerializer(currencies, many=True).data
     data["traffic_types"] = TrafficTypeSerializer(traffic_types, many=True).data
+    from trade.routing.transgran_requisite import group_form_schema, is_transgran_requisite_ps
+
+    schema = group_form_schema()
+    data["transgran_groups"] = {
+        str(ps.id): schema
+        for ps in payment_systems
+        if is_transgran_requisite_ps(ps.name)
+    }
 
     return Response(status=status.HTTP_200_OK, data=data)
 
@@ -424,7 +432,7 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
             "phone": {"type": "text", "unique": True, "cash": False},
             "bank_name": dict(_KGS_BANK_FIELD),
         }
-    # PSB / Uralsib / Gazprombank / Ozon: карта + телефон и переключатель трансграна.
+    # PSB / Uralsib / Gazprombank / Ozon: карта и телефон. Трансгран задаётся на группе.
     from trade.routing.transgran_requisite import is_transgran_requisite_ps, requisite_form_fields
 
     if is_transgran_requisite_ps(ps.name):
