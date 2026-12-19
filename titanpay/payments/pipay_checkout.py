@@ -18,6 +18,17 @@ OZON_COUNTRY_ID = {
     "KG": "019c6fc7-e0a6-7aae-86b3-6389d11efa55",
     "TJ": "019c6fc7-e0a6-7a9b-bedb-dc64eb761e14",
 }
+COUNTRY_LABEL = {
+    "UZ": "Узбекистан",
+    "KG": "Кыргызстан",
+    "TJ": "Таджикистан",
+}
+# The shop method chooses the country when it is known.
+METHOD_GEO = {
+    "m2ontjs": "TJ",
+    "ozonsbp": "UZ",
+    "m2tbank": "UZ",
+}
 TBANK_ANDROID_PACKAGE = "com.idamob.tinkoff.android"
 TBANK_SCHEME = "tbank"
 
@@ -28,6 +39,13 @@ def _digits(value: str) -> str:
 
 def _is_card(digits: str) -> bool:
     return 16 <= len(digits) <= 19 and not digits.startswith(("992", "998", "996"))
+
+
+def geo_for(method: str, raw: str) -> str:
+    code = (method or "").strip().lower()
+    if code in METHOD_GEO:
+        return METHOD_GEO[code]
+    return country_for_requisite(raw)
 
 
 def country_for_requisite(raw: str) -> str:
@@ -171,18 +189,29 @@ def _bank_logo(bank: str, kind: str) -> str:
     name = (bank or "").lower()
     if "octo" in name or "окто" in name:
         return "click-octobank.svg"
+    if "душанбе" in name or "dushanbe" in name or "dcbank" in name:
+        return "click-dushanbe.svg"
     if kind == "card":
         return "click-uzcard.svg"
     return "click-defaultbank.svg"
 
 
-def _steps(kind: str, bank: str) -> list[dict[str, str]]:
+def _steps(kind: str, bank: str, geo: str) -> list[dict[str, str]]:
     place = bank or "банк получателя"
-    if kind == "phone":
+    country = COUNTRY_LABEL.get(geo, COUNTRY_LABEL["TJ"])
+    if kind == "phone" and geo == "TJ":
+        # The Ozon link already opens foreign-by-phone with the Tajikistan countryId and the phone.
+        rows = [
+            ("click-ozon-01.png", "Оплатить", "Нажмите «Оплатить в один клик». Откроется Ozon Банк: страна уже Таджикистан, номер получателя подставлен ссылкой."),
+            ("click-ozon-05.png", "Телефон", "Проверьте номер. Если поле пустое, вставьте его из буфера — он копируется вместе с переходом."),
+            ("click-ozon-07.png", "Банк и получатель", f"Банк должен быть строго «{place}». В «Получатель» вставьте фамилию и имя (копируются по отдельности) и введите сумму с этой страницы."),
+            ("click-ozon-08.png", "Перевести", "Проверьте данные и нажмите «Перевести»."),
+        ]
+    elif kind == "phone":
         rows = [
             ("click-ozon-01.png", "Платежи", "В приложении Ozon Банка откройте раздел «Платежи»."),
             ("click-ozon-02.png", "За рубеж", "В разделе платежей нажмите «За рубеж»."),
-            ("click-ozon-03.png", "Узбекистан", "Выберите или найдите в поиске «Узбекистан»."),
+            ("click-ozon-03.png", country, f"Выберите или найдите в поиске «{country}»."),
             ("click-ozon-04.png", "По номеру", "В способах перевода нажмите «По номеру телефона»."),
             ("click-ozon-05.png", "Телефон", "Номер уже подставлен из ссылки — проверьте его. Если поле пустое, вставьте из буфера."),
             ("click-ozon-06.png", "Банк", f"В списке банков нажмите «{place}»."),
@@ -193,7 +222,7 @@ def _steps(kind: str, bank: str) -> list[dict[str, str]]:
         rows = [
             ("click-tbank-01.png", "Платежи", "На главном экране перейдите в раздел «Платежи»."),
             ("click-tbank-02.png", "В другую страну", "В разделе «Переводы» нажмите «В другую страну»."),
-            ("click-tbank-03.png", "Узбекистан", "В списке стран выберите «Узбекистан»."),
+            ("click-tbank-03.png", country, f"В списке стран выберите «{country}»."),
             ("click-tbank-04.png", "По номеру карты", "Выберите «По номеру карты»."),
             ("click-tbank-05.png", "Перевести", "Проверьте данные, укажите сумму и нажмите «Перевести»."),
         ]
@@ -218,10 +247,33 @@ def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | No
         return None
     method_code = (method or str(result.get("method") or "")).strip().lower()
     kind = "card" if _is_card(digits) else "phone"
+    geo = geo_for(method_code, digits)
+    use_ozon = kind == "phone" or method_code in {"ozonsbp", "m2ontjs"}
     bank = str(result.get("bankName") or result.get("bank") or "").strip()
     recipient = " ".join(str(result.get("recipient") or "").split())
     amount_text = _amount_text(result.get("amount") or amount)
-    if kind == "card":
+    if use_ozon:
+        https = ozon_https(digits, geo)
+        links = ozon_links(https)
+        if kind == "card":
+            fields = [{
+                "id": "card",
+                "label": "Номер карты получателя",
+                "value": _format_card(digits),
+                "copy": digits,
+            }]
+        else:
+            fields = [{
+                "id": "phone",
+                "label": "Телефон получателя",
+                "value": _format_phone(digits),
+                "copy": digits,
+            }]
+        kicker = "Оплата с Ozon · Таджикистан" if geo == "TJ" else "Оплата с Ozon в 1 клик"
+        chip = "click-ozon.svg"
+        qr_value = links["browser_url"]
+        step_kind = "phone" if kind == "phone" else "card"
+    else:
         links = tbank_links(digits, amount_text)
         fields = [{
             "id": "card",
@@ -232,22 +284,12 @@ def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | No
         kicker = "Оплата с Т‑Банка в 1 клик"
         chip = "click-tbank.svg"
         qr_value = links["ios_url"]
-    else:
-        https = ozon_https(digits)
-        links = ozon_links(https)
-        fields = [{
-            "id": "phone",
-            "label": "Телефон получателя",
-            "value": _format_phone(digits),
-            "copy": digits,
-        }]
-        kicker = "Оплата с Ozon в 1 клик"
-        chip = "click-ozon.svg"
-        qr_value = links["browser_url"]
-    fields.extend(_name_fields(recipient, latin=kind == "phone"))
+        step_kind = "card"
+    fields.extend(_name_fields(recipient, latin=use_ozon))
     return {
         "method": method_code,
         "kind": kind,
+        "geo": geo,
         "kicker": kicker,
         "button": "Оплатить в один клик",
         "chip": chip,
@@ -257,9 +299,9 @@ def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | No
         "fields": fields,
         "bank": bank,
         "bank_logo": _bank_logo(bank, kind),
-        "country": "Узбекистан",
+        "country": COUNTRY_LABEL.get(geo, COUNTRY_LABEL["TJ"]),
         "recipient": recipient,
-        "steps": _steps(kind, bank),
+        "steps": _steps(step_kind, bank, geo),
         "qr_image": _qr_image(qr_value),
         **links,
     }
