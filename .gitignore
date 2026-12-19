@@ -67,4 +67,5 @@ staticfiles/
 # --- Docs PDFs (optional) ---
 *.pdf
 !titanpay/docs/**/*.pdf
+!promo/AvaPay-partner-offer-neutral.pdf
 docker-compose.yml111
