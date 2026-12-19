@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Газпромбанк</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100dvh;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 20px; padding: 24px;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #111827; background: #fff; text-align: center;
+    }
+    img.logo { max-width: 280px; max-height: 88px; }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 4px solid #e5e7eb; border-top-color: #111827; border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    p { max-width: 420px; margin: 0; line-height: 1.5; }
+    a.action, a.secondary, button.action {
+      display: inline-block; max-width: 100%;
+      padding: 12px 20px; border: 0; border-radius: 12px;
+      font: inherit; text-decoration: none; cursor: pointer;
+    }
+    a.action, button.action { background: #111827; color: #fff; }
+    a.secondary { background: #f3f4f6; color: #111827; }
+    .list { width: min(420px, 100%); text-align: left; }
+    .item { border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .item a { color: #1d4ed8; font-size: 12px; word-break: break-all; }
+    .item strong { display: block; font-size: 14px; margin-bottom: 4px; }
+    .note { color: #6b7280; font-size: 12px; margin-top: 4px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <img class="logo" src="{{ asset_base|default:'' }}/payment-page-assets/gazprom-logo.svg" alt="Газпромбанк">
+  <div class="spinner" id="spinner" role="status" aria-label="Подбор приложения"></div>
+  <p id="message">Подбор приложения…</p>
+  <a class="action hidden" id="open-app" href="#">Открыть приложение банка</a>
+  <a class="secondary" href="{{ back_url }}">Вернуться к оплате</a>
+  <div class="list hidden" id="links"></div>
+
+  <script>
+    const CANDIDATES = {{ candidates_json|safe }};
+    const PREVIEW = {{ preview_json|safe }};
+    const message = document.getElementById("message");
+    const spinner = document.getElementById("spinner");
+    const openApp = document.getElementById("open-app");
+    const links = document.getElementById("links");
+
+    function showManual(reason) {
+      spinner.classList.add("hidden");
+      message.textContent = reason;
+      if (CANDIDATES[0]) {
+        openApp.href = CANDIDATES[0].url;
+        openApp.classList.remove("hidden");
+      }
+      links.classList.remove("hidden");
+      links.innerHTML = CANDIDATES.map((item) => `
+        <div class="item">
+          <strong>${item.label}</strong>
+          <a href="${item.url}">${item.url}</a>
+          <div class="note">${item.note || ""}</div>
+        </div>
+      `).join("");
+    }
+
+    function tryOpen(index) {
+      if (index >= CANDIDATES.length || document.visibilityState !== "visible") {
+        showManual("Приложение не открылось автоматически. Нажмите кнопку или выберите ссылку.");
+        return;
+      }
+      const item = CANDIDATES[index];
+      message.textContent = `Подбор приложения… ${index + 1}/${CANDIDATES.length}`;
+      const a = document.createElement("a");
+      a.href = item.url;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => {
+        if (document.visibilityState !== "visible") return;
+        tryOpen(index + 1);
+      }, 1200);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        spinner.classList.add("hidden");
+        message.textContent = "Если приложение не открылось, вернитесь и нажмите кнопку ещё раз.";
+      }
+    });
+
+    if (!CANDIDATES.length) {
+      showManual("Не удалось получить ссылку банка (EMPTY).");
+    } else if (PREVIEW) {
+      showManual("Предпросмотр. На телефоне страница сама пробует открыть приложение Газпромбанка.");
+    } else {
+      openApp.href = CANDIDATES[0].url;
+      setTimeout(() => tryOpen(0), 400);
+    }
+  </script>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { useBaseStore } from '@/stores/useBaseStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useMerchantStore } from "@/stores/useMerchantStore"
 import TwoFADialog from "@/views/user/TwoFADialog.vue"
+import PaymentPageDesignSelect from "@/components/PaymentPageDesignSelect.vue"
 
 const baseStore = useBaseStore ()
 const authStore = useAuthStore ()
@@ -206,13 +207,12 @@ const updateUserInfo = async () => {
                     cols="12"
                     md="6"
                   >
-                    <VSelect
+                    <PaymentPageDesignSelect
                       v-model="userData.payment_page_design"
                       :items="pageDesignItems"
-                      item-title="title"
-                      item-value="value"
                       :label="$t('payment_page_design')"
-                      prepend-inner-icon="tabler-palette"
+                      :show-preview="false"
+                      :fallback-design="userData.default_payment_page_design || 'classic'"
                     />
                   </VCol>
                   <VCol

@@ -39,7 +39,14 @@ from payments.payplat_views import PayplatWebhookView
 from payments.grx_views import GrxWebhookView
 from payments.pipay_views import PipayWebhookView
 from payments.fynzah_views import FynzahWebhookView
-from payments.payment_page import payment_page, payment_page_psb_open, payment_page_redirect
+from payments.payment_page import (
+    payment_page,
+    payment_page_preview,
+    payment_page_preview_index,
+    payment_page_psb_open,
+    payment_page_gazprom_open,
+    payment_page_redirect,
+)
 from payments.payment_page_assets import serve_payment_page_asset
 from payments.psb_payform import psb_payform_api, psb_payform_shell, serve_psb_static
 from basics.security_txt import security_txt
@@ -109,9 +116,20 @@ urlpatterns = [
         serve_payment_page_asset,
         name="payment-page-asset",
     ),
+    path(
+        'preview/payment-page/',
+        payment_page_preview_index,
+        name='payment-page-preview-index',
+    ),
+    path(
+        'preview/payment-page/<str:design>/',
+        payment_page_preview,
+        name='payment-page-preview',
+    ),
     # Платёжная страница (invoice / redirect): pay.{domain}/{uuid}
     path('<uuid:pay_in_id>/', payment_page, name='payment-page'),
     path('<uuid:pay_in_id>/psb-open/', payment_page_psb_open, name='payment-page-psb-open'),
+    path('<uuid:pay_in_id>/gazprom-open/', payment_page_gazprom_open, name='payment-page-gazprom-open'),
     path('<uuid:pay_in_id>/redirect/', payment_page_redirect, name='payment-page-redirect'),
     path('api/v2/external/payments/payins/forms/<uuid:pay_in_id>', psb_payform_api, name='psb-payform-api'),
     path('assets/<str:filename>', serve_psb_static, {'bucket': 'assets'}, name='psb-payform-asset'),

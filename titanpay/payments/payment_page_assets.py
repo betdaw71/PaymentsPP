@@ -19,6 +19,8 @@ _KNOWN = {
     "kaspi-banner-3.jpg": "image/jpeg",
     "kaspi-mark.png": "image/png",
     "kz-flag.png": "image/png",
+    "melbet-logo.svg": "image/svg+xml",
+    "melbet-mark.svg": "image/svg+xml",
 }
 
 
@@ -29,6 +31,14 @@ def _asset_type(filename: str) -> str | None:
         return "image/png"
     if filename.startswith("click-") and filename.endswith(".svg"):
         return "image/svg+xml"
+    if filename.startswith("melbet-") and filename.endswith(".svg"):
+        return "image/svg+xml"
+    if filename.startswith("gazprom-") and filename.endswith(".svg"):
+        return "image/svg+xml"
+    if filename.startswith("gazprom-") and filename.endswith(".jpg"):
+        return "image/jpeg"
+    if filename.startswith("gazprom-") and filename.endswith(".png"):
+        return "image/png"
     return None
 
 

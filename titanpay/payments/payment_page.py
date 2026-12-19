@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -10,10 +11,26 @@ from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
 
 from merchant.kzt_settlement import is_melbet_merchant
-from merchant.page_settings import payment_page_template, uses_psb_form_shell
+from merchant.page_settings import (
+    DESIGN_CODES,
+    DESIGN_GAZPROM,
+    DESIGN_PIPAY,
+    DESIGN_PSB,
+    payment_page_template,
+    preview_design_code,
+    preview_template,
+    uses_psb_form_shell,
+)
 from payments.deferred_payin import is_deferred_pending, materialize_deferred_payin
 from payments.models import PayIn
 from payments.payment_page_enrich import resolve_locale
+from payments.preview_catalog import (
+    DESIGN_PREVIEW_CODES,
+    PREVIEW_CODES,
+    PSB_FORM_PREVIEW_BY_CODE,
+    preview_pages,
+)
+from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
 from payments.psb_deeplinks import build_psb_checkout
 from payments.psb_payform import psb_payform_html
 
@@ -25,12 +42,412 @@ def uses_melbet_hosted_page(merchant) -> bool:
     return is_melbet_merchant(merchant)
 
 
-def _page_config() -> dict:
+def _page_config(request=None) -> dict:
+    """Превью на avapay.cc берёт /payment-page-assets с того же хоста."""
     return {
         "api_base": getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
         "client_gate": os.getenv("CLIENT_GATE", ""),
         "brand": getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
+        "asset_base": "",
     }
+
+
+def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
+    """Демо click_checkout без живого click_checkout.py (preview-only)."""
+    phone = "992900123456"
+    amount = "500"
+    if sender == "uralsib":
+        checkout = {
+            "sender": "uralsib",
+            "kind": "phone",
+            "paid": "Я оплатил",
+            "amount": amount,
+            "amount_label": "500 ₽",
+            "currency": "RUB",
+            "fields": [
+                {
+                    "id": "phone",
+                    "label": "Телефон получателя",
+                    "value": "+992 90 012 3456",
+                    "copy": phone,
+                },
+                {
+                    "id": "lastName",
+                    "label": "Фамилия получателя",
+                    "value": "Ivanov",
+                    "copy": "Ivanov",
+                },
+                {
+                    "id": "firstName",
+                    "label": "Имя получателя",
+                    "value": "Ivan",
+                    "copy": "Ivan",
+                },
+            ],
+            "bank": "НБКО Васл",
+            "bank_logo": "click-defaultbank.svg",
+            "country": "Таджикистан",
+            "recipient": "Ivan Ivanov",
+            "ios_url": "bank100000000007://",
+            "android_url": "intent://#Intent;package=ru.bankuralsib.mb.android;end",
+            "urls": ["uralsibonline://", "bank100000000007://"],
+            "qr_image": "",
+            "payment_url": "https://avapay.cc/preview/payment-page/click-uralsib/",
+            "kicker": "Оплата с Уралсиб",
+            "button": "Оплатить в Уралсиб",
+            "chip": "click-uralsib.svg",
+            "warning": "Оплата принимается только переводом из Уралсиб",
+            "warning_sub": "Переводы из других банков не принимаются и приводят к потере средств.",
+        }
+        ps_name = "Uralsib"
+    else:
+        checkout = {
+            "sender": "psb",
+            "kind": "phone",
+            "paid": "Я оплатил",
+            "amount": amount,
+            "amount_label": "500 ₽",
+            "currency": "RUB",
+            "fields": [
+                {
+                    "id": "phone",
+                    "label": "Телефон получателя",
+                    "value": "+992 90 012 3456",
+                    "copy": phone,
+                },
+                {
+                    "id": "lastName",
+                    "label": "Фамилия получателя",
+                    "value": "Ivanov",
+                    "copy": "Ivanov",
+                },
+                {
+                    "id": "firstName",
+                    "label": "Имя получателя",
+                    "value": "Ivan",
+                    "copy": "Ivan",
+                },
+            ],
+            "bank": "НБКО Васл",
+            "bank_logo": "click-defaultbank.svg",
+            "country": "Таджикистан",
+            "recipient": "Ivan Ivanov",
+            "ios_url": "bank100000000010://",
+            "android_url": (
+                "psbmobile://auth/msOperations/210001"
+                "?ForeignBankId=200000000011&RecipientPhoneNumber=992900123456"
+            ),
+            "urls": [
+                "psbmobile://auth/msOperations/210001"
+                "?ForeignBankId=200000000011&RecipientPhoneNumber=992900123456",
+                "bank100000000010://",
+            ],
+            "qr_image": "",
+            "payment_url": "https://avapay.cc/preview/payment-page/click-psb/",
+            "kicker": "Оплата с ПСБ",
+            "button": "Оплатить в ПСБ",
+            "chip": "click-psb.svg",
+            "warning": "Оплата принимается только переводом из ПСБ",
+            "warning_sub": "Переводы из других банков не принимаются и приводят к потере средств.",
+        }
+        ps_name = "PSB"
+    return {
+        "id": "preview",
+        "status": "New",
+        "amount": amount,
+        "currency": "RUB",
+        "payment_system": ps_name,
+        "expires_at": expires_at,
+        "payment_details": {
+            "phone": phone,
+            "owner": "Ivan Ivanov",
+            "bank": "НБКО Васл",
+        },
+        "click_checkout": checkout,
+    }
+
+
+def preview_payload(design: str | None = None) -> dict:
+    """Демо-данные obtain, чтобы шаблон открылся без живой заявки."""
+    expires_at = int(time.time()) + 14 * 60
+    raw = (design or "").strip().lower()
+    if raw in {"click-psb", "click-uralsib"}:
+        return _click_preview_payload(
+            sender="uralsib" if raw == "click-uralsib" else "psb",
+            expires_at=expires_at,
+        )
+    code = preview_design_code(design)
+    if code == DESIGN_PIPAY:
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "1500.00",
+            "currency": "RUB",
+            "payment_system": "Ozon",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "998901234567",
+                "owner": "IVAN IVANOV",
+                "bank": "Octobank",
+            },
+            "pipay_checkout": {
+                "method": "ozon",
+                "kind": "phone",
+                "kicker": "Оплата с Ozon в 1 клик",
+                "button": "Оплатить в один клик",
+                "chip": "click-ozon.svg",
+                "amount": "1500.00",
+                "amount_label": "1 500 ₽",
+                "currency": "RUB",
+                "fields": [
+                    {
+                        "id": "phone",
+                        "label": "Телефон получателя",
+                        "value": "+998 90 123 45 67",
+                        "copy": "998901234567",
+                    },
+                    {
+                        "id": "lastName",
+                        "label": "Фамилия получателя",
+                        "value": "Ivanov",
+                        "copy": "Ivanov",
+                    },
+                    {
+                        "id": "firstName",
+                        "label": "Имя получателя",
+                        "value": "Ivan",
+                        "copy": "Ivan",
+                    },
+                ],
+                "bank": "Octobank",
+                "bank_logo": "click-octobank.svg",
+                "country": "Узбекистан",
+                "recipient": "Ivan Ivanov",
+                "steps": [],
+            },
+        }
+    if (design or "").strip().lower() == "gazprom" or code == "gazprom":
+        checkout = build_gazprom_checkout(
+            amount="600",
+            currency="RUB",
+            phone="992381636325",
+            owner="Kakharov Mirzo",
+            bank="Васл банк",
+            open_url="/preview/payment-page/gazprom-open/",
+        )
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "600",
+            "currency": "RUB",
+            "payment_system": "Gazprombank",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "992381636325",
+                "owner": "Kakharov Mirzo",
+                "bank": "Васл банк",
+            },
+            "gazprom_checkout": checkout,
+        }
+    if code == DESIGN_PSB:
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "5000",
+            "currency": "RUB",
+            "payment_system": "PSB",
+            "expires_at": expires_at,
+            "appearance": {"brand": "AvaPay"},
+            "payment_details": {
+                "phone": "992900123456",
+                "bank": "Вавилон Мобайл",
+                "owner": "Вавилон Мобайл",
+            },
+            "psb_checkout": {
+                "phone": "992900123456",
+                "phone_display": "+992 90 012 3456",
+                "operator": "Вавилон Мобайл",
+            },
+        }
+    return {
+        "id": "preview",
+        "status": "New",
+        "amount": "5000.00",
+        "currency": "KZT",
+        "payment_system": "C2CKZT",
+        "locale": "ru",
+        "expires_at": expires_at,
+        "requisites_available": True,
+        "page_mode": "h2h",
+        "show_fx_note": True,
+        "show_lang_kk": True,
+        "payment_details": {
+            "card_number": "4400430182839016",
+            "owner": "IVAN IVANOV",
+            "bank": "Kaspi",
+        },
+        # Melbet KZT: красная кнопка Kaspi рисуется из bank_actions (не из шаблона).
+        "bank_actions": [
+            {
+                "id": "kaspi",
+                "label": "Оплатить через Kaspi",
+                "url": "https://kaspi.kz/pay/TransferToCard",
+                "android_url": (
+                    "intent://kaspi.kz/pay/TransferToCard#Intent;"
+                    "scheme=https;package=kz.kaspi.mobile;end"
+                ),
+                "hint": "Откройте Kaspi → Переводы",
+            }
+        ],
+        "bank_guides": [],
+        "receipt_required": False,
+    }
+
+
+def payment_page_preview_base(request=None) -> str:
+    """Кабинет на avapay.cc; iframe превью — тот же origin, не api.avapay.net."""
+    origin = (getattr(settings, "PAYMENT_PAGE_PREVIEW_ORIGIN", None) or "https://avapay.cc").strip().rstrip("/")
+    if origin and "://" not in origin:
+        origin = f"https://{origin}"
+    return f"{origin}/preview/payment-page"
+
+
+@xframe_options_exempt
+def payment_page_preview_index(request):
+    """Каталог всех предпросмотров платёжных страниц."""
+    base = payment_page_preview_base(request)
+    response = render(
+        request,
+        "payment_page/preview_index.html",
+        {
+            "pages": preview_pages(),
+            "base": base,
+        },
+    )
+    response["Content-Security-Policy"] = "frame-ancestors *"
+    return response
+
+
+@xframe_options_exempt
+def payment_page_preview(request, design="classic"):
+    """Предпросмотр дизайна / shell. Без живой заявки, можно в iframe."""
+    raw = (design or "").strip().lower()
+    if raw and raw not in PREVIEW_CODES and raw not in DESIGN_CODES:
+        raise Http404("Unknown payment page design")
+
+    if raw in PSB_FORM_PREVIEW_BY_CODE:
+        preview_uuid, _state = PSB_FORM_PREVIEW_BY_CODE[raw]
+        # Форма и её /assets живут на том же .cc хосте, что и каталог превью.
+        return HttpResponseRedirect(f"/paymentRequest/{preview_uuid}/")
+
+    if raw == "gazprom":
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": preview_payload("gazprom"),
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_gazprom.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw == "gazprom-open":
+        checkout = build_gazprom_checkout(
+            amount="600",
+            currency="RUB",
+            phone="992381636325",
+            owner="Kakharov Mirzo",
+            bank="Васл банк",
+            open_url="/preview/payment-page/gazprom-open/",
+        )
+        response = render(
+            request,
+            "payment_page/gazprom_launch.html",
+            {
+                "back_url": "/preview/payment-page/gazprom/",
+                "preview": True,
+                "preview_json": json.dumps(True),
+                "candidates_json": json.dumps(checkout["candidates"], ensure_ascii=False),
+                **_page_config(request),
+            },
+        )
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw == "psb-launch":
+        checkout = build_psb_checkout(
+            amount="500",
+            payment_details={
+                "phone": "992900123456",
+                "bank": "Вавилон Мобайл",
+                "owner": "Вавилон Мобайл",
+            },
+            locale="ru",
+        )
+        response = render(
+            request,
+            "payment_page/psb_launch.html",
+            {
+                "pay_in_id": "preview",
+                "locale": "ru",
+                "checkout": checkout,
+                "checkout_json": json.dumps(checkout, ensure_ascii=False),
+                "back_url": f"{payment_page_preview_base(request)}/",
+                "preview": True,
+                **_page_config(request),
+            },
+        )
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw == "kaspi":
+        candidates = [
+            {
+                "label": "Kaspi demo (preview)",
+                "type": "https",
+                "url": "https://kaspi.kz/",
+            }
+        ]
+        response = render(
+            request,
+            "payment_page/kaspi_launch.html",
+            {
+                "locale": "ru",
+                "card_masked": "4400 43•• •••• 9016",
+                "amount": "5000",
+                "clipboard_json": json.dumps("4400430182839016\n5000", ensure_ascii=False),
+                "candidates_json": json.dumps(candidates, ensure_ascii=False),
+                "preview": True,
+                **_page_config(request),
+            },
+        )
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw in {"click-psb", "click-uralsib"}:
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": preview_payload(raw),
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_click.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw and raw not in DESIGN_PREVIEW_CODES and raw not in DESIGN_CODES:
+        raise Http404("Unknown payment page design")
+
+    code = preview_design_code(raw)
+    ctx = {
+        "pay_in_id": "preview",
+        "default_locale": "ru",
+        "preview_payload": preview_payload(code),
+        **_page_config(request),
+    }
+    response = render(request, preview_template(code), ctx)
+    response["Content-Security-Policy"] = "frame-ancestors *"
+    return response
 
 
 def _payment_details_from_payin(pay_in: PayIn) -> dict:
@@ -72,13 +489,21 @@ def payment_page(request, pay_in_id):
     if force_psb:
         query_tpl = "psb"
 
+    if uses_gazprom_page(pay_in, query_tpl):
+        ctx = {
+            "pay_in_id": str(pay_in_id),
+            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
+            **_page_config(request),
+        }
+        return render(request, "payment_page/pay_gazprom.html", ctx)
+
     if uses_psb_form_shell(pay_in, query_tpl):
         return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
     ctx = {
         "pay_in_id": str(pay_in_id),
         "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
-        **_page_config(),
+        **_page_config(request),
     }
     return render(request, payment_page_template(pay_in, query_tpl), ctx)
 
@@ -114,7 +539,41 @@ def payment_page_psb_open(request, pay_in_id):
             "checkout": checkout,
             "checkout_json": json.dumps(checkout, ensure_ascii=False),
             "back_url": f"/{pay_in_id}/",
-            **_page_config(),
+            **_page_config(request),
+        },
+    )
+
+
+@xframe_options_exempt
+def payment_page_gazprom_open(request, pay_in_id):
+    """Промежуточная страница: пробует открыть приложение Газпромбанка."""
+    try:
+        pay_in = PayIn.objects.select_related(
+            "currency",
+            "payment_system",
+            "order__payment_details__group__payment_system",
+        ).get(id=pay_in_id)
+    except PayIn.DoesNotExist as exc:
+        raise Http404("Payment not found") from exc
+
+    pd = _payment_details_from_payin(pay_in)
+    checkout = build_gazprom_checkout(
+        amount=pay_in.amount,
+        currency=getattr(getattr(pay_in, "currency", None), "symbol", None) or "RUB",
+        phone=pd.get("phone") or "",
+        owner=pd.get("owner") or "",
+        bank=pd.get("bank") or "",
+        pay_in_id=str(pay_in_id),
+    )
+    return render(
+        request,
+        "payment_page/gazprom_launch.html",
+        {
+            "back_url": f"/{pay_in_id}/",
+            "preview": False,
+            "preview_json": json.dumps(False),
+            "candidates_json": json.dumps(checkout["candidates"] or gazprom_app_candidates(), ensure_ascii=False),
+            **_page_config(request),
         },
     )
 

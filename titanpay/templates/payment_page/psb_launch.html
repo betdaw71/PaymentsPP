@@ -156,7 +156,11 @@
 
     document.getElementById("btn-open").addEventListener("click", openPrimary);
     renderCandidates();
+    {% if not preview %}
     setTimeout(openPrimary, 50);
+    {% else %}
+    setStatus(t("Предпросмотр — нажмите «Открыть ПСБ»", "Предпросмотр — нажмите «Открыть ПСБ»"));
+    {% endif %}
   </script>
 </body>
 </html>

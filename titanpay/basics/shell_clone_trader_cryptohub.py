@@ -136,6 +136,27 @@ def _ensure_rates(team: TraderTeam, systems: list[PaymentSystem]) -> None:
         print(f"  {mark} {ps.name} {cur} mdr {MDR}% xe {XE_MARKUP}")
 
 
+def _ensure_setup_groups(trader: Trader, systems: list[PaymentSystem]) -> None:
+    """Пустые группы status=setup — без них команда не видна в пуле каскадов."""
+    for ps in systems:
+        existing = PaymentDetailsGroup.objects.filter(trader=trader, payment_system=ps).first()
+        if existing is not None:
+            print(f"  ~ group {ps.name} id={existing.id} status={existing.status}")
+            continue
+        group = PaymentDetailsGroup.objects.create(
+            trader=trader,
+            payment_system=ps,
+            currency=ps.currency,
+            status=7,
+            in_active=True,
+            out_active=True,
+            owner=TARGET_USERNAME,
+            work_type="by_card",
+        )
+        cur = ps.currency.symbol if ps.currency_id else "?"
+        print(f"  + group {ps.name} {cur} setup id={group.id}")
+
+
 def _share_team(src_team: TraderTeam, team: TraderTeam) -> None:
     members = SupportMember.objects.filter(controlled_teams=src_team).select_related("user")
     for member in members:
@@ -208,7 +229,8 @@ def run() -> None:
                 currency=src.currency,
                 blocked=False,
                 super_blocked=False,
-                manual_mode=False,
+                # Ручная команда без SMS: иначе cron гасит группы по auto_live (~2 мин).
+                manual_mode=True,
             )
             print("  + trader cryptohub")
         else:
@@ -216,7 +238,7 @@ def run() -> None:
             trader.is_boss = True
             trader.blocked = False
             trader.currency = src.currency
-            trader.manual_mode = False
+            trader.manual_mode = True
             trader.save(update_fields=["team", "is_boss", "blocked", "currency", "manual_mode"])
             print("  ~ trader cryptohub")
 
@@ -235,6 +257,7 @@ def run() -> None:
             print(f"  + sms {sms_username}")
 
         _ensure_rates(team, systems)
+        _ensure_setup_groups(trader, systems)
         _ensure_wallet(trader)
         _share_team(src.team, team)
 

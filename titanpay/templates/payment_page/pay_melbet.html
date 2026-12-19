@@ -35,8 +35,23 @@
       padding: calc(10px + env(safe-area-inset-top)) 0 calc(118px + env(safe-area-inset-bottom));
       position: relative;
     }
-    .top-row { display: flex; justify-content: flex-end; align-items: center; padding: 4px 16px 10px; }
-    .lang { position: relative; }
+    .top-row {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; padding: 4px 16px 12px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+      text-decoration: none; color: inherit;
+    }
+    .brand-logo {
+      height: 34px; width: auto; max-width: min(140px, 52vw);
+      display: block; object-fit: contain;
+    }
+    .brand-bar {
+      width: 42px; height: 3px; border-radius: 2px; background: #12b7c9;
+      margin: 4px 0 0 2px;
+    }
+    .lang { position: relative; flex-shrink: 0; }
     .lang-pill {
       display: inline-flex; align-items: center; gap: 8px; border: 1px solid #e6ebf2;
       background: #fff; border-radius: 14px; padding: 8px 12px; font-size: 13px; font-weight: 600;
@@ -227,6 +242,12 @@
       <div class="hidden" id="pay-screen">
         <span class="hidden" id="txt-nav"></span>
         <div class="top-row">
+          <div class="brand" aria-label="MELBET">
+            <div>
+              <img class="brand-logo" src="{{ asset_base }}/payment-page-assets/melbet-logo.svg" alt="MELBET" width="140" height="28">
+              <div class="brand-bar" aria-hidden="true"></div>
+            </div>
+          </div>
           <div class="lang">
             <button type="button" class="lang-pill" id="lang-toggle" aria-haspopup="true" aria-expanded="false">
               <span id="lang-flag" class="ru-flag"><i></i><i></i><i></i></span>
@@ -235,7 +256,7 @@
             </button>
             <div class="lang-menu" id="lang-menu">
               <button type="button" data-lang="ru" id="lang-opt-ru"><span class="ru-flag"><i></i><i></i><i></i></span> Русский</button>
-              <button type="button" data-lang="kk" id="lang-opt-kk"><img class="kz-mini" src="/payment-page-assets/kz-flag.png" alt=""> Қазақша</button>
+              <button type="button" data-lang="kk" id="lang-opt-kk"><img class="kz-mini" src="{{ asset_base }}/payment-page-assets/kz-flag.png" alt=""> Қазақша</button>
             </div>
           </div>
         </div>
@@ -319,11 +340,18 @@
   <span class="hidden" id="txt-safe"></span>
   <span class="hidden" id="lang-label-full"></span>
 
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
   <script>
     const PAY_IN_ID = "{{ pay_in_id }}";
     const API_BASE = "{{ api_base }}";
     const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const ASSET_BASE = "{{ asset_base|default:'' }}";
     const DEFAULT_LOCALE = "{{ default_locale|default:'kk' }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
     const SENT_KEY = `pay_sent_${PAY_IN_ID}`;
     const STEPS = { ru: [], kk: [] };
 
@@ -522,7 +550,7 @@
       const flagHost = document.getElementById("lang-flag");
       if (locale === "kk") {
         flagHost.className = "";
-        flagHost.innerHTML = '<img class="kz-mini" src="/payment-page-assets/kz-flag.png" alt="">';
+        flagHost.innerHTML = `<img class="kz-mini" src="${ASSET_BASE}/payment-page-assets/kz-flag.png" alt="">`;
       } else {
         flagHost.className = "ru-flag";
         flagHost.innerHTML = "<i></i><i></i><i></i>";
@@ -707,7 +735,7 @@
       const androidUrl = kaspi && kaspi.android_url || "";
       const useAndroidIntent = isAndroid() && androidUrl;
       const useNativeLink = !useAndroidIntent && /^https:\/\//i.test(httpsUrl);
-      const inner = `${esc(t("kaspiPay"))} <img class="kaspi-mark" src="/payment-page-assets/kaspi-mark.png" alt=""><span class="kaspi-word">kaspi</span>`;
+      const inner = `${esc(t("kaspiPay"))} <img class="kaspi-mark" src="${ASSET_BASE}/payment-page-assets/kaspi-mark.png" alt=""><span class="kaspi-word">kaspi</span>`;
       const el = document.createElement(useNativeLink ? "a" : "button");
       if (useNativeLink) { el.href = httpsUrl; }
       else el.type = "button";
@@ -883,6 +911,10 @@
     }
     async function load() {
       applyStaticI18n();
+      if (PREVIEW_PAYLOAD) {
+        renderPay(PREVIEW_PAYLOAD);
+        return;
+      }
       try { renderPay(await fetchObtain()); }
       catch (e) { show("error"); document.getElementById("error").textContent = e.message || t("notFound"); }
     }

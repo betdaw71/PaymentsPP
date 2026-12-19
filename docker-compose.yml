@@ -115,6 +115,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./promo:/usr/share/nginx/html:ro
+      - ./promo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - project_network
     labels:
@@ -140,6 +141,18 @@ services:
       - "traefik.http.routers.promo-cc-http.rule=Host(`promo.avapay.cc`)"
       - "traefik.http.routers.promo-cc-http.entrypoints=web"
       - "traefik.http.routers.promo-cc-http.middlewares=promo-redirect@docker"
+      # Public landing on the cabinet host. Higher priority than the SPA so /promo
+      # never falls through to the platform frontend, login, or cabinet chrome.
+      - "traefik.http.routers.promo-path-cc.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc.entrypoints=websecure"
+      - "traefik.http.routers.promo-path-cc.tls=true"
+      - "traefik.http.routers.promo-path-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.promo-path-cc.priority=170"
+      - "traefik.http.routers.promo-path-cc.service=promo"
+      - "traefik.http.routers.promo-path-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc-http.entrypoints=web"
+      - "traefik.http.routers.promo-path-cc-http.priority=170"
+      - "traefik.http.routers.promo-path-cc-http.middlewares=promo-redirect@docker"
 
   db:
     image: postgres:15
@@ -209,6 +222,57 @@ services:
       - "traefik.http.routers.media.entrypoints=websecure"
       - "traefik.http.routers.media.tls.certresolver=letsencrypt"
       - "traefik.http.routers.media.service=app"
+      # Cabinet lives on avapay.cc; send preview iframes to Django, not the SPA.
+      - "traefik.http.routers.preview-cc.rule=Host(`avapay.cc`) && PathPrefix(`/preview/payment-page`)"
+      - "traefik.http.routers.preview-cc.entrypoints=websecure"
+      - "traefik.http.routers.preview-cc.tls=true"
+      - "traefik.http.routers.preview-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.preview-cc.priority=150"
+      - "traefik.http.routers.preview-cc.service=app"
+      - "traefik.http.routers.preview-cc-www.rule=Host(`www.avapay.cc`) && PathPrefix(`/preview/payment-page`)"
+      - "traefik.http.routers.preview-cc-www.entrypoints=websecure"
+      - "traefik.http.routers.preview-cc-www.tls=true"
+      - "traefik.http.routers.preview-cc-www.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.preview-cc-www.priority=150"
+      - "traefik.http.routers.preview-cc-www.service=app"
+      - "traefik.http.routers.preview-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && PathPrefix(`/preview/payment-page`)"
+      - "traefik.http.routers.preview-cc-http.entrypoints=web"
+      - "traefik.http.routers.preview-cc-http.priority=150"
+      - "traefik.http.routers.preview-cc-http.middlewares=pay-redirect@docker"
+      # Preview pages on avapay.cc load logos/Kaspi mark from /payment-page-assets — SPA must not catch them.
+      - "traefik.http.routers.pay-assets-cc.rule=Host(`avapay.cc`) && PathPrefix(`/payment-page-assets`)"
+      - "traefik.http.routers.pay-assets-cc.entrypoints=websecure"
+      - "traefik.http.routers.pay-assets-cc.tls=true"
+      - "traefik.http.routers.pay-assets-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.pay-assets-cc.priority=150"
+      - "traefik.http.routers.pay-assets-cc.service=app"
+      - "traefik.http.routers.pay-assets-cc-www.rule=Host(`www.avapay.cc`) && PathPrefix(`/payment-page-assets`)"
+      - "traefik.http.routers.pay-assets-cc-www.entrypoints=websecure"
+      - "traefik.http.routers.pay-assets-cc-www.tls=true"
+      - "traefik.http.routers.pay-assets-cc-www.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.pay-assets-cc-www.priority=150"
+      - "traefik.http.routers.pay-assets-cc-www.service=app"
+      - "traefik.http.routers.pay-assets-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && PathPrefix(`/payment-page-assets`)"
+      - "traefik.http.routers.pay-assets-cc-http.entrypoints=web"
+      - "traefik.http.routers.pay-assets-cc-http.priority=150"
+      - "traefik.http.routers.pay-assets-cc-http.middlewares=pay-redirect@docker"
+      # PSB/Gazprom form preview stays on avapay.cc: shell, hashed assets, fonts, instructions, mock API.
+      - "traefik.http.routers.psb-form-cc.rule=Host(`avapay.cc`) && (PathPrefix(`/paymentRequest/`) || PathPrefix(`/paymentProcessing/`) || PathPrefix(`/paymentConfirmed/`) || PathPrefix(`/paymentCancelled/`) || PathPrefix(`/paymentExpired/`) || PathPrefix(`/paymentBankRedirect/`) || PathPrefix(`/paymentError`) || Path(`/paymentNotFound`) || Path(`/paymentNotFound/`) || Path(`/assets/index-DeMuMjTB.js`) || Path(`/assets/index-B3HOBS7X.css`) || Path(`/fonts/inter-cyrillic.woff2`) || Path(`/fonts/inter-latin.woff2`) || PathPrefix(`/instructions/`) || PathPrefix(`/api/v2/external/payments/payins/forms/`))"
+      - "traefik.http.routers.psb-form-cc.entrypoints=websecure"
+      - "traefik.http.routers.psb-form-cc.tls=true"
+      - "traefik.http.routers.psb-form-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.psb-form-cc.priority=160"
+      - "traefik.http.routers.psb-form-cc.service=app"
+      - "traefik.http.routers.psb-form-cc-www.rule=Host(`www.avapay.cc`) && (PathPrefix(`/paymentRequest/`) || PathPrefix(`/paymentProcessing/`) || PathPrefix(`/paymentConfirmed/`) || PathPrefix(`/paymentCancelled/`) || PathPrefix(`/paymentExpired/`) || PathPrefix(`/paymentBankRedirect/`) || PathPrefix(`/paymentError`) || Path(`/paymentNotFound`) || Path(`/paymentNotFound/`) || Path(`/assets/index-DeMuMjTB.js`) || Path(`/assets/index-B3HOBS7X.css`) || Path(`/fonts/inter-cyrillic.woff2`) || Path(`/fonts/inter-latin.woff2`) || PathPrefix(`/instructions/`) || PathPrefix(`/api/v2/external/payments/payins/forms/`))"
+      - "traefik.http.routers.psb-form-cc-www.entrypoints=websecure"
+      - "traefik.http.routers.psb-form-cc-www.tls=true"
+      - "traefik.http.routers.psb-form-cc-www.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.psb-form-cc-www.priority=160"
+      - "traefik.http.routers.psb-form-cc-www.service=app"
+      - "traefik.http.routers.psb-form-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (PathPrefix(`/paymentRequest/`) || PathPrefix(`/paymentProcessing/`) || PathPrefix(`/paymentConfirmed/`) || PathPrefix(`/paymentCancelled/`) || PathPrefix(`/paymentExpired/`) || PathPrefix(`/paymentBankRedirect/`) || PathPrefix(`/paymentError`) || Path(`/paymentNotFound`) || Path(`/paymentNotFound/`) || Path(`/assets/index-DeMuMjTB.js`) || Path(`/assets/index-B3HOBS7X.css`) || Path(`/fonts/inter-cyrillic.woff2`) || Path(`/fonts/inter-latin.woff2`) || PathPrefix(`/instructions/`) || PathPrefix(`/api/v2/external/payments/payins/forms/`))"
+      - "traefik.http.routers.psb-form-cc-http.entrypoints=web"
+      - "traefik.http.routers.psb-form-cc-http.priority=160"
+      - "traefik.http.routers.psb-form-cc-http.middlewares=pay-redirect@docker"
       - "traefik.http.routers.pay.rule=Host(`pay.avapay.net`) || Host(`payment.avapay.net`) || Host(`payments.avapay.net`)"
       - "traefik.http.routers.pay.entrypoints=websecure"
       - "traefik.http.routers.pay.tls.certresolver=letsencrypt"
@@ -337,6 +401,8 @@ services:
     build: ./crypto
     container_name: titanpay_crypto
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
