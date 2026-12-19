@@ -152,7 +152,7 @@ def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
 
 
 def uses_psb_form_shell(pay_in, query_tpl: str | None = None) -> bool:
-    """Vasl/Dushanbe SPA only when design is auto (method-specific, not a theme)."""
+    """ПСБ → Васл / Душанбе при design=auto. Старая SPA-форма остаётся на ?tpl=psb-form."""
     from payments.psb_deeplinks import uses_psb_mobcom_page
     from payments.psb_payform import uses_psb_transgran_page
 
