@@ -25,13 +25,43 @@ def _card_payin_ps_names():
     return card_like_ps_names()
 
 
+def _pipaym_phone_as_card_usernames() -> frozenset[str]:
+    from django.conf import settings
+
+    raw = getattr(settings, "PIPAYM_PHONE_AS_CARD_MERCHANTS", "pipaym")
+    if raw is None:
+        raw = "pipaym"
+    return frozenset(part.strip().lower() for part in str(raw).split(",") if part.strip())
+
+
+def _payin_merchant_username(pay_in) -> str:
+    merchant = getattr(pay_in, "merchant", None)
+    user = getattr(merchant, "user", None) if merchant is not None else None
+    return (getattr(user, "username", None) or "").strip().lower()
+
+
+def copy_pipaym_phone_to_card(pay_in, details: dict) -> dict:
+    """Только pipaym: если карты нет, кладём тот же телефон ещё и в card_number."""
+    if not isinstance(details, dict):
+        return details
+    if _payin_merchant_username(pay_in) not in _pipaym_phone_as_card_usernames():
+        return details
+    phone = str(details.get("phone") or "").strip()
+    card = str(details.get("card_number") or "").strip()
+    if not phone or card:
+        return details
+    copied = dict(details)
+    copied["card_number"] = phone
+    return copied
+
+
 def merchant_payin_payment_details(pay_in) -> dict:
     """Реквизиты для мерчанта: PSP API, иначе живой трейдер. Виртуальные карты PSP не отдаём."""
     from payments.psp_payin import payin_requires_psp_api_requisites, requisite_for_payin
 
     req = requisite_for_payin(pay_in)
     if req is not None:
-        return req
+        return copy_pipaym_phone_to_card(pay_in, req)
     order = getattr(pay_in, "order", None)
     if order is None or order.payment_details is None:
         return {}
@@ -41,7 +71,7 @@ def merchant_payin_payment_details(pay_in) -> dict:
     serializer_cls = get_in_ps_serializer(ps_name) if ps_name else None
     if serializer_cls is None:
         return {}
-    return serializer_cls(order.payment_details).data
+    return copy_pipaym_phone_to_card(pay_in, serializer_cls(order.payment_details).data)
 
 
 def get_in_ps_serializer(payment_system_name):
