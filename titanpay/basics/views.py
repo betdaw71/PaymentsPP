@@ -424,11 +424,11 @@ def _pd_fields_for_payment_system(ps: PaymentSystem) -> dict:
             "phone": {"type": "text", "unique": True, "cash": False},
             "bank_name": dict(_KGS_BANK_FIELD),
         }
-    # PSB / Vasl / Dushanbe: карта + телефон (трансгран в TJS).
-    if name == "PSB":
-        fields = dict(_PSB_LIKE_PD_FIELDS)
-        fields["bank_name"] = dict(_TJS_BANK_FIELD)
-        return fields
+    # PSB / Uralsib / Gazprombank / Ozon: карта + телефон и переключатель трансграна.
+    from trade.routing.transgran_requisite import is_transgran_requisite_ps, requisite_form_fields
+
+    if is_transgran_requisite_ps(ps.name):
+        return requisite_form_fields()
     if ps.name in psb_bank_ps_names():
         return dict(_PSB_LIKE_PD_FIELDS)
     req = ps.required_fields if isinstance(ps.required_fields, dict) else {}

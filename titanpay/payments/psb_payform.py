@@ -98,6 +98,15 @@ def _detail_bank(detail) -> str:
     return (getattr(ps, "name", None) or "").strip()
 
 
+def _bank_country(detail) -> str:
+    from trade.routing.transgran_requisite import GEO_COUNTRY_RU, normalize_geo
+
+    geo = normalize_geo(getattr(detail, "transgran_geo", ""))
+    if geo in GEO_COUNTRY_RU:
+        return GEO_COUNTRY_RU[geo]
+    return _TAJIKISTAN
+
+
 def _detail_owner(detail) -> str:
     group = getattr(detail, "group", None)
     return (getattr(group, "owner", None) or "").strip()
@@ -119,6 +128,7 @@ def psb_requisite(detail) -> dict:
     card = (getattr(detail, "card_number", None) or "").strip()
     bank = _detail_bank(detail)
     owner = _detail_owner(detail)
+    country = _bank_country(detail)
     if phone:
         digits = _digits(phone)
         kind = 6 if len(digits) == 12 and digits.startswith("992") else 2
@@ -126,7 +136,7 @@ def psb_requisite(detail) -> dict:
             "type": kind,
             "requisite": phone,
             "name": owner,
-            "bank_country": _TAJIKISTAN,
+            "bank_country": country,
             **_bank_fields(bank),
         }
     if card:
@@ -134,7 +144,7 @@ def psb_requisite(detail) -> dict:
             "type": 1,
             "requisite": card,
             "name": owner,
-            "bank_country": _TAJIKISTAN,
+            "bank_country": country,
             **_bank_fields(bank),
         }
     return {}

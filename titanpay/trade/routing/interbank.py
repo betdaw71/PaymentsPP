@@ -54,7 +54,7 @@ class SberRouting:
 
     def choose_detail_in(self, amount: Decimal, usd_amount: Decimal, payment_system: PaymentSystem,
                          traffic_type: TrafficType, active_orders,
-                         client_deposit_count, merchant=None):
+                         client_deposit_count, merchant=None, cross_border_currency=""):
 
         possible_options = self.get_possible_options_in(None, payment_system, amount, traffic_type, usd_amount)
 

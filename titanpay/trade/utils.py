@@ -41,13 +41,14 @@ def calculate_fees(amount, solution: MerchantSolution, trader: Trader, direction
     return for_merchant, for_trader, for_platform
 
 
-def choose_trader_in(amount: Decimal, payment_system: PaymentSystem, traffic_type: TrafficType, active_orders, client_deposit_count, merchant=None):
+def choose_trader_in(amount: Decimal, payment_system: PaymentSystem, traffic_type: TrafficType, active_orders, client_deposit_count, merchant=None, cross_border_currency=""):
     router = route(payment_system)
 
     usd_amount = amount / payment_system.get_rate()
 
     chosen_detail = router.choose_detail_in(
         amount, usd_amount, payment_system, traffic_type, active_orders, client_deposit_count, merchant=merchant,
+        cross_border_currency=cross_border_currency,
     )
 
     if chosen_detail is None:

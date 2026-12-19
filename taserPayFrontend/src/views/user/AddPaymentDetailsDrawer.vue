@@ -103,8 +103,7 @@ const detailsBaseData = computed (() => {
 const closeNavigationDrawer = () => {
   emit ('update:isDrawerOpen', false)
   nextTick (() => {
-    refForm.value?.reset ()
-    refForm.value?.resetValidation ()
+    resetItemData ()
   })
 }
 
@@ -114,6 +113,15 @@ const handleDrawerModelValueUpdate = val => {
 }
 
 const itemData = ref (structuredClone (toRaw (baseData.value)))
+
+watch (
+  () => props.isDrawerOpen,
+  open => {
+    if (open) {
+      resetItemData ()
+    }
+  },
+)
 
 watch (
   () => itemData.value.work_type,
@@ -226,10 +234,11 @@ const saveItem = async () => {
 }
 
 const resetItemData = async () => {
+  // form.reset() возвращает поля к состоянию первого открытия и затирает значения.
   itemData.value = structuredClone (toRaw (baseData.value))
+  currentFields.value = {}
   system_field_required.value = false
   nextTick (() => {
-    refForm.value?.reset ()
     refForm.value?.resetValidation ()
   })
 }
@@ -250,7 +259,7 @@ watch (
       )?.name
       const psUpper = String(psName || "").toUpperCase()
       if (psName && (
-        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB"].includes(psUpper)
+        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB", "URALSIB", "GAZPROMBANK", "OZON"].includes(psUpper)
         || ["VASL BANK", "DUSHANBE CITY BANK"].includes(psUpper)
       )) {
         nextTick(() => addDetails())
@@ -504,6 +513,7 @@ const updateDetail = (index, data) => {
                 />
               </VCol>
               <VCol
+                v-if="itemData.payment_system"
                 cols="12"
               >
                 <div

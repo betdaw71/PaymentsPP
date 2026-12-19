@@ -69,7 +69,7 @@ class SberRouting:
             logging.getLogger("payin.trace").exception("routing queryset snapshot failed")
         return filtered_options
     
-    def get_details(self, possible_options, active_orders, amount, merchant=None, payment_system=None):
+    def get_details(self, possible_options, active_orders, amount, merchant=None, payment_system=None, cross_border_currency=""):
         from payments.deal_margin import margin_ok_for_group
         from payments.payin_trace import record_in_sort_and_pick
         from payments.psp_payin import (
@@ -215,8 +215,12 @@ class SberRouting:
                     | Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")
                 )
-            elif ps_name in {n.upper() for n in psb_sender_ps_names()} or ps_name in {n.upper() for n in psb_bank_ps_names()}:
-                # Трансгран ПСБ / Уралсиб / Газпромбанк / Vasl / Dushanbe: карта и/или телефон.
+            elif (
+                ps_name in {n.upper() for n in psb_sender_ps_names()}
+                or ps_name in {n.upper() for n in psb_bank_ps_names()}
+                or ps_name == "OZON"
+            ):
+                # Трансгран ПСБ / Уралсиб / Газпромбанк / Ozon / Vasl / Dushanbe: карта и/или телефон.
                 available_details = details_base.filter(
                     Q(phone__isnull=False) & ~Q(phone="")
                     | Q(card_number__isnull=False) & ~Q(card_number="")
@@ -228,6 +232,16 @@ class SberRouting:
             # PSP / payplat / gipay: виртуальная карта не блокируется активной заявкой на ту же сумму.
             if is_human:
                 available_details = available_details.exclude(id__in=active_details)
+                from trade.routing.transgran_requisite import filter_details_for_order_geo
+
+                sender_name = (
+                    payment_system.name if payment_system is not None else ""
+                ) or ps_name
+                available_details = filter_details_for_order_geo(
+                    available_details,
+                    cross_border_currency,
+                    sender_name,
+                )
                 if fair_routing_enabled():
                     available_details = exclude_overloaded_details(available_details)
                 from payments.georgian_banks import exclude_georgian_human_details
@@ -288,7 +302,7 @@ class SberRouting:
         return None
 
     def choose_detail_in(self, amount: Decimal, usd_amount: Decimal, payment_system: PaymentSystem, traffic_type: TrafficType, active_orders,
-                         client_deposit_count, merchant=None):
+                         client_deposit_count, merchant=None, cross_border_currency=""):
 
         possible_options = self.get_possible_options_in(None, payment_system, amount, traffic_type, usd_amount)
         from payments.payin_remap import local_kzt_provider_groups, local_kzt_cascade_for
@@ -308,6 +322,7 @@ class SberRouting:
             amount,
             merchant=merchant,
             payment_system=payment_system,
+            cross_border_currency=cross_border_currency,
         )
 
         if chosen_detail is not None:

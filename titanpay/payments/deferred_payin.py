@@ -73,6 +73,7 @@ def materialize_deferred_payin(pay_in: PayIn) -> PayIn:
             solution=solution,
             client_deposit_count=deposit_count,
             merchant_order_id=locked.merchant_order_id,
+            cross_border_currency=locked.cross_border_currency or "",
         )
         locked.order = in_order
         locked.deferred = False

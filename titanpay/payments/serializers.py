@@ -57,7 +57,7 @@ def get_in_ps_serializer(payment_system_name):
         return PaymentDetailsCardSerializer
     from trade.routing.ps_names import psb_bank_ps_names
 
-    if name == "PSB" or name in {item.upper() for item in psb_bank_ps_names()}:
+    if name in {"PSB", "URALSIB", "GAZPROMBANK", "OZON"} or name in {item.upper() for item in psb_bank_ps_names()}:
         return PaymentDetailsPsbSerializer
     if payment_system_name in _card_payin_ps_names():
         return PaymentDetailsCardSerializer
@@ -111,6 +111,8 @@ def resolve_currency_and_payment_system_ids(data: dict) -> dict:
 
 
 _TRANSGRAN_PS = {"mts", "vtb", "sberbank", "tbank", "ozon"}
+# PSB / Uralsib / Gazprombank: гео необязательно, старые заявки без поля остаются на таджикском реквизите.
+_OPTIONAL_GEO_PS = {"psb", "uralsib", "gazprombank"}
 
 
 def take_cross_border_currency(validated_data, payment_system) -> str:
@@ -124,6 +126,11 @@ def take_cross_border_currency(validated_data, payment_system) -> str:
         from payments.pipay_client import pipay_method_for
 
         if pipay_method_for(getattr(payment_system, "name", None), raw) is None:
+            raise ValidationError({"cross_border_currency": "This destination is not available for this method"})
+    if name in _OPTIONAL_GEO_PS and raw:
+        from trade.routing.transgran_requisite import GEO_OPTIONS
+
+        if raw not in GEO_OPTIONS:
             raise ValidationError({"cross_border_currency": "This destination is not available for this method"})
     return raw
 
@@ -240,7 +247,7 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
             )
             return pay_in
 
-        in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'])
+        in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'], cross_border_currency=cross_border)
 
         pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
                                       payment_system=validated_data['payment_system'],
@@ -573,7 +580,8 @@ class PayInPaymentCreateSerializer(serializers.ModelSerializer):
 
         in_order = InOrder.create(amount=validated_data['amount'], solution=solution,
                                   client_deposit_count=client_deposit_count,
-                                  merchant_order_id=validated_data['merchant_order_id'])
+                                  merchant_order_id=validated_data['merchant_order_id'],
+                                  cross_border_currency=cross_border)
 
         pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
                                       payment_system=validated_data['payment_system'],

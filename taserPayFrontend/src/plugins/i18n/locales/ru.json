@@ -188,7 +188,9 @@
     "phone": "Телефон",
     "qr_payload": "Фото QR-кода",
     "sberpay_enabled": "SberPay Включен",
-    "sbp_enabled": "SBP Включен"
+    "sbp_enabled": "SBP Включен",
+    "transgran": "Трансгран",
+    "transgran_geo": "Гео трансграна"
   },
   "fields_setup": "Настройка полей",
   "filter_transactions": {

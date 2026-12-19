@@ -277,6 +277,7 @@ def _create_live(
                 solution=solution,
                 client_deposit_count=client.order_count,
                 merchant_order_id=external_id,
+                cross_border_currency=(method.cross_border_currency or "").strip().upper(),
             )
         except ValidationError as exc:
             raise ExpressError("Could not allocate payment requisites") from exc

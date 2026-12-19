@@ -99,7 +99,7 @@ class InOrder(models.Model):
     sms = models.ForeignKey(to=SMS, null=True, blank=True, on_delete=models.SET_NULL, related_name="inorder")
 
     @classmethod
-    def create(cls, amount: float, solution: MerchantSolution, client_deposit_count, merchant_order_id: str = ""):
+    def create(cls, amount: float, solution: MerchantSolution, client_deposit_count, merchant_order_id: str = "", cross_border_currency: str = ""):
         amount = Decimal.from_float(amount) if isinstance(amount, float) else amount
 
         from payments.payin_trace import begin_routing_snap
@@ -115,12 +115,14 @@ class InOrder(models.Model):
             "ps": solution.payment_system.name if solution.payment_system_id else None,
             "amount": str(amount),
             "merchant_order_id": merchant_order_id,
+            "cross_border_currency": (cross_border_currency or "").strip().upper(),
         })
 
         active_orders = cls.objects.filter(status__name__in=["New", "Money sent by user"], amount=amount, solution__payment_system=solution.payment_system)
 
         chosen_detail, usd_amount, payment_system_obj, success = choose_trader_in(
             amount, solution.payment_system, solution.traffic, active_orders, client_deposit_count, merchant=solution.merchant,
+            cross_border_currency=cross_border_currency,
         )
 
         if not success:

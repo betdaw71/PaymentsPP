@@ -230,6 +230,9 @@ class PaymentDetails(models.Model):
     qr_payload = models.TextField(blank=True, null=True, default=None)
     # Банк получателя для local KGS phone/card (и опционально QR).
     bank_name = models.CharField(max_length=128, blank=True, null=True, default=None)
+    # PSB / Uralsib / Gazprombank / Ozon: реквизит трансграна на конкретное гео.
+    transgran = models.BooleanField(default=False)
+    transgran_geo = models.CharField(max_length=8, blank=True, default="")
     deposit_number = models.CharField(max_length=20, validators=[sber_deposit_number_validator])
 
     class Meta:

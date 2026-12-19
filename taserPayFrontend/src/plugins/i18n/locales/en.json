@@ -189,7 +189,9 @@
     "phone": "Phone",
     "qr_payload": "QR code photo",
     "sberpay_enabled": "SberPay Enabled",
-    "sbp_enabled": "SBP Enabled"
+    "sbp_enabled": "SBP Enabled",
+    "transgran": "Transgran",
+    "transgran_geo": "Transgran geo"
   },
   "fields_setup": "Fields Setup",
   "filter_transactions": {
