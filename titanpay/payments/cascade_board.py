@@ -132,12 +132,45 @@ def order_groups_by_positions(groups, trader_positions, team_positions=None) -> 
     return [item[3] for item in ranked]
 
 
+def keep_c2ckzt_astrum(ordered, groups, payment_system):
+    """Сохранённый каскад C2CKZT не выкидывает astrum_kzt, если группа ещё активна.
+
+    Провайдер, которого нет в слотах, иначе не попадает в роутинг и API Astrum
+    не вызывается. Порядок сохранённых слотов не меняется: Astrum добавляется в конец.
+    """
+    from django.conf import settings
+
+    name = (getattr(payment_system, "name", None) or "").strip().upper()
+    expected = (getattr(settings, "C2CKZT_NAME", None) or "C2CKZT").strip().upper()
+    if not name or name != expected:
+        return ordered
+    from payments.astrum_client import astrum_trader_username
+
+    want = (astrum_trader_username() or "astrum_kzt").strip().lower() or "astrum_kzt"
+    seen = {id(group) for group in ordered}
+    extra = []
+    for group in groups:
+        if id(group) in seen:
+            continue
+        trader = getattr(group, "trader", None)
+        user = getattr(trader, "user", None) if trader is not None else None
+        username = (getattr(user, "username", None) or "").strip().lower()
+        if username != want:
+            continue
+        extra.append(group)
+        seen.add(id(group))
+    if not extra:
+        return ordered
+    return list(ordered) + extra
+
+
 def apply_saved_cascade(groups, merchant, payment_system):
     found = slot_positions(payment_system, merchant)
     if found is None:
         return None
     trader_positions, team_positions = found
-    return order_groups_by_positions(groups, trader_positions, team_positions)
+    ordered = order_groups_by_positions(groups, trader_positions, team_positions)
+    return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
 
 def _pct(success, total) -> str:

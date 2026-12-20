@@ -861,6 +861,9 @@ GRX_SSO_BASE = os.getenv('GRX_SSO_BASE', 'https://sso.haxc7hbi.com').rstrip('/')
 GRX_RAPIRA_RATES_URL = os.getenv('GRX_RAPIRA_RATES_URL', 'https://api.rapira.net/open/market/rates')
 # Red top 1: first SELL row of the USDT/RUB book (POST, form field symbol=USDT/RUB).
 RAPIRA_BOOK_URL = os.getenv('RAPIRA_BOOK_URL', 'https://api.rapira.net/market/exchange-plate-mini')
+# Короткий таймаут: крон курса раз в минуту, gunicorn рвёт запрос через 120с.
+# Два запроса Rapira по 15с на каждый RUB-метод не успевают дойти до ABCEX.
+RAPIRA_HTTP_TIMEOUT = float(os.getenv('RAPIRA_HTTP_TIMEOUT', '5') or '5')
 # Fallback when Rapira is down: ABCEX public orderbook ask[0] (red top 1).
 # Docs: https://abcex.io/ru/about-api/  → GET /api/v2/exchange/public/orderbook/depth
 ABCEX_BOOK_URL = os.getenv(

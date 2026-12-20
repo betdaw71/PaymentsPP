@@ -542,8 +542,27 @@ def rapira_rates_url() -> str:
 
 
 def rapira_ps_names() -> set[str]:
-    raw = getattr(settings, "RAPIRA_PS_NAMES", None) or "OZONRUB,MTS,VTB,SberBank,TBank,Ozon"
+    raw = getattr(settings, "RAPIRA_PS_NAMES", None) or "OZONRUB,MTS,VTB,SberBank,TBank,Ozon,PSB"
     return {part.strip().upper() for part in str(raw).split(",") if part.strip()}
+
+
+def rapira_http_timeout() -> float:
+    raw = getattr(settings, "RAPIRA_HTTP_TIMEOUT", 5)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        value = 5.0
+    return value if value > 0 else 5.0
+
+
+_USDT_RUB_CACHE: dict[str, Any] = {"at": 0.0, "rate": None, "filled": False}
+_USDT_RUB_CACHE_TTL = 25.0
+
+
+def reset_usdt_rub_rate_cache() -> None:
+    _USDT_RUB_CACHE["at"] = 0.0
+    _USDT_RUB_CACHE["rate"] = None
+    _USDT_RUB_CACHE["filled"] = False
 
 
 def uses_rapira_rate(payment_system_name: str) -> bool:
@@ -578,7 +597,7 @@ def fetch_rapira_order_book() -> dict | None:
     body = urllib.parse.urlencode({"symbol": "USDT/RUB"}).encode("utf-8")
     request = urllib.request.Request(rapira_book_url(), data=body, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=rapira_http_timeout()) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception:
         logger.warning("Rapira order book fetch failed", exc_info=True)
@@ -627,7 +646,7 @@ def fetch_abcex_order_book() -> dict | None:
     url = f"{abcex_book_url()}?{query}"
     request = urllib.request.Request(url, method="GET", headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=8) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception:
         logger.warning("ABCEX order book fetch failed", exc_info=True)
@@ -642,7 +661,7 @@ def fetch_abcex_usdt_rub() -> Decimal | None:
     return parse_abcex_red_top(book)
 
 
-def fetch_rapira_usdt_rub() -> Decimal | None:
+def _fetch_rapira_usdt_rub_uncached() -> Decimal | None:
     """USDT/RUB red-top: Rapira book → Rapira ticker → ABCEX ask[0]."""
     import urllib.request
 
@@ -653,7 +672,7 @@ def fetch_rapira_usdt_rub() -> Decimal | None:
             return rate
     url = rapira_rates_url()
     try:
-        with urllib.request.urlopen(url, timeout=15) as response:
+        with urllib.request.urlopen(url, timeout=rapira_http_timeout()) as response:
             payload = json.loads(response.read().decode("utf-8"))
         rate = parse_rapira_usdt_rub(payload)
         if rate is not None:
@@ -665,6 +684,23 @@ def fetch_rapira_usdt_rub() -> Decimal | None:
         logger.info("USDT/RUB from ABCEX red top %s: %s", abcex_book_url(), abcex)
         return abcex
     return None
+
+
+def fetch_rapira_usdt_rub() -> Decimal | None:
+    """Same red-top for every RUB method in one cron pass.
+
+    Rapira is asked once. If it is down, ABCEX is asked once and that rate is
+    reused, so a hung Rapira cannot spend the gunicorn timeout before ABCEX.
+    """
+    now = time.monotonic()
+    if _USDT_RUB_CACHE["filled"] and now - float(_USDT_RUB_CACHE["at"]) < _USDT_RUB_CACHE_TTL:
+        cached = _USDT_RUB_CACHE["rate"]
+        return cached if isinstance(cached, Decimal) else None
+    rate = _fetch_rapira_usdt_rub_uncached()
+    _USDT_RUB_CACHE["at"] = now
+    _USDT_RUB_CACHE["rate"] = rate
+    _USDT_RUB_CACHE["filled"] = True
+    return rate
 
 
 def parse_rapira_usdt_rub(payload) -> Decimal | None:
