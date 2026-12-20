@@ -417,10 +417,10 @@ CASH_REGISTER_TRC20_WALLET = os.getenv(
 # 1 = в активы кассы также суммировать WatchedDepositWallet трейдеров (как в TronLink).
 CASH_REGISTER_INCLUDE_TRADER_WALLETS = os.getenv('CASH_REGISTER_INCLUDE_TRADER_WALLETS', '1')
 # Дополнительные свои TRC-20 кошельки в активах кассы (не автозачисление трейдеру).
-# TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d — кошелёк пополнения cryptohub, не платформенный.
+# TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d — бывший кошелёк cryptohub; остаётся в активах кассы.
 CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
-    '',
+    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
 )
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
@@ -468,7 +468,7 @@ TEAM_CRYPTO_DEPOSIT_WALLETS = os.getenv(
     'TEAM_CRYPTO_DEPOSIT_WALLETS',
     'TTr5G2wrtchVEF4DfMRbNZZeZppHxyyWyL:resdfe,'
     'TJtxY4nnixqBGMf1PMqFokH8HirHxH7eXC:resdfe1,'
-    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub,'
+    'TMYS4wiNKHf8UKzXT3zxXWzDJbubbsYFxZ:cryptohub,'
     'THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL:mnotka',
 )
 
