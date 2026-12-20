@@ -39,6 +39,8 @@ def _asset_type(filename: str) -> str | None:
         return "image/jpeg"
     if filename.startswith("gazprom-") and filename.endswith(".png"):
         return "image/png"
+    if filename.startswith("alfa-") and filename.endswith(".svg"):
+        return "image/svg+xml"
     return None
 
 

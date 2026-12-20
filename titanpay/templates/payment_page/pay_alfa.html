@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f5f7">
+  <title>Оплата счёта</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --text: #1b1f24;
+      --muted: #8b929c;
+      --line: #eceff3;
+      --red: #ef3124;
+      --red-dark: #d72505;
+      --card: #fff;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      color: var(--text);
+      background: #eef0f3;
+    }
+    .page {
+      width: min(460px, 100%);
+      min-height: 100dvh;
+      margin: 0 auto;
+      background: #f7f8fa;
+      padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+    }
+    .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; }
+    .idrow { margin-top: 6px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .iconbtn {
+      border: 0; background: transparent; color: #9aa3ad; cursor: pointer; padding: 0;
+      width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .timerbox { text-align: right; }
+    .timerlabel { color: var(--muted); font-size: 13px; }
+    .timer {
+      margin-top: 6px; display: inline-block; background: #e31c23; color: #fff;
+      border-radius: 8px; padding: 6px 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .brand { margin: 28px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .brandrow { display: flex; align-items: center; gap: 10px; }
+    .brandrow img.mark { width: 52px; height: 52px; }
+    .brandrow strong { color: var(--red); font-size: 28px; font-weight: 700; white-space: nowrap; }
+    .kicker { color: #b0b6be; letter-spacing: .08em; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .qrwrap { display: flex; flex-direction: column; align-items: center; margin: 8px 0 12px; }
+    .qrwrap img { width: min(280px, 78vw); height: auto; background: #fff; }
+    .qrhint {
+      margin: 10px 0 12px; background: #fff6d8; color: #8a6a12; border-radius: 10px;
+      padding: 10px 12px; font-size: 13px; text-align: center; width: 100%;
+    }
+    .warn {
+      border: 1px solid #f0d7a2; background: #fffaf0; border-radius: 12px; padding: 12px 14px; margin: 12px 0;
+    }
+    .warn h2 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+    .dot {
+      width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 12px; font-weight: 700; flex: 0 0 auto;
+    }
+    .dot.amber { background: #f5a524; }
+    .dot.red { background: var(--red); }
+    .minlabel { color: var(--muted); font-size: 13px; }
+    .minvalue { font-size: 22px; font-weight: 700; margin: 2px 0 8px; }
+    .warn p { margin: 0; color: #5c6570; font-size: 13px; line-height: 1.4; }
+    .paybtn {
+      width: 100%; border: 0; border-radius: 12px; background: var(--red); color: #fff;
+      font-size: 16px; font-weight: 700; padding: 14px 16px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .paybtn img { width: 22px; height: 22px; filter: brightness(0) invert(1); }
+    .paybtn:active { background: var(--red-dark); }
+    .only {
+      margin: 12px 0 18px; display: flex; gap: 8px; align-items: flex-start;
+      color: #4b5563; font-size: 13px; line-height: 1.4;
+    }
+    h3 { margin: 0 0 10px; font-size: 18px; }
+    .field {
+      background: var(--card); border-radius: 12px; padding: 12px 12px 12px 14px;
+      display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 8px;
+    }
+    .label { color: var(--muted); font-size: 11px; letter-spacing: .06em; font-weight: 600; }
+    .value { margin-top: 4px; font-size: 16px; font-weight: 650; word-break: break-word; }
+    .copy {
+      width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line);
+      background: #f8fafc; color: #6b7280; cursor: pointer; flex: 0 0 auto;
+    }
+    .steps { list-style: none; margin: 0; padding: 0; }
+    .steps li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; font-size: 15px; line-height: 1.35; }
+    .num {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: 0 0 auto;
+    }
+    .more {
+      border: 0; background: transparent; color: #2563eb; font-size: 14px; cursor: pointer; padding: 0; margin: 0 0 16px;
+    }
+    .paid, .cancel {
+      width: 100%; border-radius: 12px; padding: 14px 16px; font-size: 16px; font-weight: 650; cursor: pointer;
+    }
+    .paid { border: 0; background: #9aa3ad; color: #fff; margin-bottom: 8px; }
+    .cancel { border: 1px solid #d5dbe3; background: #fff; color: #374151; }
+    .state { text-align: center; padding: 48px 12px; color: var(--muted); }
+    .hidden { display: none !important; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(15, 23, 42, .55);
+    }
+    .modal {
+      width: min(380px, 100%); background: #fff; border-radius: 12px; padding: 20px;
+      display: flex; flex-direction: column; gap: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.28);
+    }
+    .modal h2 { margin: 0; font-size: 17px; }
+    .notice-amount { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 12px 14px; }
+    .notice-amount span { display: block; font-size: 12px; color: #92400e; }
+    .notice-amount strong { display: block; margin-top: 4px; font-size: 22px; color: #78350f; }
+    .modal ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
+    .notice-ok {
+      width: 100%; border: 0; border-radius: 8px; background: #c8102e; color: #fff;
+      font-size: 15px; font-weight: 600; padding: 13px 16px; cursor: pointer;
+    }
+    .notice-ok:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+    @media (min-width: 720px) {
+      body { padding: 24px 0; }
+      .page { width: min(560px, 100%); border-radius: 18px; box-shadow: 0 10px 40px rgba(15,23,42,.08); }
+      .brand { flex-direction: row; justify-content: space-between; align-items: center; }
+      .brandmain { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .qrwrap { margin: 0; }
+      .qrwrap img { width: 148px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div id="loading" class="state">Загружаем оплату…</div>
+    <div id="error" class="state hidden"></div>
+    <div id="wait" class="state hidden">
+      <h2>Проверяем оплату</h2>
+      <p>Если перевод уже отправлен, статус обновится автоматически.</p>
+    </div>
+
+    <div id="pay" class="hidden">
+      <div class="top">
+        <div>
+          <h1>Оплата счёта</h1>
+          <div class="idrow">ID: <span id="invoice-id">—</span>
+            <button class="iconbtn" type="button" id="copy-id" aria-label="Скопировать ID">⧉</button>
+          </div>
+        </div>
+        <div class="timerbox">
+          <div class="timerlabel">Ожидание оплаты</div>
+          <div class="timer" id="timer">--:--</div>
+        </div>
+      </div>
+
+      <div class="brand">
+        <div class="brandmain">
+          <div class="brandrow">
+            <img class="mark" id="logo" alt="">
+            <strong>Alfa-Bank</strong>
+          </div>
+          <div class="kicker">ПЛАТЕЖИ ЧЕРЕЗ АЛЬФА-БАНК</div>
+        </div>
+        <div class="qrwrap">
+          <img id="qr" alt="QR-код страницы оплаты">
+        </div>
+      </div>
+      <div class="qrhint" id="qrhint">Отсканируйте QR или нажмите кнопку для открытия приложения</div>
+
+      <div class="warn">
+        <h2><span class="dot amber">!</span> Проверьте сумму к зачислению</h2>
+        <div class="minlabel">Получатель должен получить</div>
+        <div class="minvalue" id="min-amount">—</div>
+        <p>Переводите только из Альфа-Банка. Получатель должен получить не меньше указанной суммы.</p>
+      </div>
+
+      <button class="paybtn" type="button" id="btn-pay">
+        <span>Оплатить с Альфа-Банк</span>
+        <img id="btn-mark" alt="">
+      </button>
+
+      <div class="only">
+        <span class="dot red">!</span>
+        <div>Оплата принимается только с <strong>Альфа-Банк</strong>. Переводы из других банков или приложений не принимаются и могут привести к потере средств.</div>
+      </div>
+
+      <h3>Реквизиты перевода</h3>
+      <div class="field"><div><div class="label">СУММА К ОПЛАТЕ</div><div class="value" id="amount">—</div></div><button class="copy" type="button" data-copy="amount" aria-label="Скопировать сумму">⧉</button></div>
+      <div class="field"><div><div class="label">СТРАНА</div><div class="value" id="country">—</div></div><button class="copy" type="button" data-copy="country" aria-label="Скопировать страну">⧉</button></div>
+      <div class="field"><div><div class="label">БАНК</div><div class="value" id="bank">—</div></div><button class="copy" type="button" data-copy="bank" aria-label="Скопировать банк">⧉</button></div>
+      <div class="field"><div><div class="label">ПОЛУЧАТЕЛЬ</div><div class="value" id="owner">—</div></div><button class="copy" type="button" data-copy="owner" aria-label="Скопировать получателя">⧉</button></div>
+      <div class="field"><div><div class="label">ТЕЛЕФОН</div><div class="value" id="phone">—</div></div><button class="copy" type="button" data-copy="phone" aria-label="Скопировать телефон">⧉</button></div>
+
+      <h3>Инструкция</h3>
+      <ol class="steps" id="steps"></ol>
+      <button class="more" type="button" id="btn-more">Показать всю инструкцию</button>
+
+      <button class="paid" type="button" id="btn-paid">Я оплатил</button>
+      <button class="cancel" type="button" id="btn-cancel">Отменить платёж</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="notice">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="notice-title">
+      <h2 id="notice-title">Прочитайте перед оплатой</h2>
+      <div class="notice-amount">
+        <span>Получатель должен получить не менее</span>
+        <strong id="notice-amount">—</strong>
+      </div>
+      <ul id="notice-lines"></ul>
+      <button class="notice-ok" type="button" id="notice-ok" disabled>Я прочитал (5)</button>
+    </div>
+  </div>
+
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
+  <script>
+    const PAY_IN_ID = "{{ pay_in_id }}";
+    const API_BASE = "{{ api_base }}";
+    const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const ASSET_BASE = "{{ asset_base|default:'' }}";
+    const PREVIEW = PAY_IN_ID === "preview";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
+
+    let checkout = null;
+    let timerId = null;
+    let stepsOpen = false;
+
+    function asset(name) {
+      return `${ASSET_BASE || ""}/payment-page-assets/${name}`;
+    }
+    function show(id) {
+      ["loading", "error", "pay", "wait"].forEach((key) => {
+        document.getElementById(key).classList.toggle("hidden", key !== id);
+      });
+    }
+    function headers() {
+      const h = { "Accept": "application/json" };
+      if (CLIENT_GATE) h["X-Client-Gate"] = CLIENT_GATE;
+      return h;
+    }
+    function copy(text) {
+      if (!text) return;
+      navigator.clipboard.writeText(String(text)).catch(() => {});
+    }
+    function digits(value) {
+      return String(value || "").replace(/\D/g, "");
+    }
+    function formatPhone(phone) {
+      let d = digits(phone);
+      if (d.length === 9) d = "992" + d;
+      if (d.startsWith("992") && d.length >= 12) {
+        const local = d.slice(3, 12);
+        return `+992-${local.slice(0, 2)}-${local.slice(2, 5)}-${local.slice(5, 9)}`;
+      }
+      return phone || "—";
+    }
+    function amountRaw(amount) {
+      const n = Number(String(amount || "").replace(/\s/g, "").replace(",", "."));
+      if (!Number.isFinite(n)) return String(amount || "0");
+      return n === Math.round(n) ? String(Math.round(n)) : String(n);
+    }
+    function formatAmount(amount, currency) {
+      const raw = amountRaw(amount);
+      const n = Number(raw);
+      const shown = Number.isFinite(n)
+        ? Math.round(n) === n
+          ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")
+          : n.toFixed(2)
+        : raw;
+      const cur = String(currency || "RUB").toUpperCase();
+      return `${shown} ${cur === "RUB" || cur === "RUR" ? "₽" : cur}`;
+    }
+    function buildDeeplinks(phone, amount) {
+      let d = digits(phone);
+      if (d.length === 9) d = "992" + d;
+      if (!d) return [];
+      const query = `recipientPhoneNumber=${encodeURIComponent(d)}&amount=${encodeURIComponent(amountRaw(amount))}`;
+      const path = `external_phone_transfer?${query}`;
+      return [
+        `alfabank://${path}`,
+        `intent://alfabank/${path}`,
+        `bank100000000008://${path}`,
+        `intent://bank100000000008/${path}`,
+      ];
+    }
+    function startTimer(expiresAt) {
+      clearInterval(timerId);
+      const el = document.getElementById("timer");
+      const tick = () => {
+        const left = Number(expiresAt) - Math.floor(Date.now() / 1000);
+        if (!Number.isFinite(left) || left <= 0) {
+          el.textContent = "00:00";
+          clearInterval(timerId);
+          return;
+        }
+        const m = Math.floor(left / 60);
+        const s = left % 60;
+        el.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      };
+      tick();
+      timerId = setInterval(tick, 1000);
+    }
+    function renderSteps() {
+      const steps = (checkout && checkout.steps) || [];
+      const visible = stepsOpen ? steps : steps.slice(0, 3);
+      document.getElementById("steps").innerHTML = visible.map((text, idx) => (
+        `<li><span class="num">${idx + 1}</span><span>${text}</span></li>`
+      )).join("");
+      document.getElementById("btn-more").textContent = stepsOpen ? "Свернуть" : "Показать всю инструкцию";
+    }
+    function openDeeplinks(links) {
+      if (!links || !links.length) return;
+      let i = 0;
+      const step = () => {
+        const url = links[i];
+        if (!url) return;
+        window.location.href = url;
+        i += 1;
+        if (links[i]) setTimeout(step, 1000);
+      };
+      step();
+    }
+    function render(data) {
+      const pd = data.payment_details || {};
+      const preset = data.alfa_checkout || {};
+      const amount = preset.amount || data.transfer_amount || data.amount || "";
+      const currency = preset.currency || data.currency || "RUB";
+      const phone = preset.phone || pd.phone || "";
+      const bank = preset.bank || pd.bank || "Vasl";
+      checkout = {
+        invoice_id: preset.invoice_id || data.invoice_id || (PREVIEW ? "preview" : PAY_IN_ID),
+        amount_label: preset.amount_label || formatAmount(amount, currency),
+        country: preset.country || "Таджикистан",
+        bank,
+        owner: preset.owner || pd.owner || "",
+        phone_display: preset.phone_display || formatPhone(phone),
+        phone,
+        deeplinks: (preset.deeplinks && preset.deeplinks.length) ? preset.deeplinks : buildDeeplinks(phone, amount),
+        qr_image: preset.qr_image || "",
+        steps: preset.steps || [],
+        notice_lines: preset.notice_lines || [
+          "Главное правило — сумма к получению в TJS не меньше указанной",
+          "В противном случае платеж не закроется и заявка будет пересчитана через поддержку",
+        ],
+      };
+      if (!checkout.steps.length) {
+        checkout.steps = [
+          "Откройте приложение «Альфа-Банк»",
+          "Перейдите во вкладку «Платежи»",
+          "Выберите «Переводы за рубеж»",
+          `Выберите страну «${checkout.country}»`,
+          "Выберите способ перевода «По номеру телефона»",
+          `Укажите номер получателя «${checkout.phone_display}»`,
+          `Выберите банк «${checkout.bank}»`,
+          "Выберите назначение перевода «За услуги»",
+          `Введите сумму «${checkout.amount_label}»`,
+          "Отправьте перевод",
+        ];
+      }
+      document.getElementById("logo").src = asset("alfa-mark.svg");
+      document.getElementById("btn-mark").src = asset("alfa-mark.svg");
+      document.getElementById("invoice-id").textContent = checkout.invoice_id;
+      document.getElementById("amount").textContent = checkout.amount_label;
+      document.getElementById("min-amount").textContent = "не менее " + checkout.amount_label;
+      document.getElementById("notice-amount").textContent = checkout.amount_label;
+      document.getElementById("country").textContent = checkout.country;
+      document.getElementById("bank").textContent = checkout.bank;
+      document.getElementById("owner").textContent = checkout.owner || "—";
+      document.getElementById("phone").textContent = checkout.phone_display || "—";
+      const qr = document.getElementById("qr");
+      if (checkout.qr_image) qr.src = checkout.qr_image;
+      else qr.classList.add("hidden");
+      document.getElementById("notice-lines").innerHTML = checkout.notice_lines.map((line) => `<li>${line}</li>`).join("");
+      renderSteps();
+      if (data.expires_at) startTimer(data.expires_at);
+      else startTimer(Math.floor(Date.now() / 1000) + 14 * 60);
+      show("pay");
+      startNotice();
+    }
+    function startNotice() {
+      const btn = document.getElementById("notice-ok");
+      let left = 5;
+      btn.disabled = true;
+      btn.textContent = `Я прочитал (${left})`;
+      const id = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(id);
+          btn.disabled = false;
+          btn.textContent = "Я прочитал";
+          return;
+        }
+        btn.textContent = `Я прочитал (${left})`;
+      }, 1000);
+    }
+    async function boot() {
+      if (PREVIEW_PAYLOAD) {
+        render(PREVIEW_PAYLOAD);
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/obtain/?lang=ru`, { headers: headers() });
+        if (!res.ok) throw new Error("Не удалось загрузить оплату");
+        const data = await res.json();
+        if (data.status === "Success" && data.success_url) {
+          location.href = data.success_url;
+          return;
+        }
+        render(data);
+      } catch (err) {
+        document.getElementById("error").textContent = err.message || "Ошибка";
+        show("error");
+      }
+    }
+
+    document.getElementById("copy-id").onclick = () => copy(checkout && checkout.invoice_id);
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.onclick = () => {
+        if (!checkout) return;
+        const key = btn.getAttribute("data-copy");
+        const map = {
+          amount: checkout.amount_label,
+          country: checkout.country,
+          bank: checkout.bank,
+          owner: checkout.owner,
+          phone: checkout.phone_display,
+        };
+        copy(map[key]);
+      };
+    });
+    document.getElementById("btn-more").onclick = () => { stepsOpen = !stepsOpen; renderSteps(); };
+    document.getElementById("btn-pay").onclick = () => openDeeplinks(checkout && checkout.deeplinks);
+    document.getElementById("notice-ok").onclick = () => {
+      if (document.getElementById("notice-ok").disabled) return;
+      document.getElementById("notice").classList.add("hidden");
+    };
+    document.getElementById("btn-cancel").onclick = async () => {
+      if (PREVIEW) return;
+      try {
+        await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/cancel/`, { method: "POST", headers: headers() });
+      } catch (_) {}
+    };
+    document.getElementById("btn-paid").onclick = async () => {
+      if (!PREVIEW) {
+        try {
+          await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/sent/`, {
+            method: "POST",
+            headers: { ...headers(), "Content-Type": "application/json" },
+            body: "{}",
+          });
+        } catch (_) {}
+      }
+      show("wait");
+    };
+    boot();
+  </script>
+</body>
+</html>

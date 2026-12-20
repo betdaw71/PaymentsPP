@@ -218,6 +218,25 @@ class PaymentPagePreviewTests(SimpleTestCase):
         )
         self.assertEqual(step.status_code, 200)
 
+    def test_alfa_preview_renders_checkout_and_deeplinks(self):
+        res = self._get("alfa")
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("Оплата счёта", body)
+        self.assertIn("alfa_checkout", body)
+        self.assertIn("alfabank://external_phone_transfer?recipientPhoneNumber=992900123456", body)
+        self.assertIn("bank100000000008://external_phone_transfer?recipientPhoneNumber=992900123456", body)
+        self.assertIn("intent://alfabank/external_phone_transfer", body)
+        self.assertIn("IVAN IVANOV", body)
+        self.assertIn("alfa-mark.svg", body)
+        self.assertEqual(res["Content-Security-Policy"], "frame-ancestors *")
+
+        mark = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/alfa-mark.svg"),
+            "alfa-mark.svg",
+        )
+        self.assertEqual(mark.status_code, 200)
+
     def test_melbet_logo_asset_is_served(self):
         request = self.factory.get("/payment-page-assets/melbet-logo.svg")
         res = serve_payment_page_asset(request, "melbet-logo.svg")

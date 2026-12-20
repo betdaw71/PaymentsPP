@@ -69,12 +69,17 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
         "title": "Click Уралсиб",
         "blurb": "1wpay-style click с диплинком Уралсиб.",
     },
+    {
+        "code": "alfa",
+        "title": "Альфа-Банк → Vasl",
+        "blurb": "Трансгран из Альфа-Банка: QR, реквизиты и диплинки в приложение.",
+    },
 )
 
 PREVIEW_CODES = frozenset(item["code"] for item in PREVIEW_PAGES)
 
 # Коды, которые также являются merchant design themes.
-DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "gazprom", "auto"})
+DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "gazprom", "alfa", "auto"})
 
 PSB_FORM_PREVIEW_BY_CODE = {
     "psb-form": (PSB_FORM_PREVIEW_UUID, "in:psbpay"),

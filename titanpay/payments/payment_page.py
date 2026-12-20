@@ -30,6 +30,7 @@ from payments.preview_catalog import (
     PSB_FORM_PREVIEW_BY_CODE,
     preview_pages,
 )
+from payments.alfa_checkout import build_alfa_checkout, uses_alfa_page
 from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
 from payments.psb_deeplinks import build_psb_checkout
 from payments.psb_payform import psb_payform_html
@@ -249,6 +250,30 @@ def preview_payload(design: str | None = None) -> dict:
             },
             "gazprom_checkout": checkout,
         }
+    if (design or "").strip().lower() == "alfa" or code == "alfa":
+        checkout = build_alfa_checkout(
+            amount="4130",
+            currency="RUB",
+            phone="992900123456",
+            owner="IVAN IVANOV",
+            bank="Vasl",
+            page_url="/preview/payment-page/alfa/",
+            invoice_id="preview",
+        )
+        return {
+            "id": "preview",
+            "status": "New",
+            "amount": "4130",
+            "currency": "RUB",
+            "payment_system": "Alfa",
+            "expires_at": expires_at,
+            "payment_details": {
+                "phone": "992900123456",
+                "owner": "IVAN IVANOV",
+                "bank": "Vasl",
+            },
+            "alfa_checkout": checkout,
+        }
     if code == DESIGN_PSB:
         return {
             "id": "preview",
@@ -339,6 +364,29 @@ def payment_page_preview(request, design="classic"):
         preview_uuid, _state = PSB_FORM_PREVIEW_BY_CODE[raw]
         # Форма и её /assets живут на том же .cc хосте, что и каталог превью.
         return HttpResponseRedirect(f"/paymentRequest/{preview_uuid}/")
+
+    if raw == "alfa":
+        payload = preview_payload("alfa")
+        checkout = payload.get("alfa_checkout") or {}
+        page_url = request.build_absolute_uri("/preview/payment-page/alfa/")
+        payload["alfa_checkout"] = build_alfa_checkout(
+            amount=checkout.get("amount") or "4130",
+            currency="RUB",
+            phone=checkout.get("phone") or "992900123456",
+            owner=checkout.get("owner") or "IVAN IVANOV",
+            bank=checkout.get("bank") or "Vasl",
+            page_url=page_url,
+            invoice_id="preview",
+        )
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": payload,
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_alfa.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
 
     if raw == "gazprom":
         ctx = {
@@ -488,6 +536,14 @@ def payment_page(request, pay_in_id):
     force_psb = query_tpl in {"psb", "psbpay", "psb-mobcom", "v3-dark"}
     if force_psb:
         query_tpl = "psb"
+
+    if uses_alfa_page(pay_in, query_tpl):
+        ctx = {
+            "pay_in_id": str(pay_in_id),
+            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
+            **_page_config(request),
+        }
+        return render(request, "payment_page/pay_alfa.html", ctx)
 
     if uses_gazprom_page(pay_in, query_tpl):
         ctx = {
