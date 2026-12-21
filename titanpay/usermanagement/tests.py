@@ -334,8 +334,8 @@ class PartnerAdminPoolTests(TestCase):
         self.assertEqual(cash["liabilities"]["teamleads"], [])
         self.assertEqual(cash["memo"]["platform_aggregator"], "0.00")
         self.assertEqual(
-            [row["username"] for row in cash["assets"]["investments"]],
-            ["partner55", "partner77"],
+            [(row["username"], row["available"]) for row in cash["assets"]["investments"]],
+            [("partner55", "500.00"), ("partner77", "500.00")],
         )
         # Вложения показаны и в кассу не входят.
         self.assertEqual(cash["assets"]["investments_total"], "0.00")

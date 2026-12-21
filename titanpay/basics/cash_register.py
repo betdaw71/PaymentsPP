@@ -618,7 +618,7 @@ def partner_investment_rows() -> list[dict]:
     """Начальные вложения партнёров. Только показ, в кассу не входят."""
     from django.conf import settings
 
-    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:,partner77:").strip()
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:500,partner77:500").strip()
     rows = []
     for part in raw.split(","):
         part = part.strip()
