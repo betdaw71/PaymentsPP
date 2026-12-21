@@ -81,5 +81,6 @@ def run() -> None:
     )
 
 
-if __name__ == "__main__":
+# manage.py shell выполняет файл с __name__ = django.core.management.commands.shell.
+if not str(__name__).startswith("basics."):
     run()

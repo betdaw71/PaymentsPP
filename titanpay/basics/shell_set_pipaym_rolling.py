@@ -32,5 +32,7 @@ def run() -> None:
     print(f"written {username} rolling_reserve={merchant.rolling_reserve}")
 
 
-if __name__ == "__main__":
+# manage.py shell выполняет файл с __name__ = django.core.management.commands.shell.
+# Импорт из теста идёт как basics.shell_set_pipaym_rolling и сам ничего не пишет.
+if not str(__name__).startswith("basics."):
     run()
