@@ -128,6 +128,7 @@ def quote_deal_margin(
     solution=None,
     ftd=None,
     group_payment_system=None,
+    cross_border_currency="",
 ) -> DealMarginQuote | None:
     """Оценка маржи до выдачи. None = не можем посчитать → не блокируем."""
     from merchant.tiered_mdr import effective_mdr_in
@@ -153,7 +154,7 @@ def quote_deal_margin(
         merchant=merchant,
         solution=solution,
     )
-    merchant_mdr = _d(effective_mdr_in(solution, amount))
+    merchant_mdr = _d(effective_mdr_in(solution, amount, cross_border_currency=cross_border_currency))
     merchant_usd = _money(fx.merchant_usd)
     psp_usd = _money(fx.psp_usd)
     if merchant_usd <= 0:
@@ -218,6 +219,7 @@ def trader_margin_ok_for_payin(
     solution=None,
     ftd=None,
     group_payment_system=None,
+    cross_border_currency="",
 ) -> tuple[bool, DealMarginQuote | None]:
     """True = можно выдавать. Фильтр выключен / нет данных → True."""
     if not deal_margin_filter_enabled():
@@ -232,6 +234,7 @@ def trader_margin_ok_for_payin(
         solution=solution,
         ftd=ftd,
         group_payment_system=group_payment_system,
+        cross_border_currency=cross_border_currency,
     )
     if quote is None:
         return True, None
@@ -260,7 +263,9 @@ def trader_margin_ok_for_payin(
     return True, quote
 
 
-def margin_ok_for_group(group, *, amount, payment_system, merchant=None, ftd=None) -> tuple[bool, str | None]:
+def margin_ok_for_group(
+    group, *, amount, payment_system, merchant=None, ftd=None, cross_border_currency=""
+) -> tuple[bool, str | None]:
     trader = getattr(group, "trader", None)
     ok, quote = trader_margin_ok_for_payin(
         amount=amount,
@@ -269,6 +274,7 @@ def margin_ok_for_group(group, *, amount, payment_system, merchant=None, ftd=Non
         merchant=merchant,
         ftd=ftd,
         group_payment_system=getattr(group, "payment_system", None),
+        cross_border_currency=cross_border_currency,
     )
     if ok:
         return True, None

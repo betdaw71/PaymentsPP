@@ -127,7 +127,11 @@ def commission_in_operation_currency(order, *, direction: str, amount) -> Decima
     if uses_melbet_fiat_settlement(merchant, payment_system):
         return Decimal(order.merchant_fee or 0).quantize(Decimal("0.01"))
     if direction == "deposit":
-        percent = effective_mdr_in(solution, amount)
+        percent = effective_mdr_in(
+            solution,
+            amount,
+            cross_border_currency=getattr(pay, "cross_border_currency", "") or "",
+        )
     else:
         percent = Decimal(getattr(solution, "mdr_out", 0) or 0)
     return (Decimal(percent) * Decimal(amount or 0) / Decimal(100)).quantize(Decimal("0.01"))

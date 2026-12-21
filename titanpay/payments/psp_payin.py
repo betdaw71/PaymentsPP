@@ -1394,7 +1394,11 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
             continue
         if ps is not None:
             margin_ok, _skip = margin_ok_for_group(
-                group, amount=amount, payment_system=ps, merchant=merchant
+                group,
+                amount=amount,
+                payment_system=ps,
+                merchant=merchant,
+                cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
             )
             if not margin_ok:
                 continue
@@ -1641,7 +1645,11 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
             skipped.append({"trader": uname, "skip": spacing_skip})
             continue
         margin_ok, margin_skip = margin_ok_for_group(
-            group, amount=amount, payment_system=ps, merchant=merchant
+            group,
+            amount=amount,
+            payment_system=ps,
+            merchant=merchant,
+            cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
         )
         if not margin_ok:
             skipped.append({"trader": uname, "skip": margin_skip or "margin_low"})

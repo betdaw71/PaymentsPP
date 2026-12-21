@@ -192,6 +192,7 @@ class SberRouting:
                     amount=amount,
                     payment_system=margin_ps,
                     merchant=merchant,
+                    cross_border_currency=cross_border_currency,
                 )
                 if not margin_ok:
                     skipped.append({

@@ -88,8 +88,13 @@ def _ensure_fees(order: InOrder, detail: PaymentDetails) -> None:
     ps = order.solution.payment_system
     quote = apply_dual_fx_to_order(order, trader, amount=order.amount, payment_system=ps)
     order.usd_amount = quote.merchant_usd
+    from merchant.tiered_mdr import order_cross_border
+
     order.merchant_fee = merchant_payin_fee(
-        solution=order.solution, amount=order.amount, usd_amount=order.usd_amount
+        solution=order.solution,
+        amount=order.amount,
+        usd_amount=order.usd_amount,
+        cross_border_currency=order_cross_border(order),
     )
     rate = TraderTeamRates.objects.filter(team=trader.team, payment_system=ps).first()
     if rate is None:
