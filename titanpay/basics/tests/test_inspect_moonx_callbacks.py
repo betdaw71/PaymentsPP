@@ -118,7 +118,7 @@ class InspectMoonxCallbacksTest(TestCase):
         expected = self.key.sign_data(body)
 
         buf = io.StringIO()
-        with patch("sys.stdout", buf), patch("payments.models.requests.post") as post:
+        with patch("sys.stdout", buf), patch("payments.merchant_callback.requests.post") as post:
             run()
 
         out = buf.getvalue()
@@ -141,8 +141,9 @@ class InspectMoonxCallbacksTest(TestCase):
             status_code = 200
             text = "accepted"
 
-        with patch("payments.models.requests.post", return_value=Resp()) as post:
-            run()
+        with patch("payments.merchant_callback.requests.post", return_value=Resp()) as post:
+            with self.captureOnCommitCallbacks(execute=True):
+                run()
 
         self.assertEqual(post.call_count, 2)
         urls = {call.args[0] for call in post.call_args_list}
@@ -187,7 +188,8 @@ class InspectMoonxCallbacksTest(TestCase):
             status_code = 200
             text = "accepted"
 
-        with patch("sys.stdout", buf), patch("payments.models.requests.post", return_value=Resp()) as post:
-            run()
+        with patch("sys.stdout", buf), patch("payments.merchant_callback.requests.post", return_value=Resp()) as post:
+            with self.captureOnCommitCallbacks(execute=True):
+                run()
         self.assertIn("expected moonx", buf.getvalue())
         self.assertEqual(post.call_count, 1)
