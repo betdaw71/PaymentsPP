@@ -37,8 +37,9 @@ class MelbetIntegrationAuthentication(BaseAuthentication):
             raise AuthenticationFailed("Unvalid signature")
 
         if config.whitelist_on:
-            client_ip = get_client_ip(request)
-            allowed = config.whitelist_ips if isinstance(config.whitelist_ips, list) else []
+            client_ip = (get_client_ip(request) or "").strip()
+            raw_allowed = config.whitelist_ips if isinstance(config.whitelist_ips, list) else []
+            allowed = {str(ip).strip() for ip in raw_allowed if str(ip).strip()}
             if client_ip not in allowed:
                 raise AuthenticationFailed("IP not in whitelist")
 
