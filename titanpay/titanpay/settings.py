@@ -422,6 +422,12 @@ CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
     'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
 )
+# Касса партнёр-админа: начальные вложения. Показываются под кошельками и в cash не входят.
+# Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
+CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
+    'CASH_REGISTER_PARTNER_INVESTMENTS',
+    'partner55:,partner77:',
+)
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
 # Кому заливаем наперёд → актив. Кто дал депозит нам → пассив (остаток трафика).

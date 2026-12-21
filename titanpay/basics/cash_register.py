@@ -614,9 +614,202 @@ def _period_pnl(start: datetime, end: datetime, merchant_ids=None, team_ids=None
     }
 
 
+def partner_investment_rows() -> list[dict]:
+    """Начальные вложения партнёров. Только показ, в кассу не входят."""
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:,partner77:").strip()
+    rows = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, _, amount = part.partition(":")
+        name = name.strip()
+        if not name:
+            continue
+        amount = amount.strip()
+        shown = ""
+        if amount:
+            try:
+                shown = money_str(amount)
+            except Exception:
+                shown = amount
+        rows.append({
+            "username": name,
+            "available": shown,
+            "included_in_cash": False,
+            "note": "initial_investment",
+        })
+    return rows
+
+
+def _partner_merchant_net(merchant, *, kzt_rate) -> Decimal:
+    net = money(_bal(merchant, "balance") + _bal(merchant, "frozen_balance"))
+    kzt = money(_bal(merchant, "balance_kzt") + _bal(merchant, "frozen_balance_kzt"))
+    if kzt:
+        net = money(net + kzt_to_usd(kzt, rate=kzt_rate))
+    kgs = money(_bal(merchant, "balance_kgs") + _bal(merchant, "frozen_balance_kgs"))
+    if kgs:
+        from basics.models import PaymentSystem
+
+        ps = PaymentSystem.objects.filter(name="PHONEKGS").only("usdt_exchange_rate").first()
+        rate = money(getattr(ps, "usdt_exchange_rate", 0) if ps is not None else 0)
+        if rate > 0:
+            net = money(net + kgs / rate)
+    return net
+
+
+def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
+    """Касса партнёр-админа.
+
+    Активы: кошельки пула, плюс трейдеры/провайдеры с положительным балансом,
+    плюс мерчанты с отрицательным балансом (сумма со знаком плюс).
+    Долга: мерчанты с положительным балансом и трейдеры/провайдеры с отрицательным.
+    Касса = активы − долги. Вложения partner55/partner77 только отображаются.
+    """
+    from basics.models import Trader
+    from merchant.models import Merchant
+
+    current, day_start, month_start = moscow_bounds(now)
+    kzt_rate = c2ckzt_usdt_rate()
+    team_ids = list(team_ids or [])
+    merchant_ids = list(merchant_ids or [])
+
+    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(trader_team_ids=team_ids)
+    investments = partner_investment_rows()
+
+    trader_asset_rows = []
+    trader_debt_rows = []
+    trader_asset_total = ZERO
+    trader_debt_total = ZERO
+    traders = Trader.objects.select_related("user", "balance_usdt", "frozen_balance_usdt", "team")
+    if team_ids:
+        traders = traders.filter(team_id__in=team_ids)
+    else:
+        traders = traders.none()
+    for trader in traders:
+        available = _bal(trader, "balance_usdt")
+        frozen = _bal(trader, "frozen_balance_usdt")
+        net = money(available + frozen)
+        if net == 0:
+            continue
+        username = trader.user.username if trader.user_id else ""
+        row = {
+            "username": username,
+            "available": money_str(available),
+            "frozen": money_str(frozen),
+            "net": money_str(abs(net)),
+            "team": trader.team.name if trader.team_id else "",
+        }
+        if net > 0:
+            trader_asset_total += net
+            trader_asset_rows.append(row)
+        else:
+            trader_debt_total += money(-net)
+            trader_debt_rows.append(row)
+
+    merchant_asset_rows = []
+    merchant_debt_rows = []
+    merchant_asset_total = ZERO
+    merchant_debt_total = ZERO
+    merchants = Merchant.objects.select_related(
+        "user",
+        "balance",
+        "frozen_balance",
+        "balance_kzt",
+        "frozen_balance_kzt",
+        "balance_kgs",
+        "frozen_balance_kgs",
+    )
+    if merchant_ids:
+        merchants = merchants.filter(id__in=merchant_ids)
+    else:
+        merchants = merchants.none()
+    for merchant in merchants:
+        net = _partner_merchant_net(merchant, kzt_rate=kzt_rate)
+        if net == 0:
+            continue
+        username = merchant.user.username if merchant.user_id else ""
+        shown = money(abs(net))
+        row = {
+            "username": username,
+            "available": money_str(shown),
+            "frozen": money_str(_bal(merchant, "frozen_balance")),
+            "rolling_reserve": money_str(merchant.rolling_reserve),
+            "net": money_str(shown),
+            "kind": "partner_merchant",
+        }
+        if net < 0:
+            merchant_asset_total += shown
+            row["note"] = "merchant_owes_us"
+            merchant_asset_rows.append(row)
+        else:
+            merchant_debt_total += shown
+            merchant_debt_rows.append(row)
+
+    assets_total = money(wallet_usdt + trader_asset_total + merchant_asset_total)
+    liabilities_total = money(merchant_debt_total + trader_debt_total)
+    cash = money(assets_total - liabilities_total)
+    return {
+        "as_of": current.isoformat(),
+        "timezone": "Europe/Moscow",
+        "partner_cash": True,
+        "cash": money_str(cash),
+        "equity": money_str(cash),
+        "accounting_margin": "0.00",
+        "kzt_usdt_rate": money_str(kzt_rate),
+        "assets": {
+            "total": money_str(assets_total),
+            "psp_total": "0.00",
+            "traders_total": money_str(trader_asset_total),
+            "receivables_total": money_str(merchant_asset_total),
+            "wallet_total": money_str(wallet_usdt),
+            "investments_total": "0.00",
+            "psp": [],
+            "traders": sorted(trader_asset_rows, key=lambda row: row["username"]),
+            "receivables": sorted(merchant_asset_rows, key=lambda row: row["username"]),
+            "wallets": wallet_rows,
+            "investments": investments,
+        },
+        "liabilities": {
+            "total": money_str(liabilities_total),
+            "merchants_total": money_str(merchant_debt_total),
+            "agents_total": "0.00",
+            "teamleads_total": "0.00",
+            "psp_deposits_total": "0.00",
+            "traders_owed_total": money_str(trader_debt_total),
+            "insurance_deposits_total": "0.00",
+            "merchants": sorted(merchant_debt_rows, key=lambda row: row["username"]),
+            "agents": [],
+            "teamleads": [],
+            "psp_deposits": [],
+            "traders_owed": sorted(trader_debt_rows, key=lambda row: row["username"]),
+        },
+        "memo": {
+            "rolling_reserve": "0.00",
+            "working_deposit": "0.00",
+            "platform_aggregator": "0.00",
+            "investments_excluded": True,
+            "note": (
+                "Касса партнёра = кошельки + трейдеры с плюсом + мерчанты с минусом "
+                "− мерчанты с плюсом − трейдеры с минусом. "
+                "Вложения partner55 и partner77 показаны отдельно и в кассу не входят."
+            ),
+        },
+        "pnl": {
+            "day": _period_pnl(day_start, current, merchant_ids=merchant_ids, team_ids=team_ids),
+            "month": _period_pnl(month_start, current, merchant_ids=merchant_ids, team_ids=team_ids),
+        },
+    }
+
+
 def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None) -> dict:
     from basics.models import TeamLead, Trader
     from merchant.models import Agent, Merchant
+
+    if team_ids is not None or merchant_ids is not None:
+        return partner_snapshot(now=now, team_ids=team_ids, merchant_ids=merchant_ids)
 
     current, day_start, month_start = moscow_bounds(now)
     prepaid_psp = prepaid_to_psp_names()

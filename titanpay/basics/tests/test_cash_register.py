@@ -464,3 +464,105 @@ class CashRegisterSnapshotTest(TestCase):
         self.assertEqual(day["melbet_rate_gap"], "0.77")
         # base day net 2.16 + melbet MDR 1.50 − gap 0.77
         self.assertEqual(day["net"], "2.89")
+
+
+@override_settings(
+    PAYPLAT_TRADER_USERNAME="payplat1",
+    CASH_REGISTER_PARTNER_INVESTMENTS="partner55:1500,partner77:2500.5",
+)
+@patch(
+    "basics.cash_register.fetch_cash_wallets_usdt",
+    return_value=(Decimal("40.00"), [{"username": "smart_wallet", "address": "TSmart", "available": "40.00"}]),
+)
+class PartnerCashRegisterSnapshotTest(TestCase):
+    def setUp(self):
+        Language.objects.create(name="Russian")
+        kzt = Currency.objects.create(name="Tenge CR", symbol="KZTCR")
+        self.team = TraderTeam.objects.create(name="smart-cr")
+        self.other_team = TraderTeam.objects.create(name="other-cr")
+        self._trader("plus_trader", self.team, Decimal("70.00"), Decimal("10.00"))
+        self._trader("minus_trader", self.team, Decimal("-25.00"), Decimal("0"))
+        self._trader("foreign_trader", self.other_team, Decimal("999.00"), Decimal("0"))
+        self.plus_merchant = self._merchant("plus_merchant", Decimal("30.00"), Decimal("5.00"))
+        self.minus_merchant = self._merchant("minus_merchant", Decimal("-12.00"), Decimal("0"))
+        self.foreign_merchant = self._merchant("foreign_merchant", Decimal("500.00"), Decimal("0"))
+
+    def _trader(self, username, team, available, frozen):
+        kzt = Currency.objects.get(symbol="KZTCR")
+        user = User.objects.create_user(username=username, password="x")
+        return Trader.objects.create(
+            user=user,
+            team=team,
+            currency=kzt,
+            balance_usdt=Balance.objects.create(type=0, amount=available),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=frozen),
+        )
+
+    def _merchant(self, username, available, frozen):
+        user = User.objects.create_user(username=username, password="x")
+        return Merchant.objects.create(
+            user=user,
+            balance=Balance.objects.create(type=0, amount=available),
+            frozen_balance=Balance.objects.create(type=1, amount=frozen),
+        )
+
+    def test_partner_cash_is_assets_minus_debts(self, _wallets):
+        data = snapshot(
+            team_ids=[self.team.id],
+            merchant_ids=[self.plus_merchant.id, self.minus_merchant.id],
+        )
+        # активы: кошелёк 40 + трейдер 70+10 + мерч 12 = 132
+        # долги: мерч 30+5 + трейдер 25 = 60
+        # касса 72. Вложения 1500 и 2500.50 показаны и не входят.
+        self.assertTrue(data["partner_cash"])
+        self.assertEqual(data["assets"]["wallet_total"], "40.00")
+        self.assertEqual([row["username"] for row in data["assets"]["traders"]], ["plus_trader"])
+        self.assertEqual(data["assets"]["traders"][0]["net"], "80.00")
+        self.assertEqual([row["username"] for row in data["assets"]["receivables"]], ["minus_merchant"])
+        self.assertEqual(data["assets"]["receivables"][0]["net"], "12.00")
+        self.assertEqual(data["assets"]["total"], "132.00")
+        self.assertEqual([row["username"] for row in data["liabilities"]["merchants"]], ["plus_merchant"])
+        self.assertEqual(data["liabilities"]["merchants"][0]["net"], "35.00")
+        self.assertEqual([row["username"] for row in data["liabilities"]["traders_owed"]], ["minus_trader"])
+        self.assertEqual(data["liabilities"]["traders_owed"][0]["net"], "25.00")
+        self.assertEqual(data["liabilities"]["total"], "60.00")
+        self.assertEqual(data["cash"], "72.00")
+        investments = {row["username"]: row for row in data["assets"]["investments"]}
+        self.assertEqual(investments["partner55"]["available"], "1500.00")
+        self.assertEqual(investments["partner77"]["available"], "2500.50")
+        self.assertFalse(investments["partner55"]["included_in_cash"])
+        self.assertEqual(data["assets"]["investments_total"], "0.00")
+        trader_names = [row["username"] for row in data["assets"]["traders"] + data["liabilities"]["traders_owed"]]
+        self.assertNotIn("foreign_trader", trader_names)
+        merchant_names = [row["username"] for row in data["assets"]["receivables"] + data["liabilities"]["merchants"]]
+        self.assertNotIn("foreign_merchant", merchant_names)
+
+    def test_negative_kzt_merchant_is_an_asset_in_usdt(self, _wallets):
+        PaymentSystem.objects.create(
+            name="C2CKZT",
+            currency=Currency.objects.get(symbol="KZTCR"),
+            required_fields={},
+            usdt_exchange_rate=Decimal("500"),
+        )
+        merchant = self.minus_merchant
+        merchant.balance.amount = Decimal("0")
+        merchant.balance.save(update_fields=["amount"])
+        merchant.balance_kzt = Balance.objects.create(type=0, amount=Decimal("-5000.00"))
+        merchant.frozen_balance_kzt = Balance.objects.create(type=1, amount=Decimal("0"))
+        merchant.save(update_fields=["balance_kzt", "frozen_balance_kzt"])
+        data = snapshot(team_ids=[self.team.id], merchant_ids=[merchant.id])
+        row = data["assets"]["receivables"][0]
+        self.assertEqual(row["username"], "minus_merchant")
+        self.assertEqual(row["net"], "10.00")
+        self.assertEqual(data["assets"]["receivables_total"], "10.00")
+        self.assertEqual(data["liabilities"]["merchants"], [])
+
+    def test_head_cash_formula_stays_unscoped(self, _wallets):
+        with patch(
+            "basics.cash_register.fetch_platform_wallet_usdt",
+            return_value=(Decimal("0"), "TEPKpVsAUyrkLx38ueFzSQP1HXGX8XK1Tt"),
+        ):
+            data = snapshot()
+        self.assertNotIn("partner_cash", data)
+        self.assertNotIn("investments", data["assets"])
+        self.assertEqual(data["assets"]["traders"], [])

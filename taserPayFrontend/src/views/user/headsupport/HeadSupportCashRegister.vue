@@ -13,7 +13,7 @@ const snackbar = ref({
 const empty = () => ({
   cash: '0.00',
   kzt_usdt_rate: '0.00',
-  assets: { total: '0.00', psp_total: '0.00', traders_total: '0.00', receivables_total: '0.00', wallet_total: '0.00', psp: [], traders: [], receivables: [], wallets: [] },
+  assets: { total: '0.00', psp_total: '0.00', traders_total: '0.00', receivables_total: '0.00', wallet_total: '0.00', psp: [], traders: [], receivables: [], wallets: [], investments: [] },
   liabilities: {
     total: '0.00',
     merchants_total: '0.00',
@@ -101,7 +101,7 @@ onMounted(() => {
       </VCardTitle>
       <VCardText>
         <div class="text-medium-emphasis mb-4">
-          {{ t('cash_register.hint') }} · {{ data.timezone }}
+          {{ data.partner_cash ? t('cash_register.partner_hint') : t('cash_register.hint') }} · {{ data.timezone }}
         </div>
         <VRow>
           <VCol
@@ -203,6 +203,23 @@ onMounted(() => {
                   </td>
                 </tr>
                 <tr
+                  v-for="row in (data.assets.investments || [])"
+                  :key="`inv-${row.username}`"
+                >
+                  <td>
+                    {{ row.username }}
+                    <span class="text-caption text-medium-emphasis">
+                      · {{ t('cash_register.investment') }}
+                    </span>
+                  </td>
+                  <td class="text-end">
+                    {{ row.available || '—' }}
+                  </td>
+                  <td class="text-end">
+                    {{ t('cash_register.not_in_cash') }}
+                  </td>
+                </tr>
+                <tr
                   v-for="row in data.assets.receivables"
                   :key="`recv-${row.username}-${row.kind || 'x'}`"
                 >
@@ -262,7 +279,7 @@ onMounted(() => {
                 >
                   <td>{{ row.username }}</td>
                   <td class="text-end">
-                    {{ row.available }}
+                    {{ row.net || row.available }}
                   </td>
                   <td class="text-end">
                     —
@@ -276,7 +293,7 @@ onMounted(() => {
             md="6"
           >
             <div class="text-subtitle-1 font-weight-medium mb-2">
-              {{ t('cash_register.liabilities') }} · {{ data.liabilities.total }}
+              {{ data.partner_cash ? t('cash_register.debts') : t('cash_register.liabilities') }} · {{ data.liabilities.total }}
             </div>
             <VTable density="compact">
               <thead>
@@ -382,7 +399,7 @@ onMounted(() => {
                   <td>
                     {{ row.username }}
                     <span class="text-caption text-medium-emphasis">
-                      ({{ t('cash_register.topup_team') }}{{ row.team ? ` · ${row.team}` : '' }})
+                      ({{ data.partner_cash ? t('cash_register.debt') : t('cash_register.topup_team') }}{{ row.team ? ` · ${row.team}` : '' }})
                     </span>
                   </td>
                   <td class="text-end">
