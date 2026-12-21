@@ -337,8 +337,8 @@ class PartnerAdminPoolTests(TestCase):
             [(row["username"], row["available"]) for row in cash["assets"]["investments"]],
             [("partner55", "1000.00"), ("partner77", "500.00")],
         )
-        # Вложения показаны и в кассу не входят.
-        self.assertEqual(cash["assets"]["investments_total"], "0.00")
+        # Вложения вычитаются из итоговой кассы.
+        self.assertEqual(cash["assets"]["investments_total"], "1500.00")
 
         with override_settings(CASH_REGISTER_TRC20_WALLET="TPlatformWallet", CASH_REGISTER_EXTRA_WALLETS="", CASH_REGISTER_INCLUDE_TRADER_WALLETS="0"):
             self.assertEqual(iter_cash_wallet_targets(trader_team_ids=[]), [])

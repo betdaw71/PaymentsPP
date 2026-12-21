@@ -120,7 +120,7 @@ onMounted(() => {
                   {{ data.cash }} USDT
                 </div>
                 <div class="text-caption mt-1">
-                  {{ data.assets.total }} − {{ data.liabilities.total }}
+                  {{ data.assets.total }} − {{ data.liabilities.total }}<template v-if="data.partner_cash"> − {{ data.assets.investments_total || '0.00' }}</template>
                 </div>
               </VCardText>
             </VCard>
@@ -216,7 +216,7 @@ onMounted(() => {
                     {{ row.available || '—' }}
                   </td>
                   <td class="text-end">
-                    {{ t('cash_register.not_in_cash') }}
+                    {{ t('cash_register.subtracted_from_cash') }}
                   </td>
                 </tr>
                 <tr
@@ -242,7 +242,7 @@ onMounted(() => {
                       · {{ row.kzt }} KZT / {{ data.kzt_usdt_rate }}
                     </span>
                     <span
-                      v-if="row.kind === 'mostbet_rolling'"
+                      v-if="row.kind === 'mostbet_rolling' || row.kind === 'partner_merchant'"
                       class="text-caption text-medium-emphasis d-block"
                     >
                       ЛК {{ row.merchant_available || row.available }} · RR {{ row.rolling_reserve }}

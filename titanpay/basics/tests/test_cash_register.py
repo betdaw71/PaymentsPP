@@ -568,7 +568,7 @@ class PartnerCashRegisterSnapshotTest(TestCase):
         )
         # активы: кошелёк 40 + трейдер −25 + мерч −12 = 77
         # долги: трейдер 70+10 + мерч 30+5 = 115
-        # касса −38. Вложения 1500 и 2500.50 показаны и не входят.
+        # касса −38 − вложения 1500 − 2500.50 = −4038.50.
         self.assertTrue(data["partner_cash"])
         self.assertEqual(data["assets"]["wallet_total"], "40.00")
         self.assertEqual([row["username"] for row in data["assets"]["traders"]], ["minus_trader"])
@@ -582,16 +582,33 @@ class PartnerCashRegisterSnapshotTest(TestCase):
         self.assertEqual([row["username"] for row in data["liabilities"]["traders_owed"]], ["plus_trader"])
         self.assertEqual(data["liabilities"]["traders_owed"][0]["net"], "80.00")
         self.assertEqual(data["liabilities"]["total"], "115.00")
-        self.assertEqual(data["cash"], "-38.00")
+        self.assertEqual(data["cash"], "-4038.50")
         investments = {row["username"]: row for row in data["assets"]["investments"]}
         self.assertEqual(investments["partner55"]["available"], "1500.00")
         self.assertEqual(investments["partner77"]["available"], "2500.50")
-        self.assertFalse(investments["partner55"]["included_in_cash"])
-        self.assertEqual(data["assets"]["investments_total"], "0.00")
+        self.assertTrue(investments["partner55"]["included_in_cash"])
+        self.assertEqual(data["assets"]["investments_total"], "4000.50")
         trader_names = [row["username"] for row in data["assets"]["traders"] + data["liabilities"]["traders_owed"]]
         self.assertNotIn("foreign_trader", trader_names)
         merchant_names = [row["username"] for row in data["assets"]["receivables"] + data["liabilities"]["merchants"]]
         self.assertNotIn("foreign_merchant", merchant_names)
+
+    def test_rolling_above_balance_moves_merchant_to_assets(self, _wallets):
+        merchant = self.plus_merchant
+        merchant.balance.amount = Decimal("815.01")
+        merchant.balance.save(update_fields=["amount"])
+        merchant.frozen_balance.amount = Decimal("0")
+        merchant.frozen_balance.save(update_fields=["amount"])
+        merchant.rolling_reserve = Decimal("1000.00")
+        merchant.save(update_fields=["rolling_reserve"])
+        data = snapshot(team_ids=[self.team.id], merchant_ids=[merchant.id])
+        names = [row["username"] for row in data["liabilities"]["merchants"]]
+        self.assertNotIn("plus_merchant", names)
+        row = next(item for item in data["assets"]["receivables"] if item["username"] == "plus_merchant")
+        self.assertEqual(row["merchant_available"], "815.01")
+        self.assertEqual(row["rolling_reserve"], "1000.00")
+        self.assertEqual(row["net"], "184.99")
+        self.assertEqual(data["assets"]["receivables_total"], "184.99")
 
     def test_negative_kzt_merchant_is_an_asset_in_usdt(self, _wallets):
         PaymentSystem.objects.create(
@@ -621,8 +638,8 @@ class PartnerCashRegisterSnapshotTest(TestCase):
         )
         investments = {row["username"]: row["available"] for row in data["assets"]["investments"]}
         self.assertEqual(investments, {"partner55": "1000.00", "partner77": "500.00"})
-        self.assertEqual(data["assets"]["investments_total"], "0.00")
-        self.assertEqual(data["cash"], "-38.00")
+        self.assertEqual(data["assets"]["investments_total"], "1500.00")
+        self.assertEqual(data["cash"], "-1538.00")
 
     def test_head_cash_formula_stays_unscoped(self, _wallets):
         with patch(

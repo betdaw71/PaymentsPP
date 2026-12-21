@@ -427,7 +427,7 @@ CASH_REGISTER_PARTNER_WALLETS = os.getenv(
     'CASH_REGISTER_PARTNER_WALLETS',
     'TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV',
 )
-# Касса партнёр-админа: начальные вложения. Показываются под кошельками и в cash не входят.
+# Касса партнёр-админа: начальные вложения. Показываются под кошельками и вычитаются из cash.
 # Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
 CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
     'CASH_REGISTER_PARTNER_INVESTMENTS',

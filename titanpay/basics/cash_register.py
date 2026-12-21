@@ -694,7 +694,7 @@ def _period_pnl(start: datetime, end: datetime, merchant_ids=None, team_ids=None
 
 
 def partner_investment_rows() -> list[dict]:
-    """Начальные вложения партнёров. Только показ, в кассу не входят."""
+    """Начальные вложения партнёров. Вычитаются из итоговой кассы."""
     from django.conf import settings
 
     raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:1000,partner77:500").strip()
@@ -717,7 +717,7 @@ def partner_investment_rows() -> list[dict]:
         rows.append({
             "username": name,
             "available": shown,
-            "included_in_cash": False,
+            "included_in_cash": True,
             "note": "initial_investment",
         })
     return rows
@@ -745,7 +745,8 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     Активы: кошельки пула, плюс трейдеры/провайдеры с отрицательным балансом,
     плюс мерчанты с отрицательным балансом (сумма со знаком плюс).
     Долги: мерчанты с положительным балансом и трейдеры/провайдеры с положительным.
-    Касса = активы − долги. Вложения partner55/partner77 только отображаются.
+    У мерчанта net = баланс − rolling reserve. Отрицательный net — мерчант нам должен, это актив.
+    Касса = активы − долги − вложения partner55 и partner77.
     """
     from basics.models import Trader
     from merchant.models import Merchant
@@ -813,30 +814,41 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     else:
         merchants = merchants.none()
     for merchant in merchants:
-        net = _partner_merchant_net(merchant, kzt_rate=kzt_rate)
+        balance = _partner_merchant_net(merchant, kzt_rate=kzt_rate)
+        rolling = money(merchant.rolling_reserve)
+        net = money(balance - rolling)
         if net == 0:
             continue
         username = merchant.user.username if merchant.user_id else ""
         shown = money(abs(net))
         row = {
             "username": username,
-            "available": money_str(shown),
+            "available": money_str(_bal(merchant, "balance")),
             "frozen": money_str(_bal(merchant, "frozen_balance")),
-            "rolling_reserve": money_str(merchant.rolling_reserve),
+            "rolling_reserve": money_str(rolling),
             "net": money_str(shown),
+            "merchant_available": money_str(balance),
             "kind": "partner_merchant",
         }
         if net < 0:
             merchant_asset_total += shown
+            row["available"] = money_str(shown)
             row["note"] = "merchant_owes_us"
             merchant_asset_rows.append(row)
         else:
             merchant_debt_total += shown
+            row["net"] = money_str(net)
             merchant_debt_rows.append(row)
+
+    investments_total = ZERO
+    for row in investments:
+        if row.get("available"):
+            investments_total += money(row["available"])
+    investments_total = money(investments_total)
 
     assets_total = money(wallet_usdt + trader_asset_total + merchant_asset_total)
     liabilities_total = money(merchant_debt_total + trader_debt_total)
-    cash = money(assets_total - liabilities_total)
+    cash = money(assets_total - liabilities_total - investments_total)
     return {
         "as_of": current.isoformat(),
         "timezone": "Europe/Moscow",
@@ -851,7 +863,7 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "traders_total": money_str(trader_asset_total),
             "receivables_total": money_str(merchant_asset_total),
             "wallet_total": money_str(wallet_usdt),
-            "investments_total": "0.00",
+            "investments_total": money_str(investments_total),
             "psp": [],
             "traders": sorted(trader_asset_rows, key=lambda row: row["username"]),
             "receivables": sorted(merchant_asset_rows, key=lambda row: row["username"]),
@@ -876,11 +888,10 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "rolling_reserve": "0.00",
             "working_deposit": "0.00",
             "platform_aggregator": "0.00",
-            "investments_excluded": True,
+            "investments_excluded": False,
             "note": (
-                "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом "
-                "− мерчанты с плюсом − трейдеры с плюсом. "
-                "Вложения partner55 1000 и partner77 500 показаны отдельно и в кассу не входят."
+                "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом после rolling "
+                "− мерчанты с плюсом − трейдеры с плюсом − вложения partner55 и partner77."
             ),
         },
         "pnl": {
