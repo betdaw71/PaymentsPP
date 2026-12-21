@@ -477,8 +477,9 @@ class ExpressApiTest(TestCase):
         again = self.client.post(f"/api/v1/exchange/{body['id']}/cancel/", {}, format="json", **self.headers)
         self.assertEqual(again.json()["status"], "canceled")
 
+    @patch("payments.integrations.express.services.fetch_express_rub_rate", return_value=Decimal("100"))
     @patch("payments.integrations.express.callbacks.requests.post")
-    def test_mark_paid_signs_like_python_dumps(self, post):
+    def test_mark_paid_signs_like_python_dumps(self, post, _rate):
         post.return_value.status_code = 200
         post.return_value.text = "OK"
         from payments.integrations.express.services import get_order, mark_order_paid
@@ -544,3 +545,30 @@ class ExpressApiTest(TestCase):
         self.assertEqual(len(listed.json()), 1)
         one = self.client.get(f"/api/v1/balance/withdrawal/?client_request_id={request_id}", **self.headers)
         self.assertEqual(one.json()["client_request_id"], request_id)
+
+    @patch("payments.integrations.express.services.fetch_express_rub_rate", return_value=Decimal("87.40"))
+    def test_psb_net_usdt_uses_abcex_rate(self, _rate):
+        from payments.integrations.express.services import net_usdt_for
+
+        method = ExpressMethod.objects.get(config=self.config, code="rub-psb")
+        method.payment_system_name = "PSB"
+        net = net_usdt_for(method, Decimal("1000"))
+        self.assertEqual(net, Decimal("10.411899"))
+
+    @patch("payments.integrations.express.services.fetch_express_kzt_rate", return_value=Decimal("481.81"))
+    def test_kzt_net_usdt_ignores_marked_up_ps_rate(self, _rate):
+        from basics.models import Currency, PaymentSystem
+        from payments.integrations.express.services import net_usdt_for
+
+        currency = Currency.objects.create(symbol="KZT", name="Tenge")
+        PaymentSystem.objects.create(
+            name="C2CKZT",
+            currency=currency,
+            required_fields={},
+            usdt_exchange_rate=Decimal("487.42"),
+        )
+        method = ExpressMethod.objects.get(config=self.config, code="kzt-c2ckzt")
+        net = net_usdt_for(method, Decimal("3000"))
+        self.assertEqual(net, Decimal("5.479338"))
+        local = ExpressMethod.objects.get(config=self.config, code="kzt-c2c")
+        self.assertEqual(net_usdt_for(local, Decimal("20000")), Decimal("35.698719"))

@@ -61,39 +61,90 @@ def _whole(amount: Decimal) -> Decimal:
     return amount.to_integral()
 
 
-def _live_usdt_rate(method: ExpressMethod) -> Decimal:
-    """KZT methods use the payment-system USDT/KZT rate. RUB methods prefer Rapira/ABCEX."""
-    if (method.currency or "").strip().upper() == "KZT":
-        try:
-            from basics.models import Currency, PaymentSystem
+# net_usdt uses the rate the commission check compares against.
+# RUB: ABCEX red top. KZT: Bybit Kaspi sell price for 20 000, without the XE+5% trading markup.
+EXPRESS_KZT_RATE_AMOUNT = "20000"
+EXPRESS_KZT_KASPI_PAYMENT_ID = "150"
 
-            currency = Currency.objects.filter(symbol="KZT").first()
-            ps = None
-            if currency is not None and method.payment_system_name:
-                ps = PaymentSystem.objects.filter(name=method.payment_system_name, currency=currency).first()
-            live = getattr(ps, "usdt_exchange_rate", None) if ps is not None else None
-            if live is not None and live > 0:
-                if method.usdt_rate != live:
-                    ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
-                    method.usdt_rate = live
-                return live
-        except Exception:
-            pass
+
+def _remember_rate(method: ExpressMethod, live: Decimal) -> Decimal:
+    if method.pk and method.usdt_rate != live:
+        ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
+        method.usdt_rate = live
+    return live
+
+
+def fetch_express_rub_rate() -> Decimal | None:
+    """USDT/RUB для net_usdt: ABCEX ask[0], если стакан пуст — Rapira."""
+    try:
+        from payments.grx_client import fetch_abcex_usdt_rub, fetch_rapira_usdt_rub
+
+        live = fetch_abcex_usdt_rub()
+        if live is not None and live > 0:
+            return live
+        live = fetch_rapira_usdt_rub()
+        if live is not None and live > 0:
+            return live
+    except Exception:
+        return None
+    return None
+
+
+def fetch_express_kzt_rate() -> Decimal | None:
+    """USDT/KZT для net_usdt: первая цена Kaspi на Bybit, сумма 20 000."""
+    import requests
+
+    payload = {
+        "userId": "",
+        "tokenId": "USDT",
+        "currencyId": "KZT",
+        "payment": [EXPRESS_KZT_KASPI_PAYMENT_ID],
+        "side": "1",
+        "size": "10",
+        "page": "1",
+        "amount": EXPRESS_KZT_RATE_AMOUNT,
+        "authMaker": False,
+        "canTrade": False,
+    }
+    try:
+        response = requests.post(
+            "https://api2.bybit.com/fiat/otc/item/online",
+            json=payload,
+            timeout=15,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except Exception:
+        return None
+    if not isinstance(data, dict) or data.get("ret_code") != 0:
+        return None
+    items = (data.get("result") or {}).get("items") or []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        payments = {str(p) for p in (item.get("payments") or [])}
+        if EXPRESS_KZT_KASPI_PAYMENT_ID not in payments:
+            continue
+        try:
+            rate = Decimal(str(item.get("price") or "0"))
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if rate > 0:
+            return rate.quantize(Decimal("0.01"))
+    return None
+
+
+def _live_usdt_rate(method: ExpressMethod) -> Decimal:
+    """Курс для комиссии Express. Торговый курс PS сюда не подставляем."""
+    if (method.currency or "").strip().upper() == "KZT":
+        live = fetch_express_kzt_rate()
+        if live is not None and live > 0:
+            return _remember_rate(method, live)
         rate = method.usdt_rate or Decimal("500")
         return rate if rate > 0 else Decimal("500")
-    ps_name = (method.payment_system_name or "").strip()
-    try:
-        from payments.grx_client import fetch_rapira_usdt_rub, uses_rapira_rate
-
-        if uses_rapira_rate(ps_name):
-            live = fetch_rapira_usdt_rub()
-            if live is not None and live > 0:
-                if method.usdt_rate != live:
-                    ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
-                    method.usdt_rate = live
-                return live
-    except Exception:
-        pass
+    live = fetch_express_rub_rate()
+    if live is not None and live > 0:
+        return _remember_rate(method, live)
     rate = method.usdt_rate or Decimal("100")
     return rate if rate > 0 else Decimal("100")
 

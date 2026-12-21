@@ -386,22 +386,29 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
 
     _wire_solutions(merchant)
 
-    # Live USDT/RUB (Rapira → ABCEX) for commission / net_usdt; fallback 100.
+    # Комиссия Express: RUB — ABCEX, KZT — Bybit Kaspi 20 000. Не торговый курс PS.
     usdt_rate = Decimal("100")
+    kzt_rate = Decimal("500")
     try:
-        from payments.grx_client import fetch_rapira_usdt_rub
+        from payments.integrations.express.services import fetch_express_kzt_rate, fetch_express_rub_rate
 
-        live = fetch_rapira_usdt_rub()
+        live = fetch_express_rub_rate()
         if live is not None and live > 0:
             usdt_rate = live
-            print(f"  ~ USDT/RUB red top {usdt_rate}")
+            print(f"  ~ USDT/RUB ABCEX {usdt_rate}")
         else:
             print("  ! USDT/RUB unavailable — ExpressMethod.usdt_rate=100")
+        live_kzt = fetch_express_kzt_rate()
+        if live_kzt is not None and live_kzt > 0:
+            kzt_rate = live_kzt
+            print(f"  ~ USDT/KZT Bybit Kaspi {kzt_rate}")
+        else:
+            print("  ! USDT/KZT unavailable — ExpressMethod.usdt_rate=500")
     except Exception as exc:
-        print(f"  ! USDT/RUB fetch failed ({exc}) — usdt_rate=100")
+        print(f"  ! Express rate fetch failed ({exc})")
 
     for row in METHODS:
-        rate = _kzt_rate(row["payment_system_name"]) if row["currency"] == "KZT" else usdt_rate
+        rate = kzt_rate if row["currency"] == "KZT" else usdt_rate
         method, made = ExpressMethod.objects.update_or_create(
             config=config,
             code=row["code"],
