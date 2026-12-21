@@ -119,6 +119,38 @@ class OwnerWalletAssetTest(SimpleTestCase):
         self.assertIn("TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d", addresses)
         self.assertEqual(addresses.count("TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d"), 1)
         self.assertEqual(dict(targets)["TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d"], "owner_wallet")
+        self.assertNotIn("TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV", addresses)
+
+
+@override_settings(CASH_REGISTER_PARTNER_WALLETS="TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV")
+class PartnerWalletAssetTest(SimpleTestCase):
+    def test_partner_wallet_balance_is_fetched_for_partner_cash(self):
+        from basics.cash_register import fetch_cash_wallets_usdt
+
+        with patch(
+            "basics.cash_register.iter_cash_wallet_targets",
+            return_value=[],
+        ), patch(
+            "basics.cash_register.fetch_platform_wallet_usdt",
+            return_value=(Decimal("15.50"), "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV"),
+        ) as fetch:
+            total, rows = fetch_cash_wallets_usdt(trader_team_ids=[], include_partner_wallets=True)
+        self.assertEqual(total, Decimal("15.50"))
+        self.assertEqual(rows[0]["address"], "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV")
+        self.assertEqual(rows[0]["available"], "15.50")
+        fetch.assert_called_once_with("TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV")
+
+        with patch(
+            "basics.cash_register.iter_cash_wallet_targets",
+            return_value=[],
+        ), patch(
+            "basics.cash_register.fetch_platform_wallet_usdt",
+            return_value=(Decimal("15.50"), "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV"),
+        ) as fetch_head:
+            total, rows = fetch_cash_wallets_usdt()
+        self.assertEqual(total, Decimal("0"))
+        self.assertEqual(rows, [])
+        fetch_head.assert_not_called()
 
 
 @override_settings(PAYPLAT_TRADER_USERNAME="payplat1")

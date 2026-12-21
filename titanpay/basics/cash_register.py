@@ -308,13 +308,33 @@ def iter_cash_wallet_targets(trader_team_ids=None) -> list[tuple[str, str]]:
     return out
 
 
-def fetch_cash_wallets_usdt(trader_team_ids=None) -> tuple[Decimal, list[dict]]:
+def partner_wallet_addresses() -> list[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_WALLETS", None) or "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV").strip()
+    out = []
+    seen = set()
+    for part in raw.split(","):
+        addr = part.strip()
+        if addr and addr not in seen:
+            seen.add(addr)
+            out.append(addr)
+    return out
+
+
+def fetch_cash_wallets_usdt(trader_team_ids=None, *, include_partner_wallets=False) -> tuple[Decimal, list[dict]]:
     """Сумма USDT TRC-20: платформа + кошельки трейдеров (как ты считаешь в TronLink)."""
     import time
 
     rows: list[dict] = []
     total = ZERO
     targets = iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
+    if include_partner_wallets:
+        seen = {address for address, _label in targets}
+        for address in partner_wallet_addresses():
+            if address not in seen:
+                seen.add(address)
+                targets.append((address, "partner_wallet"))
     for i, (address, label) in enumerate(targets):
         if i:
             # TronGrid free tier легко ловит 429 на втором адресе
@@ -676,7 +696,10 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     team_ids = list(team_ids or [])
     merchant_ids = list(merchant_ids or [])
 
-    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(trader_team_ids=team_ids)
+    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(
+        trader_team_ids=team_ids,
+        include_partner_wallets=True,
+    )
     investments = partner_investment_rows()
 
     trader_asset_rows = []

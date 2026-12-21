@@ -422,6 +422,11 @@ CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
     'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
 )
+# Кошелёк пула Smart: баланс входит в активы кассы партнёр-админа.
+CASH_REGISTER_PARTNER_WALLETS = os.getenv(
+    'CASH_REGISTER_PARTNER_WALLETS',
+    'TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV',
+)
 # Касса партнёр-админа: начальные вложения. Показываются под кошельками и в cash не входят.
 # Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
 CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
