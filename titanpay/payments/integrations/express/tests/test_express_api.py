@@ -178,11 +178,15 @@ class ExpressApiTest(TestCase):
         self.assertEqual(ozon.json()["status"], "payment_wait")
         self.assertEqual(ozon.json()["bank_name"], "Ozon")
         self.assertEqual(ozon.json()["recipient_country"], "Uzbekistan")
-        self.assertTrue(ozon.json()["credentials"].startswith("+998"))
+        self.assertTrue(ozon.json()["credentials"].startswith("+99890"))
+        self.assertTrue(ozon.json()["credentials"][1:].isdigit())
+        self.assertEqual(len(ozon.json()["credentials"]), 13)
         self.assertEqual(tbank.status_code, 200)
         self.assertEqual(tbank.json()["bank_name"], "TBank")
         self.assertEqual(tbank.json()["recipient_country"], "Uzbekistan")
-        self.assertTrue(tbank.json()["credentials"].startswith("+998"))
+        self.assertTrue(tbank.json()["credentials"].startswith("+99890"))
+        self.assertTrue(tbank.json()["credentials"][1:].isdigit())
+        self.assertEqual(len(tbank.json()["credentials"]), 13)
 
         from payments.integrations.express.models import ExpressMethod
         from payments.integrations.express.services import recipient_country_for
@@ -194,6 +198,43 @@ class ExpressApiTest(TestCase):
         self.assertEqual(pipay_method_for(tbank_method.payment_system_name, tbank_method.cross_border_currency), ("m2tbank", "tbank"))
         self.assertEqual(recipient_country_for(ozon_method), "Uzbekistan")
         self.assertEqual(recipient_country_for(tbank_method), "Uzbekistan")
+
+    @patch("payments.integrations.express.callbacks.send_order_webhook")
+    def test_tbank_hex_order_keeps_same_credentials_on_get_and_cancel(self, _webhook):
+        import phonenumbers
+
+        order_id = "6d9a0c9ce8aa2f6df36f296cdc3c4bf8"
+        created = self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": order_id,
+                "payment_settings": "rub-tbank",
+                "needed_amount": "1000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(created.status_code, 200)
+        body = created.json()
+        self.assertEqual(body["id"], order_id)
+        self.assertEqual(body["payment_amount"], "1000")
+        self.assertTrue(body["credentials"].startswith("+99890"))
+        self.assertTrue(body["credentials"][1:].isdigit())
+        parsed = phonenumbers.parse(body["credentials"], None)
+        self.assertTrue(phonenumbers.is_valid_number(parsed), body["credentials"])
+        fetched = self.client.get(f"/api/v1/exchange/{order_id}/", **self.headers)
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["id"], order_id)
+        self.assertEqual(fetched.json()["credentials"], body["credentials"])
+        self.assertEqual(fetched.json()["payment_amount"], body["payment_amount"])
+        canceled = self.client.post(f"/api/v1/exchange/{order_id}/cancel/", {}, format="json", **self.headers)
+        self.assertEqual(canceled.status_code, 200)
+        self.assertEqual(canceled.json()["id"], order_id)
+        self.assertEqual(canceled.json()["status"], "canceled")
+        self.assertEqual(canceled.json()["credentials"], body["credentials"])
+        self.assertEqual(canceled.json()["payment_amount"], body["payment_amount"])
 
     @patch("payments.integrations.express.callbacks.send_order_webhook")
     def test_psb_test_order_is_tajikistan_transgran(self, _webhook):
@@ -215,7 +256,9 @@ class ExpressApiTest(TestCase):
         self.assertEqual(body["status"], "payment_wait")
         self.assertEqual(body["bank_name"], "PSB")
         self.assertEqual(body["recipient_country"], "Tajikistan")
-        self.assertTrue(body["credentials"].startswith("+992"))
+        self.assertTrue(body["credentials"].startswith("+99290"))
+        self.assertTrue(body["credentials"][1:].isdigit())
+        self.assertEqual(len(body["credentials"]), 13)
 
         from payments.integrations.express.models import ExpressMethod
         from payments.integrations.express.services import recipient_country_for
@@ -245,6 +288,7 @@ class ExpressApiTest(TestCase):
         self.assertEqual(first.json()["status"], "payment_wait")
         self.assertEqual(first.json()["payment_amount"], "5000")
         self.assertEqual(first.json()["credentials"], "+79990123456")
+        self.assertTrue(first.json()["credentials"][1:].isdigit())
         self.assertEqual(first.json()["bank_name"], "Test Bank")
         self.assertEqual(first.json()["recipient_name"], "Test Recipient")
         self.assertEqual(second.json(), first.json())

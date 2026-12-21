@@ -1,10 +1,11 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import phonenumbers
 from django.test import SimpleTestCase
 
 from payments.integrations.express.models import ExpressMethod
-from payments.integrations.express.services import _credentials_from_payin
+from payments.integrations.express.services import _credentials_from_payin, _synthetic
 
 
 class ExpressCredentialsFromPayinTest(SimpleTestCase):
@@ -33,3 +34,59 @@ class ExpressCredentialsFromPayinTest(SimpleTestCase):
         )
         pay_in = SimpleNamespace(order=None)
         self.assertIsNone(_credentials_from_payin(pay_in, method))
+
+
+class ExpressSyntheticCredentialsTest(SimpleTestCase):
+    def test_tbank_test_phone_is_digits_for_hex_order_ids(self):
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_TRANSGRAN,
+            payment_system_name="TBank",
+            cross_border_currency="UZS",
+        )
+        order_ids = (
+            "6d9a0c9ce8aa2f6df36f296cdc3c4bf8",
+            "9d646d7b968e7d05b38b128270a560e3",
+            "0e4aa810260d98eaeea4bd696abe17e3",
+            "17bc70d6e6904b9f824870c2345a94a6",
+            "ce3cee8e4922d70b9164837e44433182",
+            "3ed4c7942ca1f8c80b18a3afee67a4bf",
+        )
+        for order_id in order_ids:
+            details = _synthetic(order_id, method)
+            credentials = details["credentials"]
+            self.assertTrue(credentials.startswith("+99890"), credentials)
+            self.assertTrue(credentials[1:].isdigit(), credentials)
+            self.assertEqual(len(credentials), 13)
+            self.assertEqual(details["recipient_country"], "Uzbekistan")
+            parsed = phonenumbers.parse(credentials, None)
+            self.assertTrue(phonenumbers.is_valid_number(parsed), credentials)
+            self.assertEqual(phonenumbers.region_code_for_number(parsed), "UZ")
+
+    def test_other_test_phones_are_valid_for_their_country(self):
+        cases = (
+            (ExpressMethod.KIND_SBP, "", "", "+7999", "RU", 12),
+            (ExpressMethod.KIND_TRANSGRAN, "PSB", "TJS", "+99290", "TJ", 13),
+            (ExpressMethod.KIND_TRANSGRAN, "Ozon", "BRL", "+55119", "BR", 14),
+            (ExpressMethod.KIND_TRANSGRAN, "Ozon", "VND", "+8490", "VN", 12),
+        )
+        order_id = "6d9a0c9ce8aa2f6df36f296cdc3c4bf8"
+        for kind, bank, geo, prefix, region, length in cases:
+            method = SimpleNamespace(kind=kind, payment_system_name=bank, cross_border_currency=geo)
+            credentials = _synthetic(order_id, method)["credentials"]
+            self.assertTrue(credentials.startswith(prefix), credentials)
+            self.assertTrue(credentials[1:].isdigit(), credentials)
+            self.assertEqual(len(credentials), length)
+            parsed = phonenumbers.parse(credentials, None)
+            self.assertTrue(phonenumbers.is_valid_number(parsed), credentials)
+            self.assertEqual(phonenumbers.region_code_for_number(parsed), region)
+
+    def test_card_test_credentials_are_digits(self):
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_CARD,
+            payment_system_name="C2C",
+            cross_border_currency="",
+        )
+        credentials = _synthetic("6d9a0c9ce8aa2f6df36f296cdc3c4bf8", method)["credentials"]
+        self.assertTrue(credentials.isdigit(), credentials)
+        self.assertEqual(len(credentials), 16)
+        self.assertTrue(credentials.startswith("2200"))

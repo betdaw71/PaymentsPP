@@ -132,6 +132,21 @@ def balance_payload(config: ExpressIntegrationConfig) -> dict[str, str]:
     return {"available_balance": dec_str(amount)}
 
 
+def _numeric_tail(order_id: str, length: int) -> str:
+    """Test credentials must be a real phone or card. Order ids are hex, and letters fail that check."""
+    digits = []
+    for char in order_id:
+        if char.isdigit():
+            digits.append(char)
+        elif char.lower() in "abcdef":
+            digits.append(str(int(char.lower(), 16) % 10))
+        if len(digits) >= length:
+            break
+    while len(digits) < length:
+        digits.append("0")
+    return "".join(digits[:length])
+
+
 def recipient_country_for(method: ExpressMethod) -> str:
     geo = (method.cross_border_currency or "").strip().upper()
     if geo in GEO_COUNTRY:
@@ -144,7 +159,7 @@ def recipient_country_for(method: ExpressMethod) -> str:
 def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
     if method.kind == ExpressMethod.KIND_CARD:
         return {
-            "credentials": "2200" + order_id[:12],
+            "credentials": "2200" + _numeric_tail(order_id, 12),
             "bank_name": "",
             "recipient_name": "",
             "recipient_country": "",
@@ -154,33 +169,33 @@ def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
         bank = (method.payment_system_name or "Ozon").strip() or "Ozon"
         if geo == "UZS":
             return {
-                "credentials": "+998" + order_id[:9],
+                "credentials": "+99890" + _numeric_tail(order_id, 7),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Uzbekistan",
             }
         if geo == "BRL":
             return {
-                "credentials": "+55" + order_id[:10],
+                "credentials": "+55119" + _numeric_tail(order_id, 8),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Brazil",
             }
         if geo == "VND":
             return {
-                "credentials": "+84" + order_id[:9],
+                "credentials": "+8490" + _numeric_tail(order_id, 7),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Vietnam",
             }
         return {
-            "credentials": "+992" + order_id[:9],
+            "credentials": "+99290" + _numeric_tail(order_id, 7),
             "bank_name": bank if bank != "Ozon" else "Dushanbe City",
             "recipient_name": "Test Recipient",
             "recipient_country": "Tajikistan",
         }
     return {
-        "credentials": "+7999" + order_id[:7],
+        "credentials": "+7999" + _numeric_tail(order_id, 7),
         "bank_name": "Test Bank",
         "recipient_name": "Test Recipient",
         "recipient_country": "",
