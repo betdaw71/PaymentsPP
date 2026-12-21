@@ -165,10 +165,25 @@ def _numeric_tail(order_id: str, length: int) -> str:
     return "".join(digits[:length])
 
 
+def _luhn_card(prefix: str, order_id: str, length: int = 16) -> str:
+    body = prefix + _numeric_tail(order_id, length - len(prefix) - 1)
+    total = 0
+    for index, char in enumerate(reversed(body)):
+        digit = int(char)
+        if index % 2 == 0:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return body + str((10 - total % 10) % 10)
+
+
 def recipient_country_for(method: ExpressMethod) -> str:
     geo = (method.cross_border_currency or "").strip().upper()
     if geo in GEO_COUNTRY:
         return GEO_COUNTRY[geo]
+    if (getattr(method, "currency", "") or "").strip().upper() == "KZT" and method.kind == ExpressMethod.KIND_TRANSGRAN:
+        return "Kazakhstan"
     if method.kind == ExpressMethod.KIND_TRANSGRAN:
         return "Tajikistan"
     return ""
@@ -176,14 +191,20 @@ def recipient_country_for(method: ExpressMethod) -> str:
 
 def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
     currency = (getattr(method, "currency", "") or "").strip().upper()
-    if method.kind == ExpressMethod.KIND_CARD:
+    ps_name = (method.payment_system_name or "").strip().upper()
+    if method.kind == ExpressMethod.KIND_CARD or (currency == "KZT" and ps_name in {"C2C", "C2CKZT"}):
         prefix = "4400" if currency == "KZT" else "2200"
-        return {
-            "credentials": prefix + _numeric_tail(order_id, 12),
+        details = {
+            "credentials": _luhn_card(prefix, order_id),
             "bank_name": "",
             "recipient_name": "",
             "recipient_country": "",
         }
+        if method.kind == ExpressMethod.KIND_TRANSGRAN:
+            details["bank_name"] = "Kaspi Bank"
+            details["recipient_name"] = "Test Recipient"
+            details["recipient_country"] = "Kazakhstan"
+        return details
     if method.kind == ExpressMethod.KIND_TRANSGRAN:
         geo = (method.cross_border_currency or "").strip().upper()
         bank = (method.payment_system_name or "Ozon").strip() or "Ozon"
@@ -393,7 +414,9 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
     if kind in SBP_KINDS:
         bank = bank or (method.payment_system_name or "").strip() or "Bank"
         owner = owner or "Recipient"
-    if kind == ExpressMethod.KIND_CARD:
+    currency = (getattr(method, "currency", "") or "").strip().upper()
+    ps_name = (method.payment_system_name or "").strip().upper()
+    if kind == ExpressMethod.KIND_CARD or ps_name in {"C2C", "C2CKZT"}:
         credentials = card or phone
     else:
         digits = "".join(ch for ch in phone if ch.isdigit())
@@ -402,6 +425,10 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
             # PiPay may return a card for some corridors; still usable as credentials.
             credentials = card
     country = recipient_country_for(method)
+    if currency == "KZT" and kind == ExpressMethod.KIND_TRANSGRAN:
+        bank = bank or "Kaspi Bank"
+        owner = owner or "Recipient"
+        country = country or "Kazakhstan"
     if not credentials:
         return None
     return credentials[:255], bank[:128], owner[:128], country

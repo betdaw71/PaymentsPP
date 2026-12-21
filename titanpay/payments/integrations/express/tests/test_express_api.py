@@ -167,7 +167,7 @@ class ExpressApiTest(TestCase):
             max_amount=Decimal("500000"),
             total_fee=Decimal("12"),
             usdt_rate=Decimal("500"),
-            kind=ExpressMethod.KIND_CARD,
+            kind=ExpressMethod.KIND_TRANSGRAN,
             payment_system_name="C2CKZT",
             active=True,
         )
@@ -428,8 +428,16 @@ class ExpressApiTest(TestCase):
         self.assertTrue(card.json()["credentials"].isdigit())
         self.assertEqual(len(card.json()["credentials"]), 16)
         self.assertTrue(card.json()["credentials"].startswith("4400"))
-        self.assertNotIn("recipient_country", card.json())
+        self.assertEqual(card.json()["bank_name"], "Kaspi Bank")
+        self.assertEqual(card.json()["recipient_name"], "Test Recipient")
+        self.assertEqual(card.json()["recipient_country"], "Kazakhstan")
+        fetched_card = self.client.get("/api/v1/exchange/11111111111111111111111111111111/", **self.headers)
+        self.assertEqual(fetched_card.json()["credentials"], card.json()["credentials"])
+        self.assertEqual(fetched_card.json()["bank_name"], card.json()["bank_name"])
+        self.assertEqual(fetched_card.json()["recipient_country"], "Kazakhstan")
+        self.assertEqual(fetched_card.json()["payment_amount"], "5000")
         self.assertTrue(local.json()["credentials"].startswith("4400"))
+        self.assertNotIn("recipient_country", local.json())
         self.assertEqual(phone.json()["payment_amount"], "20000")
         self.assertTrue(phone.json()["credentials"].startswith("+7701"))
         self.assertEqual(phone.json()["bank_name"], "PHONEKZT")

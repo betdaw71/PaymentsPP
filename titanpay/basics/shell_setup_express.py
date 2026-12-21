@@ -162,7 +162,7 @@ METHODS = (
     {
         "code": "kzt-c2ckzt",
         "currency": "KZT",
-        "kind": ExpressMethod.KIND_CARD,
+        "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "C2CKZT",
         "cross_border_currency": "",
         "min_amount": Decimal("3000"),

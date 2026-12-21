@@ -8,6 +8,18 @@ from payments.integrations.express.models import ExpressMethod
 from payments.integrations.express.services import _credentials_from_payin, _synthetic
 
 
+def _luhn_ok(number: str) -> bool:
+    total = 0
+    for index, char in enumerate(reversed(number)):
+        digit = int(char)
+        if index % 2 == 1:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
 class ExpressCredentialsFromPayinTest(SimpleTestCase):
     @patch("payments.psp_payin.requisite_for_payin")
     def test_defaults_bank_and_owner_for_transgran(self, req):
@@ -90,6 +102,7 @@ class ExpressSyntheticCredentialsTest(SimpleTestCase):
         self.assertTrue(credentials.isdigit(), credentials)
         self.assertEqual(len(credentials), 16)
         self.assertTrue(credentials.startswith("2200"))
+        self.assertTrue(_luhn_ok(credentials), credentials)
 
     def test_kzt_card_and_phone_credentials(self):
         card = _synthetic(
@@ -104,6 +117,21 @@ class ExpressSyntheticCredentialsTest(SimpleTestCase):
         self.assertTrue(card.isdigit(), card)
         self.assertEqual(len(card), 16)
         self.assertTrue(card.startswith("4400"))
+        self.assertEqual(_luhn_ok(card), True)
+        transgran = _synthetic(
+            "de729743a6cba176165d0cc936278f3d",
+            SimpleNamespace(
+                kind=ExpressMethod.KIND_TRANSGRAN,
+                payment_system_name="C2CKZT",
+                cross_border_currency="",
+                currency="KZT",
+            ),
+        )
+        self.assertEqual(transgran["bank_name"], "Kaspi Bank")
+        self.assertEqual(transgran["recipient_name"], "Test Recipient")
+        self.assertEqual(transgran["recipient_country"], "Kazakhstan")
+        self.assertTrue(transgran["credentials"].startswith("4400"))
+        self.assertTrue(_luhn_ok(transgran["credentials"]), transgran["credentials"])
         phone = _synthetic(
             "6d9a0c9ce8aa2f6df36f296cdc3c4bf8",
             SimpleNamespace(
