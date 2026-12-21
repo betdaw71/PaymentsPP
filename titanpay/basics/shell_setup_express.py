@@ -44,16 +44,28 @@ SIGN_SECRET = os.environ.get("EXPRESS_WEBHOOK_SECRET", "93af69d585508456d51e3fef
 EXPRESS_MDR = {
     "TBank": Decimal("11.5"),
     "Ozon": Decimal("13"),
-    "PSB": Decimal("11"),
-    "Uralsib": Decimal("11"),
-    "Gazprombank": Decimal("11"),
+    "PSB": Decimal("9"),
+    "Uralsib": Decimal("9"),
+    "Gazprombank": Decimal("9"),
 }
-EXPRESS_KZT_MDR = Decimal(os.environ.get("EXPRESS_KZT_MDR", "8") or "8")
-KZT_LIMITS = {
-    "min_limit_in": Decimal("1000"),
+EXPRESS_KZT_LOCAL_MDR = Decimal("14")
+EXPRESS_KZT_TRANSGRAN_MDR = Decimal("12")
+KZT_LOCAL_LIMITS = {
+    "min_limit_in": Decimal("20000"),
     "max_limit_in": Decimal("500000"),
-    "min_limit_out": Decimal("1000"),
+    "min_limit_out": Decimal("20000"),
     "max_limit_out": Decimal("500000"),
+}
+KZT_TRANSGRAN_LIMITS = {
+    "min_limit_in": Decimal("3000"),
+    "max_limit_in": Decimal("500000"),
+    "min_limit_out": Decimal("3000"),
+    "max_limit_out": Decimal("500000"),
+}
+KZT_SOLUTION = {
+    "C2C": (EXPRESS_KZT_LOCAL_MDR, KZT_LOCAL_LIMITS),
+    "PHONEKZT": (EXPRESS_KZT_LOCAL_MDR, KZT_LOCAL_LIMITS),
+    "C2CKZT": (EXPRESS_KZT_TRANSGRAN_MDR, KZT_TRANSGRAN_LIMITS),
 }
 
 METHODS = (
@@ -113,7 +125,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "PSB",
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["PSB"],
     },
@@ -123,7 +135,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "Uralsib",
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["Uralsib"],
     },
@@ -133,7 +145,7 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "Gazprombank",
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["Gazprombank"],
     },
@@ -143,9 +155,9 @@ METHODS = (
         "kind": ExpressMethod.KIND_CARD,
         "payment_system_name": "C2C",
         "cross_border_currency": "",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("20000"),
         "max_amount": Decimal("500000"),
-        "total_fee": EXPRESS_KZT_MDR,
+        "total_fee": EXPRESS_KZT_LOCAL_MDR,
     },
     {
         "code": "kzt-c2ckzt",
@@ -153,9 +165,9 @@ METHODS = (
         "kind": ExpressMethod.KIND_CARD,
         "payment_system_name": "C2CKZT",
         "cross_border_currency": "",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("3000"),
         "max_amount": Decimal("500000"),
-        "total_fee": EXPRESS_KZT_MDR,
+        "total_fee": EXPRESS_KZT_TRANSGRAN_MDR,
     },
     {
         "code": "kzt-phonekzt",
@@ -163,9 +175,9 @@ METHODS = (
         "kind": ExpressMethod.KIND_SBP,
         "payment_system_name": "PHONEKZT",
         "cross_border_currency": "",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("20000"),
         "max_amount": Decimal("500000"),
-        "total_fee": EXPRESS_KZT_MDR,
+        "total_fee": EXPRESS_KZT_LOCAL_MDR,
     },
 )
 
@@ -271,14 +283,8 @@ def _wire_solutions(merchant: Merchant) -> None:
 
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
-    default_limits = {
-        "min_limit_in": Decimal("1000"),
-        "max_limit_in": Decimal("150000"),
-        "min_limit_out": Decimal("1000"),
-        "max_limit_out": Decimal("150000"),
-    }
-    # Ozon / TBank: Express min 100 RUB.
-    pipay_limits = {
+    # Ozon / TBank / PSB / Uralsib / Gazprombank: Express min 100 RUB.
+    bank_limits = {
         "min_limit_in": Decimal("100"),
         "max_limit_in": Decimal("150000"),
         "min_limit_out": Decimal("100"),
@@ -287,7 +293,7 @@ def _wire_solutions(merchant: Merchant) -> None:
     for name in (*PIPAY_PS_NAMES, *HUMAN_PS_NAMES):
         ps = _ensure_ps(currency, name)
         rate = EXPRESS_MDR[name]
-        limits = pipay_limits if name in PIPAY_PS_NAMES else default_limits
+        limits = bank_limits
         ensure_merchant_solution(
             merchant,
             ps,
@@ -314,17 +320,18 @@ def _wire_solutions(merchant: Merchant) -> None:
     kzt, _ = Currency.objects.get_or_create(symbol="KZT", defaults={"name": "Kazakhstani Tenge"})
     for name in KZT_PS_NAMES:
         ps = _ensure_kzt_ps(kzt, name)
+        rate, limits = KZT_SOLUTION[name]
         ensure_merchant_solution(
             merchant,
             ps,
             traffic,
             overwrite_limits=True,
             overwrite_mdr=True,
-            limits=KZT_LIMITS,
-            mdr_in=EXPRESS_KZT_MDR,
-            mdr_out=EXPRESS_KZT_MDR,
+            limits=limits,
+            mdr_in=rate,
+            mdr_out=rate,
         )
-        print(f"  ~ Express MDR {name} KZT {EXPRESS_KZT_MDR}% min_in={KZT_LIMITS['min_limit_in']}")
+        print(f"  ~ Express MDR {name} KZT {rate}% min_in={limits['min_limit_in']}")
 
 
 @transaction.atomic
@@ -416,9 +423,9 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("Подпись вебхука: Заголовок SIGN")
     print(
         "Methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
-        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 11%), "
-        "rub-uralsib (Uralsib/TJS 11%), rub-gazprom (Gazprombank/TJS 11%), "
-        f"kzt-c2c / kzt-c2ckzt / kzt-phonekzt (KZT {EXPRESS_KZT_MDR}%)"
+        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 9% from 100), "
+        "rub-uralsib (Uralsib/TJS 9% from 100), rub-gazprom (Gazprombank/TJS 9% from 100), "
+        "kzt-c2c / kzt-phonekzt (14% from 20000), kzt-c2ckzt (12% from 3000)"
     )
     print(f"Логин кабинета: {MERCHANT_USERNAME}")
     print(f"Пароль кабинета: {password}")

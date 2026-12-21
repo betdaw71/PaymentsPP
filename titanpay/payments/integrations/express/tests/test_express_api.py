@@ -112,9 +112,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="rub-psb",
             currency="RUB",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("100"),
             max_amount=Decimal("150000"),
-            total_fee=Decimal("11"),
+            total_fee=Decimal("9"),
             usdt_rate=Decimal("100"),
             kind=ExpressMethod.KIND_TRANSGRAN,
             payment_system_name="PSB",
@@ -125,9 +125,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="rub-uralsib",
             currency="RUB",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("100"),
             max_amount=Decimal("150000"),
-            total_fee=Decimal("11"),
+            total_fee=Decimal("9"),
             usdt_rate=Decimal("100"),
             kind=ExpressMethod.KIND_TRANSGRAN,
             payment_system_name="Uralsib",
@@ -138,9 +138,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="rub-gazprom",
             currency="RUB",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("100"),
             max_amount=Decimal("150000"),
-            total_fee=Decimal("11"),
+            total_fee=Decimal("9"),
             usdt_rate=Decimal("100"),
             kind=ExpressMethod.KIND_TRANSGRAN,
             payment_system_name="Gazprombank",
@@ -151,9 +151,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="kzt-c2c",
             currency="KZT",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("20000"),
             max_amount=Decimal("500000"),
-            total_fee=Decimal("8"),
+            total_fee=Decimal("14"),
             usdt_rate=Decimal("500"),
             kind=ExpressMethod.KIND_CARD,
             payment_system_name="C2C",
@@ -163,9 +163,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="kzt-c2ckzt",
             currency="KZT",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("3000"),
             max_amount=Decimal("500000"),
-            total_fee=Decimal("8"),
+            total_fee=Decimal("12"),
             usdt_rate=Decimal("500"),
             kind=ExpressMethod.KIND_CARD,
             payment_system_name="C2CKZT",
@@ -175,9 +175,9 @@ class ExpressApiTest(TestCase):
             config=self.config,
             code="kzt-phonekzt",
             currency="KZT",
-            min_amount=Decimal("1000"),
+            min_amount=Decimal("20000"),
             max_amount=Decimal("500000"),
-            total_fee=Decimal("8"),
+            total_fee=Decimal("14"),
             usdt_rate=Decimal("500"),
             kind=ExpressMethod.KIND_SBP,
             payment_system_name="PHONEKZT",
@@ -202,16 +202,24 @@ class ExpressApiTest(TestCase):
         self.assertEqual(codes["rub-sbp"]["currency"], "RUB")
         self.assertEqual(codes["kzt-c2ckzt"]["currency"], "KZT")
         self.assertEqual(codes["kzt-phonekzt"]["currency"], "KZT")
-        self.assertEqual(codes["rub-uralsib"]["total_fee"], "11")
-        self.assertEqual(codes["rub-gazprom"]["total_fee"], "11")
-        self.assertEqual(codes["kzt-c2c"]["min_amount"], "1000")
+        self.assertEqual(codes["rub-uralsib"]["total_fee"], "9")
+        self.assertEqual(codes["rub-uralsib"]["min_amount"], "100")
+        self.assertEqual(codes["rub-gazprom"]["total_fee"], "9")
+        self.assertEqual(codes["rub-gazprom"]["min_amount"], "100")
+        self.assertEqual(codes["kzt-c2c"]["total_fee"], "14")
+        self.assertEqual(codes["kzt-c2c"]["min_amount"], "20000")
+        self.assertEqual(codes["kzt-phonekzt"]["total_fee"], "14")
+        self.assertEqual(codes["kzt-phonekzt"]["min_amount"], "20000")
+        self.assertEqual(codes["kzt-c2ckzt"]["total_fee"], "12")
+        self.assertEqual(codes["kzt-c2ckzt"]["min_amount"], "3000")
         self.assertEqual(codes["rub-sbp"]["total_fee"], "10")
         self.assertFalse(codes["rub-sbp"]["receipt_required"])
         self.assertEqual(codes["rub-ozon"]["total_fee"], "13")
         self.assertEqual(codes["rub-ozon"]["min_amount"], "100")
         self.assertEqual(codes["rub-tbank"]["total_fee"], "11.5")
         self.assertEqual(codes["rub-tbank"]["min_amount"], "100")
-        self.assertEqual(codes["rub-psb"]["total_fee"], "11")
+        self.assertEqual(codes["rub-psb"]["total_fee"], "9")
+        self.assertEqual(codes["rub-psb"]["min_amount"], "100")
         balance = self.client.get("/api/v1/balance/", **self.headers)
         self.assertEqual(balance.json()["available_balance"], "123.45")
         denied = self.client.get("/api/v1/balance/")
@@ -395,7 +403,7 @@ class ExpressApiTest(TestCase):
             {
                 "id": "22222222222222222222222222222222",
                 "payment_settings": "kzt-c2c",
-                "needed_amount": "7000",
+                "needed_amount": "20000",
                 "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
                 "test": True,
             },
@@ -407,7 +415,7 @@ class ExpressApiTest(TestCase):
             {
                 "id": "33333333333333333333333333333333",
                 "payment_settings": "kzt-phonekzt",
-                "needed_amount": "10000",
+                "needed_amount": "20000",
                 "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
                 "test": True,
             },
@@ -422,7 +430,7 @@ class ExpressApiTest(TestCase):
         self.assertTrue(card.json()["credentials"].startswith("4400"))
         self.assertNotIn("recipient_country", card.json())
         self.assertTrue(local.json()["credentials"].startswith("4400"))
-        self.assertEqual(phone.json()["payment_amount"], "10000")
+        self.assertEqual(phone.json()["payment_amount"], "20000")
         self.assertTrue(phone.json()["credentials"].startswith("+7701"))
         self.assertEqual(phone.json()["bank_name"], "PHONEKZT")
         parsed = phonenumbers.parse(phone.json()["credentials"], None)
@@ -430,7 +438,7 @@ class ExpressApiTest(TestCase):
         self.assertEqual(phonenumbers.region_code_for_number(parsed), "KZ")
         fetched = self.client.get("/api/v1/exchange/33333333333333333333333333333333/", **self.headers)
         self.assertEqual(fetched.json()["credentials"], phone.json()["credentials"])
-        self.assertEqual(fetched.json()["payment_amount"], "10000")
+        self.assertEqual(fetched.json()["payment_amount"], "20000")
 
     @patch("payments.integrations.express.callbacks.send_order_webhook")
     def test_test_order_is_idempotent_and_cancelable(self, _webhook):
