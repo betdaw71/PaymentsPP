@@ -1,6 +1,6 @@
 """Мерчант emirates: PSB, Uralsib, Gazprombank. Ставка 7.5%.
 
-Лимиты pay-in по умолчанию 1000–500000 RUB, как у brabus / payscrow / Onyxpay.
+Лимиты pay-in по умолчанию 100–500000 RUB.
 Другие лимиты: EMIRATES_MIN_IN и EMIRATES_MAX_IN.
 
   docker compose exec -T app python manage.py shell \\
@@ -36,7 +36,7 @@ MERCHANT_USERNAME = os.environ.get("EMIRATES_USERNAME", "emirates").strip() or "
 MDR = Decimal(os.environ.get("EMIRATES_MDR", "7.5") or "7.5")
 PS_NAMES = ("PSB", "Uralsib", "Gazprombank")
 LIMITS = {
-    "min_limit_in": Decimal(os.environ.get("EMIRATES_MIN_IN", "1000")),
+    "min_limit_in": Decimal(os.environ.get("EMIRATES_MIN_IN", "100")),
     "max_limit_in": Decimal(os.environ.get("EMIRATES_MAX_IN", "500000")),
     "min_limit_out": Decimal("0"),
     "max_limit_out": Decimal("0"),

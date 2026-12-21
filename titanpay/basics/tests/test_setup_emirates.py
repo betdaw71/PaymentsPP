@@ -62,7 +62,7 @@ class EmiratesSetupTest(TestCase):
         for sol in solutions:
             self.assertEqual(sol.mdr_in, Decimal("7.5"))
             self.assertEqual(sol.mdr_out, Decimal("7.5"))
-            self.assertEqual(sol.min_limit_in, Decimal("1000"))
+            self.assertEqual(sol.min_limit_in, Decimal("100"))
             self.assertEqual(sol.max_limit_in, Decimal("500000"))
 
     def test_second_apply_keeps_password_and_token(self):
@@ -76,7 +76,10 @@ class EmiratesSetupTest(TestCase):
         self.assertEqual(second["token"], first["token"])
         self.assertEqual(second["private_key"], first["private_key"])
         self.assertEqual(Merchant.objects.filter(user__username="emirates").count(), 1)
-        self.assertEqual(
-            MerchantSolution.objects.filter(merchant__user__username="emirates", status=1).count(),
-            6,
-        )
+        solutions = MerchantSolution.objects.filter(merchant__user__username="emirates", status=1)
+        self.assertEqual(solutions.count(), 6)
+        solutions.update(min_limit_in=Decimal("1000"))
+        run(password="OtherPass99")
+        for sol in MerchantSolution.objects.filter(merchant__user__username="emirates", status=1):
+            self.assertEqual(sol.min_limit_in, Decimal("100"))
+            self.assertEqual(sol.max_limit_in, Decimal("500000"))
