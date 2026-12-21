@@ -15,6 +15,7 @@ from basics.models import (
     TraderTeamRates,
     TrafficType,
 )
+from basics.shell_disable_moonx_test_requisites import run as disable_run
 from basics.shell_setup_moonx_test_requisites import SLOTS, run
 from merchant.models import Merchant, MerchantSolution
 from payments.models import RoutingCascade, RoutingCascadeSlot
@@ -157,4 +158,34 @@ class MoonxTestRequisitesSetupTest(TestCase):
             self.assertEqual(other.phone, "+992900009999")
 
         default_slots = RoutingCascadeSlot.objects.filter(cascade__merchant__isnull=True, cascade__payment_system=self.systems["PSB"])
+        self.assertEqual(list(default_slots.values_list("trader_id", flat=True)), [self.live.id])
+
+    def test_disable_returns_moonx_to_live_cascade(self):
+        os.environ["APPLY"] = "1"
+        run()
+        os.environ.pop("APPLY", None)
+        disable_run()
+        self.assertTrue(
+            RoutingCascade.objects.filter(merchant=self.moonx, payment_system=self.systems["PSB"]).exists()
+        )
+        picked = self._pick(self.moonx, "PSB")
+        self.assertEqual(picked.group.trader.user.username, "moonx_test")
+
+        os.environ["APPLY"] = "1"
+        disable_run()
+        self.assertFalse(RoutingCascade.objects.filter(merchant=self.moonx).exists())
+        trader = Trader.objects.get(user__username="moonx_test")
+        self.assertFalse(
+            PaymentDetails.objects.filter(group__trader=trader, status=1).exists()
+        )
+        for ps_name in self.systems:
+            moonx_pick = self._pick(self.moonx, ps_name)
+            self.assertIsNotNone(moonx_pick, ps_name)
+            self.assertEqual(moonx_pick.group.trader_id, self.live.id)
+            other = self._pick(self.other, ps_name)
+            self.assertEqual(other.group.trader_id, self.live.id)
+        default_slots = RoutingCascadeSlot.objects.filter(
+            cascade__merchant__isnull=True,
+            cascade__payment_system=self.systems["PSB"],
+        )
         self.assertEqual(list(default_slots.values_list("trader_id", flat=True)), [self.live.id])

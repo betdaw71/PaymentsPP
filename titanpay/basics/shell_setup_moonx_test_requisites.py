@@ -10,7 +10,7 @@
   docker compose exec -T -e APPLY=1 app python manage.py shell \\
     < titanpay/basics/shell_setup_moonx_test_requisites.py
 
-Выключить выдачу: MOONX_TEST_TRADER_USERNAME= в .env и перезапуск app.
+Выключить: shell_disable_moonx_test_requisites.py с APPLY=1.
 Ставку moonx 6.5% и лимиты 100000–150000 скрипт не меняет.
 """
 from __future__ import annotations
