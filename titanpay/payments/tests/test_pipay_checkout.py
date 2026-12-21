@@ -61,6 +61,39 @@ class PipayCheckoutTests(SimpleTestCase):
         self.assertEqual(card["fields"][1]["value"], "HAVOJON")
         self.assertEqual(card["fields"][2]["value"], "ABDUGANIEVA")
         self.assertIn("targetCardNumber=9860146686070716", card["ios_url"])
+        self.assertEqual(card["country"], "Узбекистан")
+
+    def test_ozon_tajikistan_opens_bank_with_phone(self):
+        url = ozon_https("+992919183722")
+        self.assertEqual(
+            url,
+            "https://finance.ozon.ru/m/lk/lk-pay/foreign-by-phone"
+            "?countryId=019c6fc7-e0a6-7a9b-bedb-dc64eb761e14&deeplink=true&phone=992919183722",
+        )
+        page = checkout_from_result(
+            {
+                "address": "+992919183722",
+                "bankName": "Душанбе Сити",
+                "recipient": "Dilorom Sidikova",
+                "amount": "795.00",
+                "method": "m2ontjs",
+            },
+            method="m2ontjs",
+            amount="795",
+        )
+        self.assertEqual(page["geo"], "TJ")
+        self.assertEqual(page["country"], "Таджикистан")
+        self.assertEqual(page["kicker"], "Оплата с Ozon · Таджикистан")
+        self.assertEqual(page["fields"][0]["value"], "+992 919 18 37 22")
+        self.assertEqual(page["fields"][1]["value"], "SIDIKOVA")
+        self.assertEqual(page["fields"][2]["value"], "DILOROM")
+        self.assertEqual(page["bank_logo"], "click-dushanbe.svg")
+        self.assertEqual(page["browser_url"], url)
+        self.assertTrue(page["ios_url"].startswith("ozonbank://web?url="))
+        self.assertIn("scheme=ozonbank;package=ru.ozon.fintech.finance", page["android_url"])
+        self.assertIn("Таджикистан", page["steps"][0]["text"])
+        self.assertIn("Душанбе Сити", page["steps"][2]["text"])
+        self.assertTrue(page["qr_image"].startswith("data:image/png;base64,"))
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):
