@@ -14,7 +14,8 @@ import MerchantData from "@/layouts/components/MerchantData.vue"
 const authStore = useAuthStore ()
 
 // @layouts plugin
-import { VerticalNavLayout, useLayouts } from '@layouts'
+import { VerticalNavLayout } from '@layouts'
+import { useLayouts } from '@layouts/composable/useLayouts'
 import NavBarNotifications from "@/layouts/components/NavBarNotifications.vue"
 
 const { appRouteTransition, isLessThanOverlayNavBreakpoint } = useThemeConfig()
