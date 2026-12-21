@@ -90,3 +90,30 @@ class ExpressSyntheticCredentialsTest(SimpleTestCase):
         self.assertTrue(credentials.isdigit(), credentials)
         self.assertEqual(len(credentials), 16)
         self.assertTrue(credentials.startswith("2200"))
+
+    def test_kzt_card_and_phone_credentials(self):
+        card = _synthetic(
+            "6d9a0c9ce8aa2f6df36f296cdc3c4bf8",
+            SimpleNamespace(
+                kind=ExpressMethod.KIND_CARD,
+                payment_system_name="C2CKZT",
+                cross_border_currency="",
+                currency="KZT",
+            ),
+        )["credentials"]
+        self.assertTrue(card.isdigit(), card)
+        self.assertEqual(len(card), 16)
+        self.assertTrue(card.startswith("4400"))
+        phone = _synthetic(
+            "6d9a0c9ce8aa2f6df36f296cdc3c4bf8",
+            SimpleNamespace(
+                kind=ExpressMethod.KIND_SBP,
+                payment_system_name="PHONEKZT",
+                cross_border_currency="",
+                currency="KZT",
+            ),
+        )["credentials"]
+        self.assertTrue(phone.startswith("+7701"), phone)
+        parsed = phonenumbers.parse(phone, None)
+        self.assertTrue(phonenumbers.is_valid_number(parsed), phone)
+        self.assertEqual(phonenumbers.region_code_for_number(parsed), "KZ")

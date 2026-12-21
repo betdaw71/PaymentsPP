@@ -121,6 +121,68 @@ class ExpressApiTest(TestCase):
             cross_border_currency="TJS",
             active=True,
         )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="rub-uralsib",
+            currency="RUB",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("150000"),
+            total_fee=Decimal("11"),
+            usdt_rate=Decimal("100"),
+            kind=ExpressMethod.KIND_TRANSGRAN,
+            payment_system_name="Uralsib",
+            cross_border_currency="TJS",
+            active=True,
+        )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="rub-gazprom",
+            currency="RUB",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("150000"),
+            total_fee=Decimal("11"),
+            usdt_rate=Decimal("100"),
+            kind=ExpressMethod.KIND_TRANSGRAN,
+            payment_system_name="Gazprombank",
+            cross_border_currency="TJS",
+            active=True,
+        )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="kzt-c2c",
+            currency="KZT",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("500000"),
+            total_fee=Decimal("8"),
+            usdt_rate=Decimal("500"),
+            kind=ExpressMethod.KIND_CARD,
+            payment_system_name="C2C",
+            active=True,
+        )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="kzt-c2ckzt",
+            currency="KZT",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("500000"),
+            total_fee=Decimal("8"),
+            usdt_rate=Decimal("500"),
+            kind=ExpressMethod.KIND_CARD,
+            payment_system_name="C2CKZT",
+            active=True,
+        )
+        ExpressMethod.objects.create(
+            config=self.config,
+            code="kzt-phonekzt",
+            currency="KZT",
+            min_amount=Decimal("1000"),
+            max_amount=Decimal("500000"),
+            total_fee=Decimal("8"),
+            usdt_rate=Decimal("500"),
+            kind=ExpressMethod.KIND_SBP,
+            payment_system_name="PHONEKZT",
+            active=True,
+        )
         self.client = APIClient()
         self.headers = {"HTTP_AUTHORIZATION": "Bearer bearer-test-token"}
 
@@ -132,7 +194,17 @@ class ExpressApiTest(TestCase):
         self.assertIn("rub-ozon", codes)
         self.assertIn("rub-tbank", codes)
         self.assertIn("rub-psb", codes)
+        self.assertIn("rub-uralsib", codes)
+        self.assertIn("rub-gazprom", codes)
+        self.assertIn("kzt-c2c", codes)
+        self.assertIn("kzt-c2ckzt", codes)
+        self.assertIn("kzt-phonekzt", codes)
         self.assertEqual(codes["rub-sbp"]["currency"], "RUB")
+        self.assertEqual(codes["kzt-c2ckzt"]["currency"], "KZT")
+        self.assertEqual(codes["kzt-phonekzt"]["currency"], "KZT")
+        self.assertEqual(codes["rub-uralsib"]["total_fee"], "11")
+        self.assertEqual(codes["rub-gazprom"]["total_fee"], "11")
+        self.assertEqual(codes["kzt-c2c"]["min_amount"], "1000")
         self.assertEqual(codes["rub-sbp"]["total_fee"], "10")
         self.assertFalse(codes["rub-sbp"]["receipt_required"])
         self.assertEqual(codes["rub-ozon"]["total_fee"], "13")
@@ -269,6 +341,96 @@ class ExpressApiTest(TestCase):
         self.assertEqual(method.cross_border_currency, "TJS")
         self.assertEqual(recipient_country_for(method), "Tajikistan")
         self.assertIn("PSB", transgran_ps_names())
+
+    @patch("payments.integrations.express.callbacks.send_order_webhook")
+    def test_uralsib_and_gazprom_test_orders_are_tajikistan_transgran(self, _webhook):
+        import phonenumbers
+
+        for code, bank, order_id in (
+            ("rub-uralsib", "Uralsib", "dddddddddddddddddddddddddddddddd"),
+            ("rub-gazprom", "Gazprombank", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+        ):
+            created = self.client.post(
+                "/api/v1/exchange/",
+                {
+                    "id": order_id,
+                    "payment_settings": code,
+                    "needed_amount": "5000",
+                    "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                    "test": True,
+                },
+                format="json",
+                **self.headers,
+            )
+            self.assertEqual(created.status_code, 200, created.content)
+            body = created.json()
+            self.assertEqual(body["status"], "payment_wait")
+            self.assertEqual(body["bank_name"], bank)
+            self.assertEqual(body["recipient_country"], "Tajikistan")
+            self.assertTrue(body["credentials"].startswith("+99290"), body["credentials"])
+            self.assertTrue(body["credentials"][1:].isdigit())
+            parsed = phonenumbers.parse(body["credentials"], None)
+            self.assertTrue(phonenumbers.is_valid_number(parsed), body["credentials"])
+            method = ExpressMethod.objects.get(config=self.config, code=code)
+            self.assertEqual(method.cross_border_currency, "TJS")
+
+    @patch("payments.integrations.express.callbacks.send_order_webhook")
+    def test_kzt_test_orders_return_card_or_phone(self, _webhook):
+        import phonenumbers
+
+        card = self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": "11111111111111111111111111111111",
+                "payment_settings": "kzt-c2ckzt",
+                "needed_amount": "5000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        local = self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": "22222222222222222222222222222222",
+                "payment_settings": "kzt-c2c",
+                "needed_amount": "7000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        phone = self.client.post(
+            "/api/v1/exchange/",
+            {
+                "id": "33333333333333333333333333333333",
+                "payment_settings": "kzt-phonekzt",
+                "needed_amount": "10000",
+                "webhook": "https://1241arsasd.bid/callback/sx/ae7adaf8-a54d-4873-9198-2618b82eb799/",
+                "test": True,
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(card.status_code, 200, card.content)
+        self.assertEqual(local.status_code, 200, local.content)
+        self.assertEqual(phone.status_code, 200, phone.content)
+        self.assertTrue(card.json()["credentials"].isdigit())
+        self.assertEqual(len(card.json()["credentials"]), 16)
+        self.assertTrue(card.json()["credentials"].startswith("4400"))
+        self.assertNotIn("recipient_country", card.json())
+        self.assertTrue(local.json()["credentials"].startswith("4400"))
+        self.assertEqual(phone.json()["payment_amount"], "10000")
+        self.assertTrue(phone.json()["credentials"].startswith("+7701"))
+        self.assertEqual(phone.json()["bank_name"], "PHONEKZT")
+        parsed = phonenumbers.parse(phone.json()["credentials"], None)
+        self.assertTrue(phonenumbers.is_valid_number(parsed), phone.json()["credentials"])
+        self.assertEqual(phonenumbers.region_code_for_number(parsed), "KZ")
+        fetched = self.client.get("/api/v1/exchange/33333333333333333333333333333333/", **self.headers)
+        self.assertEqual(fetched.json()["credentials"], phone.json()["credentials"])
+        self.assertEqual(fetched.json()["payment_amount"], "10000")
 
     @patch("payments.integrations.express.callbacks.send_order_webhook")
     def test_test_order_is_idempotent_and_cancelable(self, _webhook):

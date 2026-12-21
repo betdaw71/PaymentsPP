@@ -62,7 +62,25 @@ def _whole(amount: Decimal) -> Decimal:
 
 
 def _live_usdt_rate(method: ExpressMethod) -> Decimal:
-    """Prefer live Rapira/ABCEX red-top for Ozon/TBank/PSB; else method.usdt_rate."""
+    """KZT methods use the payment-system USDT/KZT rate. RUB methods prefer Rapira/ABCEX."""
+    if (method.currency or "").strip().upper() == "KZT":
+        try:
+            from basics.models import Currency, PaymentSystem
+
+            currency = Currency.objects.filter(symbol="KZT").first()
+            ps = None
+            if currency is not None and method.payment_system_name:
+                ps = PaymentSystem.objects.filter(name=method.payment_system_name, currency=currency).first()
+            live = getattr(ps, "usdt_exchange_rate", None) if ps is not None else None
+            if live is not None and live > 0:
+                if method.usdt_rate != live:
+                    ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
+                    method.usdt_rate = live
+                return live
+        except Exception:
+            pass
+        rate = method.usdt_rate or Decimal("500")
+        return rate if rate > 0 else Decimal("500")
     ps_name = (method.payment_system_name or "").strip()
     try:
         from payments.grx_client import fetch_rapira_usdt_rub, uses_rapira_rate
@@ -157,9 +175,11 @@ def recipient_country_for(method: ExpressMethod) -> str:
 
 
 def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
+    currency = (getattr(method, "currency", "") or "").strip().upper()
     if method.kind == ExpressMethod.KIND_CARD:
+        prefix = "4400" if currency == "KZT" else "2200"
         return {
-            "credentials": "2200" + _numeric_tail(order_id, 12),
+            "credentials": prefix + _numeric_tail(order_id, 12),
             "bank_name": "",
             "recipient_name": "",
             "recipient_country": "",
@@ -193,6 +213,13 @@ def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
             "bank_name": bank if bank != "Ozon" else "Dushanbe City",
             "recipient_name": "Test Recipient",
             "recipient_country": "Tajikistan",
+        }
+    if currency == "KZT":
+        return {
+            "credentials": "+7701" + _numeric_tail(order_id, 7),
+            "bank_name": (method.payment_system_name or "PHONEKZT").strip() or "PHONEKZT",
+            "recipient_name": "Test Recipient",
+            "recipient_country": "",
         }
     return {
         "credentials": "+7999" + _numeric_tail(order_id, 7),
