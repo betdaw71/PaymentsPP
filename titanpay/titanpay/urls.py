@@ -43,6 +43,7 @@ from payments.payment_page import (
     payment_page,
     payment_page_preview,
     payment_page_preview_index,
+    public_payment_catalog,
     payment_page_psb_open,
     payment_page_gazprom_open,
     payment_page_redirect,
@@ -121,6 +122,7 @@ urlpatterns = [
         payment_page_preview_index,
         name='payment-page-preview-index',
     ),
+    path('', public_payment_catalog, name='public-payment-catalog'),
     path(
         'preview/payment-page/<str:design>/',
         payment_page_preview,

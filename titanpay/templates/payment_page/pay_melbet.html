@@ -242,12 +242,21 @@
       <div class="hidden" id="pay-screen">
         <span class="hidden" id="txt-nav"></span>
         <div class="top-row">
+          {% if depersonalized %}
+          <div class="brand" aria-label="Оплата">
+            <div>
+              <strong style="font-size:18px;letter-spacing:.04em;">Оплата</strong>
+              <div class="brand-bar" aria-hidden="true"></div>
+            </div>
+          </div>
+          {% else %}
           <div class="brand" aria-label="MELBET">
             <div>
               <img class="brand-logo" src="{{ asset_base }}/payment-page-assets/melbet-logo.svg" alt="MELBET" width="140" height="28">
               <div class="brand-bar" aria-hidden="true"></div>
             </div>
           </div>
+          {% endif %}
           <div class="lang">
             <button type="button" class="lang-pill" id="lang-toggle" aria-haspopup="true" aria-expanded="false">
               <span id="lang-flag" class="ru-flag"><i></i><i></i><i></i></span>

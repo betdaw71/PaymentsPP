@@ -28,7 +28,9 @@ from payments.preview_catalog import (
     DESIGN_PREVIEW_CODES,
     PREVIEW_CODES,
     PSB_FORM_PREVIEW_BY_CODE,
+    is_public_catalog_host,
     preview_pages,
+    public_preview_pages,
 )
 from payments.alfa_checkout import build_alfa_checkout, uses_alfa_page
 from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
@@ -45,12 +47,30 @@ def uses_melbet_hosted_page(merchant) -> bool:
 
 def _page_config(request=None) -> dict:
     """Превью на avapay.cc берёт /payment-page-assets с того же хоста."""
+    public = bool(request is not None and is_public_catalog_host(request))
     return {
-        "api_base": getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
+        "api_base": "" if public else getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
         "client_gate": os.getenv("CLIENT_GATE", ""),
-        "brand": getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
+        "brand": "Оплата" if public else getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
         "asset_base": "",
+        "depersonalized": public,
     }
+
+
+def _preview_payload_for(request, design: str | None = None) -> dict:
+    """На публичном каталоге убираем имя площадки и ссылки на avapay.cc."""
+    payload = preview_payload(design)
+    if not is_public_catalog_host(request):
+        return payload
+    appearance = payload.get("appearance")
+    if isinstance(appearance, dict):
+        payload["appearance"] = {**appearance, "brand": "Оплата"}
+    checkout = payload.get("click_checkout")
+    if isinstance(checkout, dict) and checkout.get("sender"):
+        checkout = dict(checkout)
+        checkout["payment_url"] = f"/preview/payment-page/click-{checkout['sender']}/"
+        payload["click_checkout"] = checkout
+    return payload
 
 
 def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
@@ -337,20 +357,38 @@ def payment_page_preview_base(request=None) -> str:
     return f"{origin}/preview/payment-page"
 
 
+def _catalog_context(request) -> dict:
+    if is_public_catalog_host(request):
+        return {
+            "pages": public_preview_pages(),
+            "catalog_title": "Платёжные страницы",
+            "catalog_lead": "Демонстрационные страницы оплаты без живой заявки. Откройте карточку — внутри учебные реквизиты.",
+            "catalog_note": "Формы перевода открываются на этом же сайте с демонстрационными реквизитами.",
+            "depersonalized": True,
+        }
+    return {
+        "pages": preview_pages(),
+        "catalog_title": "Предпросмотр платёжных страниц",
+        "catalog_lead": "Все hosted-страницы AvaPay без живой заявки. Откройте карточку — внутри демо-реквизиты.",
+        "catalog_note": "Формы ПСБ и Газпромбанка открываются на этом же сайте с демо-реквизитами.",
+        "depersonalized": False,
+    }
+
+
 @xframe_options_exempt
 def payment_page_preview_index(request):
     """Каталог всех предпросмотров платёжных страниц."""
-    base = payment_page_preview_base(request)
-    response = render(
-        request,
-        "payment_page/preview_index.html",
-        {
-            "pages": preview_pages(),
-            "base": base,
-        },
-    )
+    response = render(request, "payment_page/preview_index.html", _catalog_context(request))
     response["Content-Security-Policy"] = "frame-ancestors *"
     return response
+
+
+@xframe_options_exempt
+def public_payment_catalog(request):
+    """Корень expla1231.bid: каталог обезличенных платёжных страниц."""
+    if not is_public_catalog_host(request):
+        raise Http404("Not found")
+    return payment_page_preview_index(request)
 
 
 @xframe_options_exempt
@@ -392,7 +430,7 @@ def payment_page_preview(request, design="classic"):
         ctx = {
             "pay_in_id": "preview",
             "default_locale": "ru",
-            "preview_payload": preview_payload("gazprom"),
+            "preview_payload": _preview_payload_for(request, "gazprom"),
             **_page_config(request),
         }
         response = render(request, "payment_page/pay_gazprom.html", ctx)
@@ -440,7 +478,11 @@ def payment_page_preview(request, design="classic"):
                 "locale": "ru",
                 "checkout": checkout,
                 "checkout_json": json.dumps(checkout, ensure_ascii=False),
-                "back_url": f"{payment_page_preview_base(request)}/",
+                "back_url": (
+                    "/preview/payment-page/"
+                    if is_public_catalog_host(request)
+                    else f"{payment_page_preview_base(request)}/"
+                ),
                 "preview": True,
                 **_page_config(request),
             },
@@ -476,7 +518,7 @@ def payment_page_preview(request, design="classic"):
         ctx = {
             "pay_in_id": "preview",
             "default_locale": "ru",
-            "preview_payload": preview_payload(raw),
+            "preview_payload": _preview_payload_for(request, raw),
             **_page_config(request),
         }
         response = render(request, "payment_page/pay_click.html", ctx)
@@ -490,7 +532,7 @@ def payment_page_preview(request, design="classic"):
     ctx = {
         "pay_in_id": "preview",
         "default_locale": "ru",
-        "preview_payload": preview_payload(code),
+        "preview_payload": _preview_payload_for(request, code),
         **_page_config(request),
     }
     response = render(request, preview_template(code), ctx)

@@ -1068,6 +1068,8 @@ CORS_ALLOW_METHODS = [
 CSRF_TRUSTED_ORIGINS = [
     'http://localhost:8000',
     'http://localhost:8080',
+    'https://expla1231.bid',
+    'https://www.expla1231.bid',
     'https://api.mippay.xyz',
     'https://api.lumopay.io',
     'https://go.lumopay.io',

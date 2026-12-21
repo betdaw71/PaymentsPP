@@ -91,6 +91,61 @@ class PaymentPagePreviewTests(SimpleTestCase):
             "https://avapay.cc/preview/payment-page",
         )
 
+    def test_public_catalog_host_hides_platform_names(self):
+        request = self.factory.get("/", HTTP_HOST="expla1231.bid")
+        from payments.payment_page import public_payment_catalog
+
+        res = public_payment_catalog(request)
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("Платёжные страницы", body)
+        self.assertIn("Пополнение счёта", body)
+        self.assertNotIn("AvaPay", body)
+        self.assertNotIn("Melbet", body)
+        self.assertNotIn("MELBET", body)
+        self.assertNotIn("PiPay", body)
+
+        preview = self.factory.get("/preview/payment-page/melbet/", HTTP_HOST="expla1231.bid")
+        page = payment_page_preview(preview, design="melbet")
+        html = page.content.decode("utf-8")
+        self.assertIn("Оплата", html)
+        self.assertNotIn("melbet-logo.svg", html)
+        self.assertNotIn("MELBET", html)
+        self.assertNotIn("api.avapay.net", html)
+        self.assertIn('const API_BASE = "";', html)
+
+        psb = payment_page_preview(
+            self.factory.get("/preview/payment-page/psb/", HTTP_HOST="expla1231.bid"),
+            design="psb",
+        )
+        psb_html = psb.content.decode("utf-8")
+        self.assertNotIn("AvaPay", psb_html)
+        self.assertIn("\\u041e\\u043f\\u043b\\u0430\\u0442\\u0430", psb_html)
+        self.assertIn('const BRAND = "Оплата";', psb_html)
+
+        click = payment_page_preview(
+            self.factory.get("/preview/payment-page/click-psb/", HTTP_HOST="expla1231.bid"),
+            design="click-psb",
+        )
+        click_html = click.content.decode("utf-8")
+        self.assertNotIn("avapay.cc", click_html)
+        self.assertIn("/preview/payment-page/click-psb/", click_html)
+
+        launch = payment_page_preview(
+            self.factory.get("/preview/payment-page/psb-launch/", HTTP_HOST="www.expla1231.bid"),
+            design="psb-launch",
+        )
+        self.assertIn('href="/preview/payment-page/"', launch.content.decode("utf-8"))
+
+        branded = payment_page_preview_index(self.factory.get("/preview/payment-page/", HTTP_HOST="avapay.cc"))
+        branded_body = branded.content.decode("utf-8")
+        self.assertIn("AvaPay", branded_body)
+        self.assertIn("Melbet", branded_body)
+
+        other = self.factory.get("/", HTTP_HOST="avapay.cc")
+        with self.assertRaises(Http404):
+            public_payment_catalog(other)
+
     def test_preview_index_lists_all_pages(self):
         request = self.factory.get("/preview/payment-page/")
         res = payment_page_preview_index(request)
