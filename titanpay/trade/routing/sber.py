@@ -140,6 +140,15 @@ class SberRouting:
                     "skip": "melbet_kgs_test_after_psp",
                 })
                 continue
+            from payments.moonx_test_requisites import moonx_test_detail_allowed
+
+            if not moonx_test_detail_allowed(uname, merchant, payment_system):
+                skipped.append({
+                    "trader": uname,
+                    "group_id": str(group.id),
+                    "skip": "moonx_test_other_merchant",
+                })
+                continue
             if not astrum_trader_allowed_for_merchant(
                 group.trader, merchant, payment_system=payment_system
             ):

@@ -916,6 +916,9 @@ MELBET_KZT_TEST_TRADER_USERNAME = os.getenv('MELBET_KZT_TEST_TRADER_USERNAME', '
 # Локальный KGS: тестовые реквизиты только для melbet/melbet_test, после отказа PSP.
 # Пустая строка выключает. Трейдера создаёт shell_setup_melbet_kgs_test_requisites.py.
 MELBET_KGS_TEST_TRADER_USERNAME = os.getenv('MELBET_KGS_TEST_TRADER_USERNAME', 'melbet_kgs_test')
+# Тестовые реквизиты PSB / Uralsib / Gazprombank только для moonx.
+# Пустая строка выключает. Трейдера создаёт shell_setup_moonx_test_requisites.py.
+MOONX_TEST_TRADER_USERNAME = os.getenv('MOONX_TEST_TRADER_USERNAME', 'moonx_test')
 # Melbet redirect: probe nearby amounts when routing/PSP cascade fails (KZT step e.g. ±20)
 MELBET_AMOUNT_PROBE_ENABLED = os.getenv('MELBET_AMOUNT_PROBE_ENABLED', 'false').lower() in ('1', 'true', 'yes')
 MELBET_AMOUNT_PROBE_DELTAS = os.getenv('MELBET_AMOUNT_PROBE_DELTAS', '20,-20,50,-50,100,-100')
