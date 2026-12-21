@@ -35,6 +35,29 @@ from merchant.models import Agent, Merchant, MerchantSolution
 from trade.models import InOrder, InOrderStatus, OutOrder, OutOrderStatus
 
 
+class WalletBalanceReadTest(SimpleTestCase):
+    def test_empty_account_snapshot_falls_back_to_usdt_balance_of(self):
+        from basics import cash_register
+
+        cash_register._WALLET_CACHE.clear()
+        account = type("Resp", (), {})()
+        account.status_code = 200
+        account.raise_for_status = lambda: None
+        account.json = lambda: {"data": [], "success": True}
+        contract = type("Resp", (), {})()
+        contract.status_code = 200
+        contract.raise_for_status = lambda: None
+        # 722 USDT = 722000000 = 0x2b08d880
+        contract.json = lambda: {"constant_result": ["0" * 56 + "2b08d880"], "result": {"result": True}}
+
+        with patch("requests.get", return_value=account), patch("requests.post", return_value=contract) as post:
+            amount, address = cash_register.fetch_platform_wallet_usdt("TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV")
+        self.assertEqual(address, "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV")
+        self.assertEqual(amount, Decimal("722.00"))
+        self.assertEqual(post.call_args.kwargs["json"]["function_selector"], "balanceOf(address)")
+        cash_register._WALLET_CACHE.clear()
+
+
 class CashRegisterMathTest(SimpleTestCase):
     def test_default_owed_traders_include_resdfe1(self):
         names = owed_to_trader_names()

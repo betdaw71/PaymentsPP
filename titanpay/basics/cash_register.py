@@ -179,6 +179,62 @@ def _recall_wallet(address: str) -> Decimal | None:
     return None
 
 
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def tron_address_payload(address: str) -> bytes:
+    """Base58Check Tron address → 21 bytes, first byte 0x41."""
+    import hashlib
+
+    raw_addr = (address or "").strip()
+    if not raw_addr:
+        raise ValueError("empty tron address")
+    n = 0
+    for ch in raw_addr:
+        n = n * 58 + _B58.index(ch)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    pad = 0
+    for ch in raw_addr:
+        if ch == "1":
+            pad += 1
+        else:
+            break
+    decoded = b"\x00" * pad + raw
+    if len(decoded) < 5:
+        raise ValueError("short tron address")
+    payload, checksum = decoded[:-4], decoded[-4:]
+    calc = hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+    if checksum != calc or len(payload) != 21 or payload[0] != 0x41:
+        raise ValueError("bad tron address")
+    return payload
+
+
+def fetch_trc20_balance_of(wallet: str, contract: str, headers: dict | None = None) -> Decimal:
+    """USDT balanceOf. Нужен, когда /v1/accounts отдаёт пустой data у неактивированного адреса."""
+    import requests
+
+    payload = tron_address_payload(wallet)
+    parameter = payload[1:].hex().rjust(64, "0")
+    response = requests.post(
+        "https://api.trongrid.io/wallet/triggerconstantcontract",
+        headers=headers or {},
+        json={
+            "owner_address": wallet,
+            "contract_address": contract,
+            "function_selector": "balanceOf(address)",
+            "parameter": parameter,
+            "visible": True,
+        },
+        timeout=12,
+    )
+    response.raise_for_status()
+    body = response.json() or {}
+    raw = ((body.get("constant_result") or [None])[0]) or ""
+    if not raw:
+        raise ValueError("empty balanceOf result")
+    return money(Decimal(int(str(raw), 16)) / Decimal("1000000"))
+
+
 def fetch_platform_wallet_usdt(address=None) -> tuple[Decimal, str]:
     """USDT TRC-20 через TronGrid. 429 → last-known-good / manual pin, не обнуляем."""
     import time
@@ -236,8 +292,11 @@ def fetch_platform_wallet_usdt(address=None) -> tuple[Decimal, str]:
                     amount = money(Decimal(str(raw)) / Decimal("1000000"))
                     _remember_wallet(wallet, amount)
                     return amount, wallet
-                _remember_wallet(wallet, ZERO)
-                return ZERO, wallet
+                # Пустой data бывает у адреса, который получил только USDT и ещё не активирован TRX.
+                # /v1/accounts тогда не показывает 722 USDT, а balanceOf показывает.
+                amount = fetch_trc20_balance_of(wallet, contract, headers)
+                _remember_wallet(wallet, amount)
+                return amount, wallet
             except Exception as exc:
                 last_exc = exc
                 time.sleep(0.8 * (attempt + 1))
