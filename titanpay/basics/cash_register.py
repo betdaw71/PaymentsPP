@@ -663,9 +663,9 @@ def _partner_merchant_net(merchant, *, kzt_rate) -> Decimal:
 def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     """Касса партнёр-админа.
 
-    Активы: кошельки пула, плюс трейдеры/провайдеры с положительным балансом,
+    Активы: кошельки пула, плюс трейдеры/провайдеры с отрицательным балансом,
     плюс мерчанты с отрицательным балансом (сумма со знаком плюс).
-    Долга: мерчанты с положительным балансом и трейдеры/провайдеры с отрицательным.
+    Долги: мерчанты с положительным балансом и трейдеры/провайдеры с положительным.
     Касса = активы − долги. Вложения partner55/partner77 только отображаются.
     """
     from basics.models import Trader
@@ -702,11 +702,15 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "net": money_str(abs(net)),
             "team": trader.team.name if trader.team_id else "",
         }
-        if net > 0:
-            trader_asset_total += net
+        if net < 0:
+            owed = money(-net)
+            trader_asset_total += owed
+            row["net"] = money_str(owed)
+            row["note"] = "trader_owes_us"
             trader_asset_rows.append(row)
         else:
-            trader_debt_total += money(-net)
+            trader_debt_total += net
+            row["net"] = money_str(net)
             trader_debt_rows.append(row)
 
     merchant_asset_rows = []
@@ -792,9 +796,9 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "platform_aggregator": "0.00",
             "investments_excluded": True,
             "note": (
-                "Касса партнёра = кошельки + трейдеры с плюсом + мерчанты с минусом "
-                "− мерчанты с плюсом − трейдеры с минусом. "
-                "Вложения partner55 и partner77 показаны отдельно и в кассу не входят."
+                "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом "
+                "− мерчанты с плюсом − трейдеры с плюсом. "
+                "Вложения partner55 и partner77 по 500 показаны отдельно и в кассу не входят."
             ),
         },
         "pnl": {

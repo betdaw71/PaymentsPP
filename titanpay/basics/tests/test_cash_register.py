@@ -511,22 +511,23 @@ class PartnerCashRegisterSnapshotTest(TestCase):
             team_ids=[self.team.id],
             merchant_ids=[self.plus_merchant.id, self.minus_merchant.id],
         )
-        # активы: кошелёк 40 + трейдер 70+10 + мерч 12 = 132
-        # долги: мерч 30+5 + трейдер 25 = 60
-        # касса 72. Вложения 1500 и 2500.50 показаны и не входят.
+        # активы: кошелёк 40 + трейдер −25 + мерч −12 = 77
+        # долги: трейдер 70+10 + мерч 30+5 = 115
+        # касса −38. Вложения 1500 и 2500.50 показаны и не входят.
         self.assertTrue(data["partner_cash"])
         self.assertEqual(data["assets"]["wallet_total"], "40.00")
-        self.assertEqual([row["username"] for row in data["assets"]["traders"]], ["plus_trader"])
-        self.assertEqual(data["assets"]["traders"][0]["net"], "80.00")
+        self.assertEqual([row["username"] for row in data["assets"]["traders"]], ["minus_trader"])
+        self.assertEqual(data["assets"]["traders"][0]["net"], "25.00")
+        self.assertEqual(data["assets"]["traders"][0]["note"], "trader_owes_us")
         self.assertEqual([row["username"] for row in data["assets"]["receivables"]], ["minus_merchant"])
         self.assertEqual(data["assets"]["receivables"][0]["net"], "12.00")
-        self.assertEqual(data["assets"]["total"], "132.00")
+        self.assertEqual(data["assets"]["total"], "77.00")
         self.assertEqual([row["username"] for row in data["liabilities"]["merchants"]], ["plus_merchant"])
         self.assertEqual(data["liabilities"]["merchants"][0]["net"], "35.00")
-        self.assertEqual([row["username"] for row in data["liabilities"]["traders_owed"]], ["minus_trader"])
-        self.assertEqual(data["liabilities"]["traders_owed"][0]["net"], "25.00")
-        self.assertEqual(data["liabilities"]["total"], "60.00")
-        self.assertEqual(data["cash"], "72.00")
+        self.assertEqual([row["username"] for row in data["liabilities"]["traders_owed"]], ["plus_trader"])
+        self.assertEqual(data["liabilities"]["traders_owed"][0]["net"], "80.00")
+        self.assertEqual(data["liabilities"]["total"], "115.00")
+        self.assertEqual(data["cash"], "-38.00")
         investments = {row["username"]: row for row in data["assets"]["investments"]}
         self.assertEqual(investments["partner55"]["available"], "1500.00")
         self.assertEqual(investments["partner77"]["available"], "2500.50")
@@ -566,7 +567,7 @@ class PartnerCashRegisterSnapshotTest(TestCase):
         investments = {row["username"]: row["available"] for row in data["assets"]["investments"]}
         self.assertEqual(investments, {"partner55": "500.00", "partner77": "500.00"})
         self.assertEqual(data["assets"]["investments_total"], "0.00")
-        self.assertEqual(data["cash"], "72.00")
+        self.assertEqual(data["cash"], "-38.00")
 
     def test_head_cash_formula_stays_unscoped(self, _wallets):
         with patch(

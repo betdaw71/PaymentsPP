@@ -277,7 +277,15 @@ onMounted(() => {
                   v-for="row in data.assets.traders"
                   :key="`tr-${row.username}`"
                 >
-                  <td>{{ row.username }}</td>
+                  <td>
+                    {{ row.username }}
+                    <span
+                      v-if="row.note === 'trader_owes_us'"
+                      class="text-caption text-medium-emphasis"
+                    >
+                      ({{ t('cash_register.receivable') }})
+                    </span>
+                  </td>
                   <td class="text-end">
                     {{ row.net || row.available }}
                   </td>
