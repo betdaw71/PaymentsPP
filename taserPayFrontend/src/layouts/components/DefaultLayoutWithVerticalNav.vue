@@ -14,10 +14,11 @@ import MerchantData from "@/layouts/components/MerchantData.vue"
 const authStore = useAuthStore ()
 
 // @layouts plugin
-import { VerticalNavLayout } from '@layouts'
+import { VerticalNavLayout, useLayouts } from '@layouts'
 import NavBarNotifications from "@/layouts/components/NavBarNotifications.vue"
 
 const { appRouteTransition, isLessThanOverlayNavBreakpoint } = useThemeConfig()
+const { isVerticalNavCollapsed } = useLayouts()
 const { width: windowWidth } = useWindowSize()
 
 let navItemsFiltered = ref([])
@@ -44,6 +45,18 @@ watchEffect(
           id="vertical-nav-toggle-btn"
           class="ms-n3"
           @click="toggleVerticalOverlayNavActive(true)"
+        >
+          <VIcon
+            size="26"
+            icon="tabler-menu-2"
+          />
+        </IconBtn>
+        <IconBtn
+          v-else-if="isVerticalNavCollapsed"
+          id="vertical-nav-expand-btn"
+          class="ms-n3"
+          title="Развернуть меню"
+          @click="isVerticalNavCollapsed = false"
         >
           <VIcon
             size="26"
