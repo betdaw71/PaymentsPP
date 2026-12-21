@@ -697,7 +697,7 @@ def partner_investment_rows() -> list[dict]:
     """Начальные вложения партнёров. Только показ, в кассу не входят."""
     from django.conf import settings
 
-    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:500,partner77:500").strip()
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:1000,partner77:500").strip()
     rows = []
     for part in raw.split(","):
         part = part.strip()
@@ -880,7 +880,7 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "note": (
                 "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом "
                 "− мерчанты с плюсом − трейдеры с плюсом. "
-                "Вложения partner55 и partner77 по 500 показаны отдельно и в кассу не входят."
+                "Вложения partner55 1000 и partner77 500 показаны отдельно и в кассу не входят."
             ),
         },
         "pnl": {

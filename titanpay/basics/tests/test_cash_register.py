@@ -613,14 +613,14 @@ class PartnerCashRegisterSnapshotTest(TestCase):
         self.assertEqual(data["assets"]["receivables_total"], "10.00")
         self.assertEqual(data["liabilities"]["merchants"], [])
 
-    @override_settings(CASH_REGISTER_PARTNER_INVESTMENTS="partner55:500,partner77:500")
-    def test_default_investments_are_five_hundred_and_stay_out_of_cash(self, _wallets):
+    @override_settings(CASH_REGISTER_PARTNER_INVESTMENTS="partner55:1000,partner77:500")
+    def test_default_investments_stay_out_of_cash(self, _wallets):
         data = snapshot(
             team_ids=[self.team.id],
             merchant_ids=[self.plus_merchant.id, self.minus_merchant.id],
         )
         investments = {row["username"]: row["available"] for row in data["assets"]["investments"]}
-        self.assertEqual(investments, {"partner55": "500.00", "partner77": "500.00"})
+        self.assertEqual(investments, {"partner55": "1000.00", "partner77": "500.00"})
         self.assertEqual(data["assets"]["investments_total"], "0.00")
         self.assertEqual(data["cash"], "-38.00")
 
