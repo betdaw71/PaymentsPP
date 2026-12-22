@@ -176,6 +176,50 @@ class PartnerWalletAssetTest(SimpleTestCase):
         fetch_head.assert_not_called()
 
 
+@override_settings(
+    CASH_REGISTER_INCLUDE_TRADER_WALLETS="0",
+    CASH_REGISTER_PARTNER_WALLETS="TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV",
+    CASH_REGISTER_PARTNER_INVESTMENTS="partner55:1000,partner77:500",
+    CASH_REGISTER_PARTNER2_WALLETS="TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP",
+    CASH_REGISTER_PARTNER2_INVESTMENTS="partner12:700,partner34:200",
+)
+class SecondPartnerCashProfileTest(TestCase):
+    def _wallet(self, address):
+        balances = {
+            "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV": Decimal("11.00"),
+            "TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP": Decimal("22.00"),
+        }
+        return balances.get(address, Decimal("0")), address
+
+    def test_smart_admin_keeps_own_wallet_and_investments(self):
+        with patch("basics.cash_register.fetch_platform_wallet_usdt", side_effect=self._wallet):
+            data = snapshot(team_ids=[], merchant_ids=[], partner_username="smart_admin")
+        self.assertEqual(
+            [row["address"] for row in data["assets"]["wallets"]],
+            ["TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV"],
+        )
+        self.assertEqual(data["assets"]["wallet_total"], "11.00")
+        self.assertEqual(
+            [(row["username"], row["available"]) for row in data["assets"]["investments"]],
+            [("partner55", "1000.00"), ("partner77", "500.00")],
+        )
+
+    def test_second_cabinet_reads_own_wallet_and_investments(self):
+        with patch("basics.cash_register.fetch_platform_wallet_usdt", side_effect=self._wallet):
+            data = snapshot(team_ids=[], merchant_ids=[], partner_username="other_partner")
+        self.assertEqual(
+            [row["address"] for row in data["assets"]["wallets"]],
+            ["TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP"],
+        )
+        self.assertEqual(data["assets"]["wallet_total"], "22.00")
+        self.assertEqual(
+            [(row["username"], row["available"]) for row in data["assets"]["investments"]],
+            [("partner12", "700.00"), ("partner34", "200.00")],
+        )
+        self.assertEqual(data["assets"]["investments_total"], "900.00")
+        self.assertNotIn("partner55", data["memo"]["note"])
+
+
 @override_settings(PAYPLAT_TRADER_USERNAME="payplat1")
 @patch("basics.cash_register.fetch_platform_wallet_usdt", return_value=(Decimal("0"), "TEPKpVsAUyrkLx38ueFzSQP1HXGX8XK1Tt"))
 class CashRegisterSnapshotTest(TestCase):

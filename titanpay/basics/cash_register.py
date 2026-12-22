@@ -367,13 +367,10 @@ def iter_cash_wallet_targets(trader_team_ids=None) -> list[tuple[str, str]]:
     return out
 
 
-def partner_wallet_addresses() -> list[str]:
-    from django.conf import settings
-
-    raw = (getattr(settings, "CASH_REGISTER_PARTNER_WALLETS", None) or "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV").strip()
+def _split_addresses(raw: str) -> list[str]:
     out = []
     seen = set()
-    for part in raw.split(","):
+    for part in (raw or "").split(","):
         addr = part.strip()
         if addr and addr not in seen:
             seen.add(addr)
@@ -381,17 +378,70 @@ def partner_wallet_addresses() -> list[str]:
     return out
 
 
-def fetch_cash_wallets_usdt(trader_team_ids=None, *, include_partner_wallets=False) -> tuple[Decimal, list[dict]]:
+def partner_wallet_addresses() -> list[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_WALLETS", None) or "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV").strip()
+    return _split_addresses(raw)
+
+
+def partner2_wallet_addresses() -> list[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER2_WALLETS", None) or "TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP").strip()
+    return _split_addresses(raw)
+
+
+def first_partner_usernames() -> set[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_USERNAMES", None) or "smart,smart_admin").strip()
+    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def partner_cash_is_second(username: str | None) -> bool:
+    """Второй кабинет: не smart/smart_admin. Пустой логин оставляет прежнюю кассу Smart."""
+    name = (username or "").strip().lower()
+    if not name or name in first_partner_usernames():
+        return False
+    from django.conf import settings
+
+    pinned = (getattr(settings, "CASH_REGISTER_PARTNER2_USERNAME", None) or "").strip().lower()
+    if pinned:
+        return name == pinned
+    return True
+
+
+def partner_cash_wallet_addresses(username: str | None = None) -> list[str]:
+    if partner_cash_is_second(username):
+        blocked = set(partner_wallet_addresses())
+        return [addr for addr in partner2_wallet_addresses() if addr not in blocked]
+    return partner_wallet_addresses()
+
+
+def fetch_cash_wallets_usdt(
+    trader_team_ids=None,
+    *,
+    include_partner_wallets=False,
+    partner_wallets=None,
+    exclude_wallets=None,
+) -> tuple[Decimal, list[dict]]:
     """Сумма USDT TRC-20: платформа + кошельки трейдеров (как ты считаешь в TronLink)."""
     import time
 
     rows: list[dict] = []
     total = ZERO
-    targets = iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
+    blocked = {addr for addr in (exclude_wallets or []) if addr}
+    targets = [
+        (address, label)
+        for address, label in iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
+        if address not in blocked
+    ]
     if include_partner_wallets:
         seen = {address for address, _label in targets}
-        for address in partner_wallet_addresses():
-            if address not in seen:
+        addresses = partner_wallet_addresses() if partner_wallets is None else list(partner_wallets)
+        for address in addresses:
+            if address and address not in seen and address not in blocked:
                 seen.add(address)
                 targets.append((address, "partner_wallet"))
     for i, (address, label) in enumerate(targets):
@@ -693,11 +743,14 @@ def _period_pnl(start: datetime, end: datetime, merchant_ids=None, team_ids=None
     }
 
 
-def partner_investment_rows() -> list[dict]:
+def partner_investment_rows(raw: str | None = None) -> list[dict]:
     """Начальные вложения партнёров. Вычитаются из итоговой кассы."""
     from django.conf import settings
 
-    raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:1000,partner77:500").strip()
+    if raw is None:
+        raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:1000,partner77:500").strip()
+    else:
+        raw = (raw or "").strip()
     rows = []
     for part in raw.split(","):
         part = part.strip()
@@ -739,14 +792,16 @@ def _partner_merchant_net(merchant, *, kzt_rate) -> Decimal:
     return net
 
 
-def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
+def partner_snapshot(now=None, team_ids=None, merchant_ids=None, partner_username=None) -> dict:
     """Касса партнёр-админа.
 
     Активы: кошельки пула, плюс трейдеры/провайдеры с отрицательным балансом,
     плюс мерчанты с отрицательным балансом (сумма со знаком плюс).
     Долги: мерчанты с положительным балансом и трейдеры/провайдеры с положительным.
     У мерчанта net = баланс − rolling reserve. Отрицательный net — мерчант нам должен, это актив.
-    Касса = активы − долги − вложения partner55 и partner77.
+    Касса = активы − долги − вложения этого кабинета.
+    smart / smart_admin читают свой кошелёк и свои вложения.
+    Второй кабинет читает TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP и отдельные вложения.
     """
     from basics.models import Trader
     from merchant.models import Merchant
@@ -756,11 +811,19 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     team_ids = list(team_ids or [])
     merchant_ids = list(merchant_ids or [])
 
+    second_cabinet = partner_cash_is_second(partner_username)
     wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(
         trader_team_ids=team_ids,
         include_partner_wallets=True,
+        partner_wallets=partner_cash_wallet_addresses(partner_username),
+        exclude_wallets=partner_wallet_addresses() if second_cabinet else None,
     )
-    investments = partner_investment_rows()
+    if second_cabinet:
+        from django.conf import settings
+
+        investments = partner_investment_rows(getattr(settings, "CASH_REGISTER_PARTNER2_INVESTMENTS", "") or "")
+    else:
+        investments = partner_investment_rows()
 
     trader_asset_rows = []
     trader_debt_rows = []
@@ -891,7 +954,13 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
             "investments_excluded": False,
             "note": (
                 "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом после rolling "
-                "− мерчанты с плюсом − трейдеры с плюсом − вложения partner55 и partner77."
+                "− мерчанты с плюсом − трейдеры с плюсом − вложения"
+                + (
+                    " " + ", ".join(row["username"] for row in investments)
+                    if investments
+                    else ""
+                )
+                + "."
             ),
         },
         "pnl": {
@@ -901,12 +970,17 @@ def partner_snapshot(now=None, team_ids=None, merchant_ids=None) -> dict:
     }
 
 
-def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None) -> dict:
+def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None, partner_username=None) -> dict:
     from basics.models import TeamLead, Trader
     from merchant.models import Agent, Merchant
 
     if team_ids is not None or merchant_ids is not None:
-        return partner_snapshot(now=now, team_ids=team_ids, merchant_ids=merchant_ids)
+        return partner_snapshot(
+            now=now,
+            team_ids=team_ids,
+            merchant_ids=merchant_ids,
+            partner_username=partner_username,
+        )
 
     current, day_start, month_start = moscow_bounds(now)
     prepaid_psp = prepaid_to_psp_names()

@@ -422,10 +422,21 @@ CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
     'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
 )
-# Кошелёк пула Smart: баланс входит в активы кассы партнёр-админа.
+# Кошелёк пула Smart / smart_admin: баланс входит только в кассу этого партнёр-админа.
 CASH_REGISTER_PARTNER_WALLETS = os.getenv(
     'CASH_REGISTER_PARTNER_WALLETS',
     'TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV',
+)
+# Логины первого партнёрского кабинета. Их кошельки и вложения не читает второй кабинет.
+CASH_REGISTER_PARTNER_USERNAMES = os.getenv(
+    'CASH_REGISTER_PARTNER_USERNAMES',
+    'smart,smart_admin',
+)
+# Второй партнёрский кабинет. Пустой логин — любой партнёр-админ кроме первого кабинета.
+CASH_REGISTER_PARTNER2_USERNAME = os.getenv('CASH_REGISTER_PARTNER2_USERNAME', '')
+CASH_REGISTER_PARTNER2_WALLETS = os.getenv(
+    'CASH_REGISTER_PARTNER2_WALLETS',
+    'TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP',
 )
 # Касса партнёр-админа: начальные вложения. Показываются под кошельками и вычитаются из cash.
 # Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
@@ -433,6 +444,8 @@ CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
     'CASH_REGISTER_PARTNER_INVESTMENTS',
     'partner55:1000,partner77:500',
 )
+# Вложения второго кабинета. Пусто — строки partner55/partner77 туда не попадают.
+CASH_REGISTER_PARTNER2_INVESTMENTS = os.getenv('CASH_REGISTER_PARTNER2_INVESTMENTS', '')
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
 # Кому заливаем наперёд → актив. Кто дал депозит нам → пассив (остаток трафика).

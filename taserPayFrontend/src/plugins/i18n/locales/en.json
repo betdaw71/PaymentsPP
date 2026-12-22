@@ -256,7 +256,7 @@
     "memo": "Not in cash",
     "receivable": "owes us",
     "wallet": "Wallet",
-    "partner_hint": "Partner cash = wallets + traders with a negative balance + merchants whose balance minus rolling reserve is negative − merchants with a positive net − traders or providers with a positive balance − partner55 and partner77 investments.",
+    "partner_hint": "Partner cash = wallets + traders with a negative balance + merchants whose balance minus rolling reserve is negative − merchants with a positive net − traders or providers with a positive balance − this cabinet's investments.",
     "investment": "initial investment",
     "not_in_cash": "not in cash",
     "subtracted_from_cash": "subtracted from cash",
