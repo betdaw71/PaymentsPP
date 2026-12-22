@@ -431,7 +431,7 @@ CASH_REGISTER_PARTNER_WALLETS = os.getenv(
 # Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
 CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
     'CASH_REGISTER_PARTNER_INVESTMENTS',
-    'partner55:1000,partner77:500',
+    'partner55:2500,partner77:500',
 )
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
