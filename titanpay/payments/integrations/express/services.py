@@ -439,8 +439,15 @@ def _create_live(
     )
 
 
+def _order_trader(pay_in):
+    order = getattr(pay_in, "order", None)
+    details = getattr(order, "payment_details", None) if order is not None else None
+    group = getattr(details, "group", None) if details is not None else None
+    return getattr(group, "trader", None) if group is not None else None
+
+
 def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, str, str] | None:
-    from payments.psp_payin import requisite_for_payin
+    from payments.psp_payin import is_psp_trader, requisite_for_payin
 
     kind = method.kind
     phone = ""
@@ -449,18 +456,25 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
     owner = ""
     order = pay_in.order
     details = getattr(order, "payment_details", None) if order is not None else None
-    if details is not None:
-        phone = str(details.phone or "")
-        card = str(details.card_number or "")
-        bank = str(details.bank_name or "")
-        group = getattr(details, "group", None)
-        if group is not None:
-            owner = str(group.owner or "")
     req = requisite_for_payin(pay_in) or {}
-    phone = phone or str(req.get("phone") or "")
-    card = card or str(req.get("card_number") or "")
-    bank = bank or str(req.get("bank") or req.get("bank_name") or "")
-    owner = owner or str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
+    # PSP groups keep a stub phone or card. The payer must get the provider requisite.
+    if is_psp_trader(_order_trader(pay_in)):
+        phone = str(req.get("phone") or "")
+        card = str(req.get("card_number") or "")
+        bank = str(req.get("bank") or req.get("bank_name") or "")
+        owner = str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
+    else:
+        if details is not None:
+            phone = str(details.phone or "")
+            card = str(details.card_number or "")
+            bank = str(details.bank_name or "")
+            group = getattr(details, "group", None)
+            if group is not None:
+                owner = str(group.owner or "")
+        phone = phone or str(req.get("phone") or "")
+        card = card or str(req.get("card_number") or "")
+        bank = bank or str(req.get("bank") or req.get("bank_name") or "")
+        owner = owner or str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
     # PiPay ozonsbp often omits bank/owner while phone/card are present.
     if kind in SBP_KINDS:
         bank = bank or (method.payment_system_name or "").strip() or "Bank"

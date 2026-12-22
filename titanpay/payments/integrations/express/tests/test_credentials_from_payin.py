@@ -36,6 +36,78 @@ class ExpressCredentialsFromPayinTest(SimpleTestCase):
         self.assertEqual(owner, "Recipient")
         self.assertEqual(country, "Uzbekistan")
 
+    def _psp_payin(self, *, phone="", card="", owner="Patriot Local KZT PHONEKZT"):
+        trader = SimpleNamespace(user=SimpleNamespace(username="patriot_local_kzt"))
+        group = SimpleNamespace(owner=owner, trader=trader)
+        details = SimpleNamespace(phone=phone, card_number=card, bank_name="", group=group)
+        return SimpleNamespace(order=SimpleNamespace(payment_details=details))
+
+    @patch("payments.psp_payin.is_psp_trader", return_value=True)
+    @patch("payments.psp_payin.requisite_for_payin")
+    def test_psp_phone_comes_from_provider_not_stub(self, req, _psp):
+        req.return_value = {
+            "phone": "+77015550101",
+            "owner": "Provider Recipient",
+            "bank": "Kaspi Bank",
+        }
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_SBP,
+            payment_system_name="PHONEKZT",
+            cross_border_currency="",
+            currency="KZT",
+        )
+        creds, bank, owner, _country = _credentials_from_payin(
+            self._psp_payin(phone="+74600768478"),
+            method,
+        )
+        self.assertEqual(creds, "+77015550101")
+        self.assertEqual(bank, "Kaspi Bank")
+        self.assertEqual(owner, "Provider Recipient")
+
+    @patch("payments.psp_payin.is_psp_trader", return_value=True)
+    @patch("payments.psp_payin.requisite_for_payin")
+    def test_psp_card_comes_from_provider_not_stub(self, req, _psp):
+        req.return_value = {"card_number": "4400123412341234", "owner": "Provider Recipient"}
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_CARD,
+            payment_system_name="C2C",
+            cross_border_currency="",
+            currency="KZT",
+        )
+        creds, _bank, owner, _country = _credentials_from_payin(
+            self._psp_payin(card="4400000000000000", owner="Patriot Local KZT C2C"),
+            method,
+        )
+        self.assertEqual(creds, "4400123412341234")
+        self.assertEqual(owner, "Provider Recipient")
+
+    @patch("payments.psp_payin.is_psp_trader", return_value=True)
+    @patch("payments.psp_payin.requisite_for_payin", return_value=None)
+    def test_psp_without_provider_requisite_does_not_send_stub(self, _req, _psp):
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_SBP,
+            payment_system_name="PHONEKZT",
+            cross_border_currency="",
+            currency="KZT",
+        )
+        self.assertIsNone(_credentials_from_payin(self._psp_payin(phone="+74600768478"), method))
+
+    @patch("payments.psp_payin.is_psp_trader", return_value=False)
+    @patch("payments.psp_payin.requisite_for_payin", return_value=None)
+    def test_human_trader_still_uses_own_requisite(self, _req, _psp):
+        method = SimpleNamespace(
+            kind=ExpressMethod.KIND_SBP,
+            payment_system_name="SBP",
+            cross_border_currency="",
+            currency="RUB",
+        )
+        creds, _bank, owner, _country = _credentials_from_payin(
+            self._psp_payin(phone="+79991234567", owner="Live Trader"),
+            method,
+        )
+        self.assertEqual(creds, "+79991234567")
+        self.assertEqual(owner, "Live Trader")
+
     @patch("payments.psp_payin.requisite_for_payin")
     def test_missing_phone_and_card_returns_none(self, req):
         req.return_value = {"payment_form_url": "https://pay.example/ozon"}
