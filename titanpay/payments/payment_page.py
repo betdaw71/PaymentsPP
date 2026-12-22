@@ -199,6 +199,20 @@ def preview_payload(design: str | None = None) -> dict:
         )
     code = preview_design_code(design)
     if code == DESIGN_PIPAY:
+        from payments.pipay_checkout import checkout_from_result
+
+        checkout = checkout_from_result(
+            {
+                "address": "998901234567",
+                "bankName": "Octobank",
+                "recipient": "IVAN IVANOV",
+                "amount": "1500.00",
+                "method": "m2onuzs",
+            },
+            method="m2onuzs",
+            amount="1500",
+        ) or {}
+        checkout["payment_url"] = "/preview/payment-page/pipay/"
         return {
             "id": "preview",
             "status": "New",
@@ -211,41 +225,7 @@ def preview_payload(design: str | None = None) -> dict:
                 "owner": "IVAN IVANOV",
                 "bank": "Octobank",
             },
-            "pipay_checkout": {
-                "method": "ozon",
-                "kind": "phone",
-                "kicker": "Оплата с Ozon в 1 клик",
-                "button": "Оплатить в один клик",
-                "chip": "click-ozon.svg",
-                "amount": "1500.00",
-                "amount_label": "1 500 ₽",
-                "currency": "RUB",
-                "fields": [
-                    {
-                        "id": "phone",
-                        "label": "Телефон получателя",
-                        "value": "+998 90 123 45 67",
-                        "copy": "998901234567",
-                    },
-                    {
-                        "id": "lastName",
-                        "label": "Фамилия получателя",
-                        "value": "Ivanov",
-                        "copy": "Ivanov",
-                    },
-                    {
-                        "id": "firstName",
-                        "label": "Имя получателя",
-                        "value": "Ivan",
-                        "copy": "Ivan",
-                    },
-                ],
-                "bank": "Octobank",
-                "bank_logo": "click-octobank.svg",
-                "country": "Узбекистан",
-                "recipient": "Ivan Ivanov",
-                "steps": [],
-            },
+            "pipay_checkout": checkout,
         }
     if (design or "").strip().lower() == "gazprom" or code == "gazprom":
         checkout = build_gazprom_checkout(

@@ -69,6 +69,9 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("pipay_checkout", pipay_body)
         self.assertIn("click-ozon.svg", pipay_body)
         self.assertIn("PREVIEW_PAYLOAD", pipay_body)
+        self.assertIn("finance.ozon.ru/m/lk/lk-pay/foreign-by-phone", pipay_body)
+        self.assertIn("ozonbank://web?url=", pipay_body)
+        self.assertIn("phone=998901234567", pipay_body)
 
         psb = self._get("psb")
         self.assertEqual(psb.status_code, 200)

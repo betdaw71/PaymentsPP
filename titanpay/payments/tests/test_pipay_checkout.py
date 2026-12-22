@@ -22,6 +22,13 @@ class PipayCheckoutTests(SimpleTestCase):
             "tbank://Main/Pay/C2C?amount=5000&targetCardNumber=9860140311629939",
         )
         self.assertIn("package=com.idamob.tinkoff.android", links["android_url"])
+        self.assertTrue(any(url.startswith("bank100000000004://Main/") for url in links["ios_urls"]))
+
+    def test_tbank_phone_link_uses_vasl_member(self):
+        links = tbank_links("+992900123456", "1500.50", "НБКО Васл")
+        self.assertIn("PayByMobileNumber?numberPhone=%2B992900123456", links["ios_url"])
+        self.assertIn("amount=1500.50", links["ios_url"])
+        self.assertIn("bankMemberId=10094", links["ios_url"])
 
     def test_checkout_uses_provider_requisites(self):
         ozon = checkout_from_result(
@@ -61,6 +68,34 @@ class PipayCheckoutTests(SimpleTestCase):
         self.assertEqual(card["fields"][1]["value"], "HAVOJON")
         self.assertEqual(card["fields"][2]["value"], "ABDUGANIEVA")
         self.assertIn("targetCardNumber=9860146686070716", card["ios_url"])
+        self.assertTrue(card["ios_url"].startswith("tbank://Main/Pay/C2C?"))
+        self.assertIn("package=com.idamob.tinkoff.android", card["android_url"])
+        self.assertIn("package=ru.tinkoff.mb.payments", "".join(card["android_urls"]))
+
+        ozon_card = checkout_from_result(
+            {
+                "address": "9860146686070716",
+                "bankName": "Uzcard",
+                "recipient": "ABDUGANIEVA HAVOJON",
+                "amount": "5000.00",
+            },
+            method="m2onuzs",
+            amount="5000",
+        )
+        self.assertEqual(ozon_card["kicker"], "Оплата с Ozon в 1 клик")
+        self.assertIn("/foreign-by-card?", ozon_card["browser_url"])
+        self.assertIn("cardNumber=9860146686070716", ozon_card["browser_url"])
+        self.assertNotIn("tbank://", ozon_card["ios_url"])
+
+        vietnam = checkout_from_result(
+            {"address": "9704123456789012", "bankName": "Vietcombank", "amount": "1500"},
+            method="ozonsbp",
+            amount="1500",
+        )
+        self.assertEqual(
+            vietnam["browser_url"],
+            "https://finance.ozon.ru/m/lk/payments/internal-transfers",
+        )
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):
