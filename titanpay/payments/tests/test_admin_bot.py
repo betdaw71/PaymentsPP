@@ -1,8 +1,13 @@
 from decimal import Decimal
 
-from django.test import SimpleTestCase
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
+from rest_framework.exceptions import ValidationError
 
-from payments.admin_bot import parse_command, parse_melbet_prepaid, parse_merchant_withdraw
+from basics.models import Balance
+from merchant.models import Merchant
+from payments.admin_bot import handle_command, parse_command, parse_melbet_prepaid, parse_merchant_withdraw
+from trade.models import Transaction, TransactionType
 
 
 class AdminBotParseTest(SimpleTestCase):
@@ -60,3 +65,45 @@ class AdminBotParseTest(SimpleTestCase):
         cmd = parse_merchant_withdraw("вывод aggrepay 5000")
         self.assertEqual(cmd["op"], "merchant_withdraw")
         self.assertEqual(cmd["amount"], Decimal("5000.00"))
+
+    def test_merchant_debit_phrase(self):
+        cmd = parse_command("списать мерча brabus 730 списание")
+        self.assertEqual(cmd["op"], "delta")
+        self.assertEqual(cmd["kind"], "merchant")
+        self.assertEqual(cmd["username"], "brabus")
+        self.assertEqual(cmd["amount"], Decimal("-730.00"))
+
+
+class AdminBotMerchantNegativeTest(TestCase):
+    def setUp(self):
+        Balance.objects.get_or_create(type=3, defaults={"amount": Decimal("0")})
+        TransactionType.objects.get_or_create(name="Deposit")
+        TransactionType.objects.get_or_create(name="Charge")
+        user = User.objects.create_user(username="brabus", password="x")
+        self.balance = Balance.objects.create(type=0, amount=Decimal("100"))
+        Merchant.objects.create(user=user, balance=self.balance)
+
+    def test_merchant_debit_can_go_negative(self):
+        reply = handle_command(parse_command("списать мерча brabus 730 списание"))
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("-630.00"))
+        self.assertIn("-630", reply)
+
+    def test_merchant_set_can_go_negative(self):
+        reply = handle_command(parse_command("обнови баланс мерча brabus на -730"))
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("-730.00"))
+        self.assertIn("-730", reply)
+
+    def test_regular_transfer_still_blocks_merchant_overdraft(self):
+        chain = Balance.objects.get(type=3)
+        with self.assertRaises(ValidationError):
+            Transaction.create(
+                self.balance,
+                chain,
+                value=Decimal("730"),
+                _transaction_type=TransactionType.objects.get(name="Charge"),
+                _comment="should fail",
+            )
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("100"))

@@ -216,7 +216,7 @@ def _trader_usdt(username: str):
     return t, t.balance_usdt
 
 
-def _move(balance, delta: Decimal, comment: str):
+def _move(balance, delta: Decimal, comment: str, *, allow_negative: bool = False):
     from basics.models import Balance
     from trade.models import Transaction, TransactionType
 
@@ -232,12 +232,14 @@ def _move(balance, delta: Decimal, comment: str):
             _comment=comment,
         )
     else:
+        # Admin merchant debit may take the USDT balance below zero.
         Transaction.create(
             _from=balance,
             _to=chain,
             value=-delta,
             _transaction_type=TransactionType.objects.get(name="Charge"),
             _comment=comment,
+            allow_negative=allow_negative,
         )
 
 
@@ -392,12 +394,13 @@ def handle_command(cmd: dict) -> str:
         obj, bal = _trader_usdt(cmd["username"])
         label = f"провайдер {obj.user.username}"
     before = Decimal(str(bal.amount))
+    allow_negative = cmd["kind"] == "merchant"
     with transaction.atomic():
         if cmd["op"] == "set":
             delta = cmd["amount"] - before
-            _move(bal, delta, f"admin set {label} to {cmd['amount']}")
+            _move(bal, delta, f"admin set {label} to {cmd['amount']}", allow_negative=allow_negative)
         else:
-            _move(bal, cmd["amount"], f"admin {cmd['comment']}"[:256])
+            _move(bal, cmd["amount"], f"admin {cmd['comment']}"[:256], allow_negative=allow_negative)
         bal.refresh_from_db()
     return f"{label}: {before} → {bal.amount} USDT"
 
