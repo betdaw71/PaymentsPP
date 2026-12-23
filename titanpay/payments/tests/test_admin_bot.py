@@ -1,12 +1,21 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import SimpleTestCase, TestCase
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import ValidationError
 
 from basics.models import Balance
 from merchant.models import Merchant
-from payments.admin_bot import handle_command, parse_command, parse_melbet_prepaid, parse_merchant_withdraw
+from payments.admin_bot import (
+    OFFSET_KEY,
+    handle_command,
+    parse_command,
+    parse_melbet_prepaid,
+    parse_merchant_withdraw,
+    poll_admin_bot,
+)
 from trade.models import Transaction, TransactionType
 
 
@@ -107,3 +116,66 @@ class AdminBotMerchantNegativeTest(TestCase):
             )
         self.balance.refresh_from_db()
         self.assertEqual(self.balance.amount, Decimal("100"))
+
+
+@override_settings(ADMIN_ALERT_BOT_TOKEN="token", ADMIN_ALERT_CHAT_ID="42")
+class AdminBotReplyTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        Balance.objects.get_or_create(type=3, defaults={"amount": Decimal("0")})
+        TransactionType.objects.get_or_create(name="Deposit")
+        TransactionType.objects.get_or_create(name="Charge")
+        user = User.objects.create_user(username="brabus", password="x")
+        self.balance = Balance.objects.create(type=0, amount=Decimal("100"))
+        Merchant.objects.create(user=user, balance=self.balance)
+
+    def _updates(self):
+        return {
+            "ok": True,
+            "result": [
+                {
+                    "update_id": 10,
+                    "message": {
+                        "message_id": 77,
+                        "chat": {"id": 42},
+                        "text": "списать мерча brabus 730 списание",
+                    },
+                }
+            ],
+        }
+
+    @patch("payments.admin_bot.requests.post")
+    @patch("payments.admin_bot.requests.get")
+    def test_successful_debit_replies_in_bot(self, get_mock, post_mock):
+        get_mock.return_value.json.return_value = self._updates()
+        post_mock.return_value.json.return_value = {"ok": True}
+
+        handled = poll_admin_bot()
+
+        self.assertEqual(handled, 1)
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("-630.00"))
+        payload = post_mock.call_args.kwargs["json"]
+        self.assertEqual(str(payload["chat_id"]), "42")
+        self.assertEqual(payload["reply_to_message_id"], 77)
+        self.assertTrue(payload["text"].startswith("Готово."))
+        self.assertIn("-630", payload["text"])
+        self.assertEqual(cache.get(OFFSET_KEY), 11)
+
+    @patch("payments.admin_bot.requests.post")
+    @patch("payments.admin_bot.requests.get")
+    def test_failed_reply_is_retried_without_second_debit(self, get_mock, post_mock):
+        get_mock.return_value.json.return_value = self._updates()
+        post_mock.return_value.json.return_value = {"ok": False, "description": "temporary"}
+
+        self.assertEqual(poll_admin_bot(), 0)
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("-630.00"))
+        self.assertIsNone(cache.get(OFFSET_KEY))
+
+        post_mock.return_value.json.return_value = {"ok": True}
+        self.assertEqual(poll_admin_bot(), 1)
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.amount, Decimal("-630.00"))
+        self.assertEqual(cache.get(OFFSET_KEY), 11)
+        self.assertTrue(post_mock.call_args.kwargs["json"]["text"].startswith("Готово."))

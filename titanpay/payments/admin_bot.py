@@ -11,10 +11,11 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from payments.admin_alerts import _bot_token, _chat_id, send_admin_alert
+from payments.admin_alerts import _bot_token, _chat_id
 
 logger = logging.getLogger(__name__)
 OFFSET_KEY = "admin_bot:update_offset"
+PENDING_REPLY_TTL = 60 * 60 * 24 * 7
 
 HELP = (
     "Касса / балансы:\n"
@@ -434,6 +435,52 @@ def _handle_recalc_callback(callback: dict, allowed_chat: str) -> bool:
     return True
 
 
+def _pending_reply_key(update_id: int) -> str:
+    return f"admin_bot:pending_reply:{update_id}"
+
+
+def _success_reply(reply: str) -> str:
+    text = (reply or "").strip()
+    if not text:
+        return "Готово."
+    if text.startswith("Готово.") or text.startswith("ошибка"):
+        return text
+    return f"Готово.\n{text}"
+
+
+def send_admin_bot_reply(text: str, *, chat_id: str, reply_to_message_id=None) -> bool:
+    """Ответ в тот же чат, откуда пришла команда."""
+    token = _bot_token()
+    chat = str(chat_id or "").strip()
+    body = (text or "").strip()
+    if not token or not chat or not body:
+        return False
+    payload = {"chat_id": chat, "text": body}
+    if reply_to_message_id:
+        payload["reply_to_message_id"] = reply_to_message_id
+        payload["allow_sending_without_reply"] = True
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    for attempt in range(3):
+        try:
+            response = requests.post(url, json=payload, timeout=15)
+            data = response.json()
+        except Exception as exc:
+            logger.error("admin bot reply failed attempt=%s: %s", attempt + 1, exc)
+            continue
+        if data.get("ok"):
+            return True
+        logger.error("admin bot reply rejected: %s", data)
+    return False
+
+
+def _deliver_pending_reply(pending: dict) -> bool:
+    return send_admin_bot_reply(
+        pending.get("text") or "",
+        chat_id=str(pending.get("chat_id") or ""),
+        reply_to_message_id=pending.get("reply_to_message_id"),
+    )
+
+
 def poll_admin_bot() -> int:
     token = _bot_token()
     allowed = _chat_id()
@@ -456,22 +503,36 @@ def poll_admin_bot() -> int:
     handled = 0
     last_id = offset
     for upd in payload.get("result") or []:
-        last_id = max(last_id, int(upd.get("update_id", 0)) + 1)
+        update_id = int(upd.get("update_id", 0))
+        pending_key = _pending_reply_key(update_id)
+        pending = cache.get(pending_key)
+        if pending:
+            # Команда уже выполнена: повторяем только ответ, без второго списания.
+            if _deliver_pending_reply(pending):
+                cache.delete(pending_key)
+                last_id = max(last_id, update_id + 1)
+                handled += 1
+                continue
+            logger.error("admin bot reply still pending update=%s", update_id)
+            break
         callback = upd.get("callback_query")
         if callback:
             if _handle_recalc_callback(callback, allowed):
                 handled += 1
+            last_id = max(last_id, update_id + 1)
             continue
         msg = upd.get("message") or {}
         chat = str((msg.get("chat") or {}).get("id") or "")
         if chat != str(allowed):
+            last_id = max(last_id, update_id + 1)
             continue
         text = msg.get("text") or ""
         try:
             cmd = parse_command(text)
             if cmd is None:
+                last_id = max(last_id, update_id + 1)
                 continue
-            reply = handle_command(cmd)
+            reply = _success_reply(handle_command(cmd))
         except (InvalidOperation, ValueError) as exc:
             reply = f"ошибка: {exc}"
         except ValidationError as exc:
@@ -479,8 +540,19 @@ def poll_admin_bot() -> int:
         except Exception:
             logger.exception("admin bot command failed: %s", text)
             reply = "ошибка выполнения"
-        send_admin_alert(reply)
-        handled += 1
+        pending = {
+            "text": reply,
+            "chat_id": chat,
+            "reply_to_message_id": msg.get("message_id"),
+        }
+        cache.set(pending_key, pending, timeout=PENDING_REPLY_TTL)
+        if _deliver_pending_reply(pending):
+            cache.delete(pending_key)
+            last_id = max(last_id, update_id + 1)
+            handled += 1
+            continue
+        logger.error("admin bot reply failed after command update=%s", update_id)
+        break
     if last_id != offset:
         cache.set(OFFSET_KEY, last_id, timeout=60 * 60 * 24 * 30)
     return handled
