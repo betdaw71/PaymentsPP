@@ -427,7 +427,16 @@
       document.getElementById("amount-note").textContent = checkout.amount_label;
       document.getElementById("phone").textContent = checkout.phone_display || "—";
       document.getElementById("owner").textContent = checkout.owner || "—";
-      document.getElementById("btn-pay").href = checkout.open_url;
+      const payBtn = document.getElementById("btn-pay");
+      payBtn.href = checkout.open_url;
+      payBtn.target = "_blank";
+      payBtn.onclick = (event) => {
+        const opened = window.open(checkout.open_url, "gazprom-open");
+        if (opened) {
+          event.preventDefault();
+          opened.focus();
+        }
+      };
       const shortId = PREVIEW ? "preview" : `${PAY_IN_ID.slice(0, 6)}…${PAY_IN_ID.slice(-4)}`;
       document.getElementById("pay-id").textContent = shortId;
       if (data.expires_at) startTimer(data.expires_at);

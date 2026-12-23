@@ -258,6 +258,7 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("gazprom-vasl-step-5.jpg", body)
         self.assertIn("/preview/payment-page/gazprom-open/", body)
         self.assertIn('id="btn-pay" href="#" target="_blank"', body)
+        self.assertIn('window.open(checkout.open_url, "gazprom-open")', body)
         self.assertIn('id="btn-paid"', body)
 
         launch = self._get("gazprom-open")
