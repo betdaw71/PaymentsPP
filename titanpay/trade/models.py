@@ -1845,7 +1845,7 @@ class Transaction(models.Model):
 
     @classmethod
     def create(cls, _from: Balance, _to: Balance, value: Decimal, _transaction_type=None, _linked_in_order=None,
-               _linked_out_order=None, _comment="-"):
+               _linked_out_order=None, _comment="-", *, allow_negative=False):
 
         from_balance = Balance.objects.select_for_update().get(id=_from.id)
         to_balance = Balance.objects.select_for_update().get(id=_to.id)
@@ -1853,7 +1853,12 @@ class Transaction(models.Model):
         # from_balance = Balance.objects.get(id=_from.id)
         # to_balance = Balance.objects.get(id=_to.id)
 
-        if from_balance.type != 3 and from_balance.amount < value and _comment != "Crypto deposit":
+        if (
+            not allow_negative
+            and from_balance.type != 3
+            and from_balance.amount < value
+            and _comment != "Crypto deposit"
+        ):
             from merchant.kzt_settlement import balance_allows_negative_ledger, psp_available_allows_debit
 
             if not balance_allows_negative_ledger(from_balance) and not psp_available_allows_debit(from_balance, value):
