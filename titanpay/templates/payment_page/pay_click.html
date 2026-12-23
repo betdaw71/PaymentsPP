@@ -190,7 +190,7 @@
       });
       app.appendChild(fields);
 
-      if (!mobile && checkout.qr_image) {
+      if (checkout.qr_image) {
         const qr = document.createElement("section");
         qr.className = "card qr";
         const img = document.createElement("img");

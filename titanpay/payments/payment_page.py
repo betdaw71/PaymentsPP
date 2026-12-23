@@ -78,6 +78,9 @@ def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
     phone = "992900123456"
     amount = "500"
     if sender == "uralsib":
+        from payments.uralsib_checkout import URALSIB_WEB_URL, build_uralsib_bank_action
+
+        uralsib = build_uralsib_bank_action(locale="ru")
         checkout = {
             "sender": "uralsib",
             "kind": "phone",
@@ -109,10 +112,11 @@ def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
             "bank_logo": "click-defaultbank.svg",
             "country": "Таджикистан",
             "recipient": "Ivan Ivanov",
-            "ios_url": "bank100000000007://",
-            "android_url": "intent://#Intent;package=ru.bankuralsib.mb.android;end",
-            "urls": ["uralsibonline://", "bank100000000007://"],
-            "qr_image": "",
+            "ios_url": uralsib["urls"][0],
+            "android_url": uralsib["urls"][0],
+            "urls": uralsib["urls"],
+            "qr_image": uralsib["qr_image"],
+            "qr_payload": URALSIB_WEB_URL,
             "payment_url": "https://avapay.cc/preview/payment-page/click-uralsib/",
             "kicker": "Оплата с Уралсиб",
             "button": "Оплатить в Уралсиб",

@@ -52,6 +52,9 @@
       padding: 8px 12px; font-size: 13px; cursor: pointer; white-space: nowrap;
     }
     .bank-btn { background: #0ea5e9; width: 100%; margin-top: 8px; padding: 12px; font-size: 15px; }
+    .pay-qr { margin-top: 16px; text-align: center; }
+    .pay-qr img { max-width: 220px; height: auto; border-radius: 12px; background: #fff; padding: 8px; }
+    .pay-qr p { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
     a.bank-btn { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
     .bank-btn.secondary { background: #334155; }
     .bank-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -117,6 +120,7 @@
           <span class="timer-value" id="timer">—</span>
         </div>
         <div id="details"></div>
+        <div id="pay-qr"></div>
         <div id="bank-guides"></div>
         <div class="bank-actions" id="bank-actions"></div>
         <div class="receipt-box hidden" id="receipt-box">
@@ -188,6 +192,7 @@
         noReqTitle: "Төлем қолжетімсіз", noReqMsg: "Реквизиттер берілмеді. Жаңа төлем сұраңыз.",
         sentErr: "Растау сәтсіз", cancelErr: "Болдырмау қатесі",
         bankSection: "Банк қосымшасы",
+        qrHint: "Уралсиб ашу үшін QR-кодты телефонмен сканерлеңіз",
         receiptLabel: "Төлем чегі",
         receiptHint: "Банк қосымшасынан скриншот немесе PDF жүктеңіз, содан кейін «Төледім» басыңыз.",
         receiptRequired: "Алдымен чек жүктеңіз",
@@ -211,6 +216,7 @@
         noReqTitle: "Платёж недоступен", noReqMsg: "Реквизиты не выданы. Создайте новый платёж.",
         sentErr: "Не удалось подтвердить оплату", cancelErr: "Ошибка отмены",
         bankSection: "Приложение банка",
+        qrHint: "Отсканируйте QR-код телефоном, чтобы открыть Уралсиб",
         receiptLabel: "Чек об оплате",
         receiptHint: "Загрузите скриншот или PDF из банковского приложения, затем нажмите «Я оплатил».",
         receiptRequired: "Сначала прикрепите чек",
@@ -393,6 +399,37 @@
       navigator.clipboard.writeText(text).catch(() => {});
     }
 
+    function isQrImageSrc(v) {
+      return typeof v === "string" && (/^https?:\/\//i.test(v) || /^data:image\//i.test(v));
+    }
+
+    function renderPayQr(data) {
+      const box = document.getElementById("pay-qr");
+      box.innerHTML = "";
+      const src = data.qr_image_url || (data.payment_details && data.payment_details.qr_image_url) || "";
+      if (!data.show_qr || !isQrImageSrc(src)) return;
+      const wrap = document.createElement("div");
+      wrap.className = "pay-qr";
+      const img = document.createElement("img");
+      img.alt = "QR";
+      img.src = src;
+      const caption = document.createElement("p");
+      caption.textContent = t("qrHint");
+      wrap.append(img, caption);
+      box.appendChild(wrap);
+    }
+
+    function openBankUrls(urls) {
+      const queue = (urls || []).filter(Boolean);
+      let i = 0;
+      function next() {
+        if (i >= queue.length || document.hidden) return;
+        window.location.href = queue[i++];
+        if (i < queue.length) setTimeout(next, 800);
+      }
+      next();
+    }
+
     function renderBankActions(data) {
       const box = document.getElementById("bank-actions");
       box.innerHTML = "";
@@ -419,8 +456,9 @@
       actions.forEach((a) => {
         const httpsUrl = a.url || "";
         const androidUrl = a.android_url || "";
-        const useAndroidIntent = isAndroid() && androidUrl;
-        const useNativeLink = !useAndroidIntent && /^https:\/\//i.test(httpsUrl);
+        const cascade = Array.isArray(a.urls) && a.urls.length;
+        const useAndroidIntent = !cascade && isAndroid() && androidUrl;
+        const useNativeLink = !cascade && !useAndroidIntent && /^https:\/\//i.test(httpsUrl);
 
         if (useNativeLink) {
           // iOS Universal Links: must be a real user tap on <a href="https://kaspi.kz/...">.
@@ -439,6 +477,10 @@
           el.addEventListener("click", async () => {
             if (data.clipboard_text) {
               try { await navigator.clipboard.writeText(data.clipboard_text); } catch (_) {}
+            }
+            if (Array.isArray(a.urls) && a.urls.length) {
+              openBankUrls(a.urls);
+              return;
             }
             window.location.href = useAndroidIntent ? androidUrl : httpsUrl;
           });
@@ -542,6 +584,7 @@
       document.getElementById("amount-line").textContent = fmtAmount(data.amount, data.currency);
       document.getElementById("ps-line").textContent = data.payment_system || "";
       document.getElementById("details").innerHTML = renderDetails(data.payment_details);
+      renderPayQr(data);
       renderBankGuides(data);
       renderBankActions(data);
       setupReceiptUi(data);

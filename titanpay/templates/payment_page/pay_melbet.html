@@ -288,6 +288,7 @@
               </button>
             </div>
             <div id="bank-actions"></div>
+            <div id="pay-qr"></div>
           </div>
           <div class="steps" id="details"></div>
           <div class="fx-note" id="fx-note-box"><span class="info-ico">!</span><p id="txt-fx-note"></p></div>
@@ -735,10 +736,56 @@
       if (!text || !navigator.clipboard) return;
       navigator.clipboard.writeText(text).catch(() => {});
     }
+    function renderPayQr(data) {
+      const box = document.getElementById("pay-qr");
+      if (!box) return;
+      box.innerHTML = "";
+      const src = data.qr_image_url || (data.payment_details && data.payment_details.qr_image_url) || "";
+      if (!data.show_qr || !isQrImageSrc(src)) return;
+      const img = document.createElement("img");
+      img.alt = "QR";
+      img.src = src;
+      img.style.cssText = "display:block;max-width:220px;height:auto;margin:12px auto 0;border-radius:12px;background:#fff;padding:8px";
+      const caption = document.createElement("p");
+      caption.textContent = data.locale === "kk"
+        ? "Уралсиб ашу үшін QR-кодты телефонмен сканерлеңіз"
+        : "Отсканируйте QR-код телефоном, чтобы открыть Уралсиб";
+      caption.style.cssText = "margin:8px 0 0;text-align:center;font-size:13px;color:#6b7280";
+      box.append(img, caption);
+    }
+
+    function openBankUrls(urls) {
+      const queue = (urls || []).filter(Boolean);
+      let i = 0;
+      function next() {
+        if (i >= queue.length || document.hidden) return;
+        window.location.href = queue[i++];
+        if (i < queue.length) setTimeout(next, 800);
+      }
+      next();
+    }
+
+    function renderUralsibActions(data) {
+      const box = document.getElementById("bank-actions");
+      box.innerHTML = "";
+      const action = (data.bank_actions || [])[0];
+      if (!action) return;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "kaspi";
+      el.textContent = action.label || "Открыть Уралсиб";
+      el.addEventListener("click", () => openBankUrls(action.urls || [action.android_url, action.url]));
+      box.appendChild(el);
+    }
+
     function renderBankActions(data) {
       const box = document.getElementById("bank-actions");
       box.innerHTML = "";
       const actions = data.bank_actions || [];
+      if (actions.some(a => (a.id || "") === "uralsib")) {
+        renderUralsibActions(data);
+        return;
+      }
       const kaspi = actions.find(a => (a.id || "").toLowerCase().includes("kaspi")) || actions[0];
       const httpsUrl = kaspi && kaspi.url || "";
       const androidUrl = kaspi && kaspi.android_url || "";
@@ -894,6 +941,7 @@
       );
       if (!isElqr && (data.bank_actions || []).length) renderBankActions(data);
       else document.getElementById("bank-actions").innerHTML = "";
+      renderPayQr(data);
       // ELQR: таймер в шапке details — синхронизируем видимый #timer в скрытой карточке; добавим дубль в elqr.
       if (isElqr && data.expires_at) {
         const elqrCard = document.querySelector(".elqr-card");

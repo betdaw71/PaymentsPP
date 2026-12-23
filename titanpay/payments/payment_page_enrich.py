@@ -207,5 +207,14 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
                 page_url=f"{payment_page_public_base()}/{pay_in.id}/",
                 invoice_id=str(pay_in.id),
             )
+        from payments.uralsib_checkout import build_uralsib_bank_action, is_uralsib_payment_system
+
+        ps = getattr(pay_in, "payment_system", None)
+        if is_uralsib_payment_system(getattr(ps, "name", None)):
+            action = build_uralsib_bank_action(locale=locale)
+            data["bank_actions"] = [action]
+            data["qr_image_url"] = action["qr_image"]
+            data["qr_payload"] = action["qr_payload"]
+            data["show_qr"] = True
 
     return data
