@@ -257,11 +257,15 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("Kakharov Mirzo", body)
         self.assertIn("gazprom-vasl-step-5.jpg", body)
         self.assertIn("/preview/payment-page/gazprom-open/", body)
+        self.assertIn('id="btn-pay" href="#" target="_blank"', body)
+        self.assertIn('id="btn-paid"', body)
 
         launch = self._get("gazprom-open")
         self.assertEqual(launch.status_code, 200)
         launch_body = launch.content.decode("utf-8")
         self.assertIn("bank100000000001", launch_body)
+        self.assertIn('id="back-pay"', launch_body)
+        self.assertIn("window.opener", launch_body)
         self.assertIn("ru.gazprombank.android.mobilebank.app", launch_body)
         self.assertIn("gazprom-logo.svg", launch_body)
 
