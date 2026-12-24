@@ -118,6 +118,7 @@ class SberRouting:
         from trade.routing.human_fair import (
             exclude_overloaded_details,
             fair_routing_enabled,
+            max_open_for_group,
             fetch_group_load_stats,
             should_skip_fair_share,
         )
@@ -264,7 +265,10 @@ class SberRouting:
                         sender_name,
                     )
                     if fair_routing_enabled():
-                        available_details = exclude_overloaded_details(available_details)
+                        available_details = exclude_overloaded_details(
+                            available_details,
+                            max_open=max_open_for_group(group),
+                        )
                     from payments.georgian_banks import exclude_georgian_human_details
 
                     available_details, georgian_blocked = exclude_georgian_human_details(

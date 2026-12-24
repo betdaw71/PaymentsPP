@@ -209,7 +209,7 @@ class FairShareFallbackRoutingTest(TestCase):
             required_fields={"card_number": {}},
             usdt_exchange_rate=Decimal("90"),
         )
-        self.team = TraderTeam.objects.create(name="fair-share-team")
+        self.team = TraderTeam.objects.create(name="fair-share-team", max_open_per_detail=2)
         TraderTeamRates.objects.create(team=self.team, payment_system=self.ps, mdr_in=Decimal("5"))
         self.st_new = InOrderStatus.objects.create(name="New")
         self.st_done = InOrderStatus.objects.create(name="Completed")
@@ -326,3 +326,104 @@ class FairShareFallbackRoutingTest(TestCase):
         picked = self._pick([hot, cold])
         self.assertIsNotNone(picked)
         self.assertEqual(picked.id, cold_card.id)
+
+
+@override_settings(
+    HUMAN_ROUTING_FAIR=True,
+    DEAL_MARGIN_FILTER_ENABLED=False,
+)
+class TeamOpenOrderLimitRoutingTest(TestCase):
+    def setUp(self):
+        from basics.models import Language, TraderTeam, TraderTeamRates
+
+        self.rub = Currency.objects.create(name="Ruble", symbol="RUB")
+        Language.objects.create(name="Russian")
+        self.traffic = TrafficType.objects.create(name="Standard")
+        self.ps = PaymentSystem.objects.create(
+            name="C2C",
+            currency=self.rub,
+            required_fields={"card_number": {}},
+            usdt_exchange_rate=Decimal("90"),
+        )
+        self.team = TraderTeam.objects.create(name="open-limit-team")
+        TraderTeamRates.objects.create(team=self.team, payment_system=self.ps, mdr_in=Decimal("5"))
+        self.st_new = InOrderStatus.objects.create(name="New")
+        user = User.objects.create_user(username="open_limit_trader", password="x")
+        self.trader = Trader.objects.create(
+            user=user,
+            team=self.team,
+            currency=self.rub,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("100000")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+        self.group = PaymentDetailsGroup.objects.create(
+            trader=self.trader,
+            currency=self.rub,
+            payment_system=self.ps,
+            status=1,
+            in_active=True,
+            work_type="by_card",
+            owner="limit",
+            limit_per_period=Decimal("1000000"),
+        )
+        self.group.allowed_traffic.add(self.traffic)
+        self.card = PaymentDetails.objects.create(
+            group=self.group,
+            status=1,
+            card_number="4111111111111111",
+            deposit_number="10000000000000000011",
+        )
+        merch_user = User.objects.create_user(username="open_limit_merch", password="x")
+        merchant = Merchant.objects.create(
+            user=merch_user,
+            balance=Balance.objects.create(type=0, amount=Decimal("0")),
+            frozen_balance=Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+        self.solution = MerchantSolution.objects.create(
+            merchant=merchant,
+            payment_system=self.ps,
+            traffic=self.traffic,
+            mdr_in=Decimal("6"),
+        )
+
+    def _open(self, count):
+        for i in range(count):
+            InOrder.objects.create(
+                amount=Decimal("1000") + i,
+                usd_amount=Decimal("2"),
+                payment_details=self.card,
+                status=self.st_new,
+                solution=self.solution,
+                arbitrage_comment="",
+                pic="https://example.com/x",
+                creation_date=timezone.now(),
+            )
+
+    def _pick(self):
+        from trade.utils import choose_trader_in
+
+        detail, _usd, _ps, ok = choose_trader_in(
+            Decimal("1500"),
+            self.ps,
+            self.traffic,
+            [],
+            0,
+        )
+        return detail if ok else None
+
+    def test_default_team_limit_is_four(self):
+        self.assertEqual(self.team.max_open_per_detail, 4)
+        self._open(3)
+        picked = self._pick()
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked.id, self.card.id)
+
+    def test_default_team_limit_blocks_fourth_open_order(self):
+        self._open(4)
+        self.assertIsNone(self._pick())
+
+    def test_team_setting_two_blocks_second_pair(self):
+        self.team.max_open_per_detail = 2
+        self.team.save(update_fields=["max_open_per_detail"])
+        self._open(2)
+        self.assertIsNone(self._pick())

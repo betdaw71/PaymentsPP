@@ -147,6 +147,30 @@ class TraderTeamViewset(viewsets.ModelViewSet):
 
         return Response(status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['POST'], permission_classes=[HeadSupportPermission | DebugPermission], url_path='set_routing')
+    def set_routing(self, request, id=None):
+        team = TraderTeam.objects.get(id=id)
+        support = getattr(self.request.user, "supportmember", None)
+
+        from usermanagement.scope import team_allowed
+
+        if support is not None and not team_allowed(support, team):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'details': 'Not your team!'})
+        if support is None and not self.request.user.is_superuser and not self.request.user.is_staff:
+            return Response(status=status.HTTP_403_FORBIDDEN, data={'details': 'Not your team!'})
+
+        raw = request.data.get("max_open_per_detail", None)
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return Response(status=status.HTTP_400_BAD_REQUEST, data={"max_open_per_detail": "Нужно целое число от 0 до 50"})
+        if value < 0 or value > 50:
+            return Response(status=status.HTTP_400_BAD_REQUEST, data={"max_open_per_detail": "Нужно целое число от 0 до 50"})
+
+        team.max_open_per_detail = value
+        team.save(update_fields=["max_open_per_detail"])
+        return Response(status=status.HTTP_200_OK, data={"max_open_per_detail": team.max_open_per_detail})
+
 
 class TraderViewSet(viewsets.ModelViewSet):
     lookup_field = 'id'

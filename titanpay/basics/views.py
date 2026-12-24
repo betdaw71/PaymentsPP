@@ -57,7 +57,7 @@ def get_trading_team_support(request, *args, **kwargs):
     data = []
     for team in teams:
         fees = TraderTeamRates.objects.filter(team=team)
-        team_data = {'team_id': team.id, 'team_name': team.name, 'senior_trader': [], 'traders': [], 'rate_in': team.rate_in, 'rate_out': team.rate_out, 'fees': TraderTeamRatesSerializer(fees, many=True).data}
+        team_data = {'team_id': team.id, 'team_name': team.name, 'senior_trader': [], 'traders': [], 'rate_in': team.rate_in, 'rate_out': team.rate_out, 'max_open_per_detail': team.max_open_per_detail, 'fees': TraderTeamRatesSerializer(fees, many=True).data}
         traders = Trader.objects.filter(team=team)
 
         for trader in traders:

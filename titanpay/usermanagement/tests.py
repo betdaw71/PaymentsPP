@@ -358,3 +358,21 @@ class PartnerAdminPoolTests(TestCase):
         names = {row["team_name"] for row in listed.json()["data"]}
         self.assertEqual(names, {"Mine team", "Other team"})
         self.assertFalse(self.head.controlled_teams.exists())
+        self.assertEqual({row["max_open_per_detail"] for row in listed.json()["data"]}, {4})
+
+    def test_head_sets_team_open_order_limit(self):
+        saved = self.head_client.post(
+            f"/api/v1/base/trader-team/{self.team.id}/set_routing/",
+            {"max_open_per_detail": 6},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.team.refresh_from_db()
+        self.assertEqual(self.team.max_open_per_detail, 6)
+
+        bad = self.head_client.post(
+            f"/api/v1/base/trader-team/{self.team.id}/set_routing/",
+            {"max_open_per_detail": 80},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400, bad.content)

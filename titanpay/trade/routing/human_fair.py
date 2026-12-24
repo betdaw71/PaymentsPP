@@ -35,13 +35,32 @@ def fair_window_hours() -> int:
     return max(1, min(48, h))
 
 
+def _clamp_max_open(value, default: int = 4) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = default
+    return max(0, min(50, n))
+
+
 def max_open_per_detail() -> int:
     """0 = выключено. Иначе карта с ≥N открытыми (любая сумма) не берётся."""
-    try:
-        n = int(getattr(settings, "HUMAN_ROUTING_MAX_OPEN_PER_DETAIL", 2) or 2)
-    except (TypeError, ValueError):
-        n = 2
-    return max(0, min(50, n))
+    raw = getattr(settings, "HUMAN_ROUTING_MAX_OPEN_PER_DETAIL", 4)
+    if raw in (None, ""):
+        raw = 4
+    return _clamp_max_open(raw, 4)
+
+
+def max_open_for_group(group) -> int:
+    """Лимит команды реквизита. Нет команды — общий дефолт."""
+    trader = getattr(group, "trader", None)
+    team = getattr(trader, "team", None) if trader is not None else None
+    if team is None:
+        return max_open_per_detail()
+    raw = getattr(team, "max_open_per_detail", None)
+    if raw is None:
+        return max_open_per_detail()
+    return _clamp_max_open(raw, 4)
 
 
 def fair_share_lead() -> int:

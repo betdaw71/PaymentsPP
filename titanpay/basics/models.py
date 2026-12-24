@@ -81,6 +81,9 @@ class TraderTeam(models.Model):
     teamlead = models.ForeignKey(to=TeamLead, on_delete=models.SET_NULL, null=True, blank=True, default=None)
     teamlead_percentage = models.DecimalField(default=0, validators=[MinValueValidator(0), MaxValueValidator(100)], max_digits=32, decimal_places=2)
     insurance_deposit = models.DecimalField(default=0, max_digits=32, decimal_places=2)
+    # Сколько открытых заявок может одновременно висеть на одном реквизите команды.
+    # 0 — лимит выключен. Head support задаёт число в разделе команды.
+    max_open_per_detail = models.PositiveSmallIntegerField(default=4)
 
     def set_rates(self, rate_in, rate_out):
         self.rate_in = rate_in

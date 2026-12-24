@@ -96,6 +96,48 @@ const editRates = team => {
   }
   editData.value = teamEditData
 }
+
+const savingTeamId = ref ("")
+
+const saveTeamSettings = async team => {
+  const value = Number (team.max_open_per_detail)
+  if (!Number.isInteger (value) || value < 0 || value > 50) {
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: "0–50",
+    }
+
+    return
+  }
+  savingTeamId.value = team.team_id
+  try {
+    const response = await baseStore.setTraderTeamRoutingById ({ max_open_per_detail: value }, team.team_id)
+    if (response.error) {
+      snackbar.value = {
+        enabled: true,
+        type: "error",
+        message: response.error?.max_open_per_detail || response.error?.details || response.error,
+      }
+
+      return
+    }
+    team.max_open_per_detail = response.data.max_open_per_detail
+    snackbar.value = {
+      enabled: true,
+      type: "success",
+      message: "OK",
+    }
+  } catch (error) {
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: error,
+    }
+  } finally {
+    savingTeamId.value = ""
+  }
+}
 </script>
 
 <template>
@@ -152,6 +194,40 @@ const editRates = team => {
                 v-for="team in teamData"
                 :key="team.team_id"
               >
+                <VCol cols="12">
+                  <VCard :title="$t('team_settings')">
+                    <VCardText>
+                      <VRow align="center">
+                        <VCol
+                          cols="12"
+                          sm="6"
+                          md="4"
+                        >
+                          <VTextField
+                            v-model.number="team.max_open_per_detail"
+                            type="number"
+                            min="0"
+                            max="50"
+                            :label="$t('max_open_per_detail')"
+                            density="compact"
+                          />
+                        </VCol>
+                        <VCol
+                          cols="12"
+                          sm="4"
+                        >
+                          <VBtn
+                            color="primary"
+                            :loading="savingTeamId === team.team_id"
+                            @click="saveTeamSettings(team)"
+                          >
+                            {{ $t('save') }}
+                          </VBtn>
+                        </VCol>
+                      </VRow>
+                    </VCardText>
+                  </VCard>
+                </VCol>
                 <VCol cols="12">
                   <VCard :title="$t('rates')">
                     <VCardText>

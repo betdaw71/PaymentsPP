@@ -452,6 +452,8 @@
   "rate_in": "Курс In",
   "rate_out": "Курс Out",
   "rates": "Комиссии",
+  "team_settings": "Настройки",
+  "max_open_per_detail": "Одновременных заявок на реквизит",
   "rates_edit_dialog": {
     "description": "",
     "payment_systems": "Платежные системы",

@@ -811,10 +811,11 @@ try:
 except (TypeError, ValueError):
     HUMAN_ROUTING_WINDOW_HOURS = 6
 # Карта с ≥N открытыми заявками (любая сумма) не выдаётся. 0 = выкл.
+# Если у команды задан max_open_per_detail, роутинг берёт число команды. Дефолт команды — 4.
 try:
-    HUMAN_ROUTING_MAX_OPEN_PER_DETAIL = int(os.getenv('HUMAN_ROUTING_MAX_OPEN_PER_DETAIL', '2') or '2')
+    HUMAN_ROUTING_MAX_OPEN_PER_DETAIL = int(os.getenv('HUMAN_ROUTING_MAX_OPEN_PER_DETAIL', '4') or '4')
 except (TypeError, ValueError):
-    HUMAN_ROUTING_MAX_OPEN_PER_DETAIL = 2
+    HUMAN_ROUTING_MAX_OPEN_PER_DETAIL = 4
 # Soft-skip трейдера, если выдач за окно ≥ min(peers)+LEAD и есть другой кандидат. 0 = выкл.
 try:
     HUMAN_ROUTING_FAIR_SHARE_LEAD = int(os.getenv('HUMAN_ROUTING_FAIR_SHARE_LEAD', '3') or '3')

@@ -453,6 +453,8 @@
   "rate_in": "Rate In",
   "rate_out": "Rate Out",
   "rates": "Rates",
+  "team_settings": "Settings",
+  "max_open_per_detail": "Simultaneous orders per requisite",
   "rates_edit_dialog": {
     "description": "",
     "payment_systems": "Payment Systems",

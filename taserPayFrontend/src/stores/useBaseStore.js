@@ -798,6 +798,20 @@ export const useBaseStore = defineStore ({
         error: response.data,
       }
     },
+    async setTraderTeamRoutingById (params, id) {
+      const response = await instance.post (`/base/trader-team/${id}/set_routing/`, params)
+      if (response.status === 200) {
+        return {
+          data: response.data,
+          error: null,
+        }
+      }
+
+      return {
+        data: [],
+        error: response.data,
+      }
+    },
     async setTraderTeamRatesById (params, id) {
       const response = await instance.post (`/base/trader-team/${id}/set_rates/`, params)
       if (response.status === 200) {
