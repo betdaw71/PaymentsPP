@@ -10,7 +10,7 @@ BitWire вызывает наши эндпоинты:
 
 Методы по умолчанию: RUB C2C (карта) и SBP (телефон).
 Ставка 8.5%. Другая ставка: BITWIRE_MDR.
-Лимиты pay-in и pay-out: 1000–150000 RUB. Другие лимиты: BITWIRE_MIN и BITWIRE_MAX.
+Лимиты pay-in и pay-out: 100–150000 RUB. Другие лимиты: BITWIRE_MIN и BITWIRE_MAX.
 Выплаты включены, потому что протокол BitWire содержит payout.
 Выключить выплаты: BITWIRE_PAYOUT=0.
 
@@ -50,7 +50,7 @@ MERCHANT_EMAIL = os.environ.get("BITWIRE_EMAIL", f"{MERCHANT_USERNAME}@merchant.
 MDR = Decimal(os.environ.get("BITWIRE_MDR", "8.5") or "8.5")
 PAYOUT_ON = os.environ.get("BITWIRE_PAYOUT", "1").strip().lower() not in {"0", "false", "no", "off"}
 PS_NAMES = ("C2C", "SBP")
-_MIN = Decimal(os.environ.get("BITWIRE_MIN", "1000"))
+_MIN = Decimal(os.environ.get("BITWIRE_MIN", "100"))
 _MAX = Decimal(os.environ.get("BITWIRE_MAX", "150000"))
 LIMITS = {
     "min_limit_in": _MIN,

@@ -49,7 +49,7 @@ class BitwireProtocolTest(TestCase):
             ftd=False,
             status=1,
             mdr_in=Decimal("8.5"),
-            min_limit_in=Decimal("1000"),
+            min_limit_in=Decimal("100"),
             max_limit_in=Decimal("150000"),
         )
         self.config = BitwireIntegrationConfig.objects.create(

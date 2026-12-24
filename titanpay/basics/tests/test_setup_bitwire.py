@@ -52,7 +52,7 @@ class BitwireSetupTest(TestCase):
         self.assertEqual(linked, {("C2C", "RUB"), ("SBP", "RUB")})
         solution = MerchantSolution.objects.get(merchant=user.merchant, payment_system__name="SBP", ftd=False)
         self.assertEqual(solution.mdr_in, Decimal("8.5"))
-        self.assertEqual(solution.min_limit_in, Decimal("1000"))
+        self.assertEqual(solution.min_limit_in, Decimal("100"))
         self.assertEqual(solution.max_limit_out, Decimal("150000"))
 
         again = run(password="OtherPass1")
