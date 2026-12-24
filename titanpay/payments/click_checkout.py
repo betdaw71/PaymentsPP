@@ -17,12 +17,8 @@ def _username(pay_in) -> str:
 
 
 def uses_click_psb_page(pay_in) -> bool:
-    """Живая pay-страница melbet_smart и 1xbet по методу PSB открывает click-шаблон."""
-    if _username(pay_in) not in CLICK_PSB_USERNAMES:
-        return False
-    from payments.psb_payform import uses_psb_transgran_page
-
-    return uses_psb_transgran_page(pay_in)
+    """Живая выдача PSB открывает форму Васл, click-шаблон больше не выбирается."""
+    return False
 
 
 def uses_melbet_smart_click_psb(pay_in) -> bool:

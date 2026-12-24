@@ -38,10 +38,10 @@ def _pay_in(*, username="melbet_smart", ps="PSB"):
 
 
 class MelbetSmartClickPsbTests(SimpleTestCase):
-    def test_melbet_smart_and_1xbet_psb_use_click_page(self):
-        self.assertTrue(uses_click_psb_page(_pay_in()))
-        self.assertTrue(uses_click_psb_page(_pay_in(username="1xbet")))
-        self.assertTrue(uses_melbet_smart_click_psb(_pay_in(username="1xbet")))
+    def test_live_psb_no_longer_uses_click_page(self):
+        self.assertFalse(uses_click_psb_page(_pay_in()))
+        self.assertFalse(uses_click_psb_page(_pay_in(username="1xbet")))
+        self.assertFalse(uses_melbet_smart_click_psb(_pay_in(username="1xbet")))
         self.assertFalse(uses_click_psb_page(_pay_in(username="melbet")))
         self.assertFalse(uses_click_psb_page(_pay_in(username="shop")))
         self.assertFalse(uses_click_psb_page(_pay_in(ps="SBP")))
@@ -68,13 +68,8 @@ class MelbetSmartClickPsbTests(SimpleTestCase):
             "owner": "Ivan Ivanov",
             "bank": "НБКО Васл",
         }
-        checkout = click_psb_checkout_for_payin(_pay_in(), details, "1500")
-        self.assertEqual(checkout["chip"], "click-psb.svg")
-        self.assertEqual(checkout["fields"][0]["copy"], "992901234567")
-        self.assertEqual(
-            click_psb_checkout_for_payin(_pay_in(username="1xbet"), details, "1500")["chip"],
-            "click-psb.svg",
-        )
+        self.assertIsNone(click_psb_checkout_for_payin(_pay_in(), details, "1500"))
+        self.assertIsNone(click_psb_checkout_for_payin(_pay_in(username="1xbet"), details, "1500"))
         self.assertIsNone(click_psb_checkout_for_payin(_pay_in(username="shop"), details, "1500"))
         source = Path(__file__).resolve().parents[1] / "payment_page_enrich.py"
         self.assertIn("click_psb_checkout_for_payin", source.read_text(encoding="utf-8"))
@@ -150,21 +145,36 @@ class ClickPsbPaymentPageRoutingTests(TestCase):
         response = payment_page(self.factory.get(f"/{pay_in.id}/"), pay_in.id)
         return response.content.decode("utf-8")
 
-    def test_1xbet_psb_opens_click_page(self):
-        pay_in = self._payin(self._merchant("1xbet"), self.psb, "1xbet-psb")
-        body = self._page(pay_in)
-        self.assertIn("checkout = data.click_checkout;", body)
-        self.assertIn(str(pay_in.id), body)
+    def _assert_psb_form(self, body):
+        self.assertIn("/assets/index-DeMuMjTB.js", body)
+        self.assertNotIn("checkout = data.click_checkout;", body)
 
-    def test_melbet_smart_psb_still_opens_click_page(self):
+    def test_1xbet_psb_opens_vasl_form(self):
+        pay_in = self._payin(self._merchant("1xbet"), self.psb, "1xbet-psb")
+        self._assert_psb_form(self._page(pay_in))
+
+    def test_melbet_smart_psb_opens_vasl_form(self):
         pay_in = self._payin(self._merchant("melbet_smart"), self.psb, "smart-psb")
-        self.assertIn("checkout = data.click_checkout;", self._page(pay_in))
+        self._assert_psb_form(self._page(pay_in))
+
+    def test_melbet_psb_opens_vasl_form(self):
+        pay_in = self._payin(self._merchant("melbet"), self.psb, "melbet-psb")
+        self._assert_psb_form(self._page(pay_in))
 
     def test_other_merchant_psb_keeps_form_shell(self):
         pay_in = self._payin(self._merchant("shop"), self.psb, "shop-psb")
-        body = self._page(pay_in)
-        self.assertNotIn("checkout = data.click_checkout;", body)
+        self._assert_psb_form(self._page(pay_in))
 
-    def test_1xbet_nspk_does_not_open_click_psb(self):
+    def test_melbet_design_does_not_replace_psb_form(self):
+        merchant = self._merchant("melbet_smart")
+        merchant.payment_page_design = "melbet"
+        merchant.save(update_fields=["payment_page_design"])
+        pay_in = self._payin(merchant, self.psb, "smart-psb-design")
+        self._assert_psb_form(self._page(pay_in))
+
+    def test_1xbet_nspk_does_not_open_psb_form(self):
+        from django.http import Http404
+
         pay_in = self._payin(self._merchant("1xbet"), self.nspk, "1xbet-nspk")
-        self.assertNotIn("checkout = data.click_checkout;", self._page(pay_in))
+        with self.assertRaises(Http404):
+            self._page(pay_in)
