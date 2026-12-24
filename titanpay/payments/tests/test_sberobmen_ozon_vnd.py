@@ -5,7 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from basics.models import (
     Balance,
@@ -222,5 +222,35 @@ class SberObmenOzonVietnamPayinTests(TestCase):
         self.assertEqual(captured.get("method"), "ozonsbp")
         self.assertNotEqual(pay_in.status.name, "Declined")
         session = PipayPayInSession.objects.get(pay_in=pay_in)
+        self.assertEqual(session.method_code, "ozonsbp")
+        self.assertEqual(session.create_response["result"]["address"], "+84901234567")
+
+
+@override_settings(
+    PIPAY_API_TOKEN="shop-token",
+    PIPAY_SECRET="shop-secret",
+    PIPAY_MERCHANT_ID="shop-merchant",
+    PIPAY_TRADER_USERNAME="pipay",
+    PAYMENT_PAGE_URL="avapay.net",
+    DEAL_MARGIN_FILTER_ENABLED="1",
+    DEAL_MARGIN_MIN_PCT="0.2",
+    HUMAN_ROUTING_FAIR="0",
+)
+class SberObmenOzonVietnamShellTest(TransactionTestCase):
+    def setUp(self):
+        SberObmenOzonVietnamPayinTests.setUp(self)
+
+    def test_shell_create_runs_outside_testcase_transaction(self):
+        from basics.shell_test_sberobmen_ozon_vnd import create_payin
+
+        def fake_create(pay_in):
+            body = dict(PIPAY_VND_RESPONSE)
+            body["_method"] = "ozonsbp"
+            return True, body
+
+        with patch("payments.pipay_client.pipay_create_payment", side_effect=fake_create):
+            create_payin(self.merchant)
+
+        session = PipayPayInSession.objects.get(pay_in__merchant=self.merchant)
         self.assertEqual(session.method_code, "ozonsbp")
         self.assertEqual(session.create_response["result"]["address"], "+84901234567")

@@ -15,6 +15,7 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import transaction
 from django.test import RequestFactory
 
 from basics.models import PaymentDetailsGroup
@@ -127,7 +128,15 @@ def create_payin(merchant: Merchant) -> None:
     if not serializer.is_valid():
         print(f"FAIL invalid: {serializer.errors}")
         return
-    pay_in = serializer.save()
+    # Live H2H wraps create in transaction.atomic(). The shell call needs the same,
+    # because InOrder.freeze uses select_for_update.
+    try:
+        with transaction.atomic():
+            pay_in = serializer.save()
+    except Exception as exc:
+        print(f"FAIL create: {exc}")
+        print("RESULT FAIL")
+        return
     pay_in.refresh_from_db()
     details = serializer.data.get("payment_details") or {}
     order = pay_in.order
