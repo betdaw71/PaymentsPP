@@ -12,7 +12,7 @@ Corridors:
   TBank + UZS
   Ozon + TJS (m2ontjs)
   Ozon + UZS (m2onuzs)
-  Ozon + VND (ozonsbp)
+  Ozon + VND (m2ovnd)
 
 Needs PIPAY_API_TOKEN, PIPAY_SECRET, PIPAY_MERCHANT_ID and a prior
 shell_setup_pipay.py APPLY=1 (this script also refreshes commissions).

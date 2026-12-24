@@ -22,7 +22,7 @@ class SberObmenSetupTests(TestCase):
     def test_ozon_geos_match_pipay_catalog(self):
         self.assertEqual(pipay_method_for("Ozon", "TJS"), ("m2ontjs", "ozon"))
         self.assertEqual(pipay_method_for("Ozon", "UZS"), ("m2onuzs", "ozon"))
-        self.assertEqual(pipay_method_for(PS_NAME, GEO), ("ozonsbp", "ozon"))
+        self.assertEqual(pipay_method_for(PS_NAME, GEO), ("m2ovnd", "ozon"))
         self.assertEqual(MDR, Decimal("10"))
         self.assertEqual(BANK_MDR, Decimal("7.5"))
         self.assertEqual(BANK_PS_NAMES, ("PSB", "Uralsib", "Gazprombank"))

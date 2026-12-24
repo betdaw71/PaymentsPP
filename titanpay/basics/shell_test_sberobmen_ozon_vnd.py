@@ -22,7 +22,7 @@ from basics.models import PaymentDetailsGroup
 from merchant.models import Merchant, MerchantGeoMdr, MerchantSolution
 from payments.deal_margin import margin_ok_for_group
 from payments.models import PayInTraceLog, PipayPayInSession
-from payments.pipay_checkout import country_for_requisite
+from payments.pipay_checkout import country_for_requisite, vietnam_requisite
 from payments.pipay_client import pipay_method_for, pipay_trader_username
 from payments.serializers import PayInPaymentCreateSerializer
 
@@ -159,7 +159,11 @@ def create_payin(merchant: Merchant) -> None:
         if not details:
             print(f"shop body: {json.dumps(raw, ensure_ascii=False)[:800]}")
     requisite = details.get("phone") or details.get("card_number") or ""
-    requisite_country = country_for_requisite(requisite, details.get("bank") or "")
+    requisite_country = (
+        "VN"
+        if vietnam_requisite(requisite, details.get("bank") or "")
+        else country_for_requisite(requisite, details.get("bank") or "")
+    )
     print(
         "requisites "
         f"phone={details.get('phone') or ''} "
@@ -181,7 +185,7 @@ def create_payin(merchant: Merchant) -> None:
         pay_in.status.name not in {"Declined", "Failed"}
         and trader == pipay_trader_username()
         and session is not None
-        and session.method_code == "ozonsbp"
+        and session.method_code == "m2ovnd"
         and bool(details.get("phone") or details.get("card_number"))
         and requisite_country == "VN"
     )
