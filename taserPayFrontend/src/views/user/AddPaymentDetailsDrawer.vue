@@ -408,15 +408,15 @@ const updateDetail = (index, data) => {
                   ]"
                 />
               </VCol>
-              <TransgranGroupFields
-                v-if="transgranSchema"
-                v-model="itemData"
-                :schema="transgranSchema"
-              />
               <VaslSenderBanks
                 v-if="vaslSenderBanks.length"
                 v-model="itemData"
                 :banks="vaslSenderBanks"
+              />
+              <TransgranGroupFields
+                v-if="transgranSchema"
+                v-model="itemData"
+                :schema="transgranSchema"
               />
               <VCol cols="12">
                 <AppSelect

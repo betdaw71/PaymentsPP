@@ -735,12 +735,6 @@ const switchSelection = (values, name, key) => {
                     ]"
                   />
                 </VCol>
-                <TransgranGroupFields
-                  v-if="transgranSchema"
-                  v-model="itemData"
-                  :schema="transgranSchema"
-                  readonly
-                />
                 <VaslSenderBanks
                   v-if="vaslSenderBanks.length"
                   v-model="itemData"
@@ -759,6 +753,12 @@ const switchSelection = (values, name, key) => {
                     {{ $t('update_sender_banks') }}
                   </VBtn>
                 </VCol>
+                <TransgranGroupFields
+                  v-if="transgranSchema"
+                  v-model="itemData"
+                  :schema="transgranSchema"
+                  readonly
+                />
                 <VCol cols="12">
                   <AppSelect
                     v-model="itemData.currency"

@@ -191,7 +191,7 @@
     "sbp_enabled": "SBP Включен",
     "transgran": "Трансгран",
     "transgran_geo": "Гео трансграна",
-    "sender_banks": "Банки, откуда приходит заявка",
+    "sender_banks": "Роутинг",
     "sender_banks_hint": "Группа Vasl Bank выдаёт реквизит только на заявки выбранных банков"
   },
   "fields_setup": "Настройка полей",

@@ -192,7 +192,7 @@
     "sbp_enabled": "SBP Enabled",
     "transgran": "Transgran",
     "transgran_geo": "Transgran geo",
-    "sender_banks": "Banks the request comes from",
+    "sender_banks": "Routing",
     "sender_banks_hint": "A Vasl Bank group issues a requisite only for requests from the selected banks"
   },
   "fields_setup": "Fields Setup",
