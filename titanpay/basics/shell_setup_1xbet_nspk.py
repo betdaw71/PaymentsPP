@@ -1,4 +1,4 @@
-"""Кабинет 1xbet и канал nspkmt на типовой интеграции.
+"""Кабинет 1xbet: nspkmt (НСПК QR) и psb (та же форма ПСБ, что у melbet_smart).
 
 1xbet ходит как мерчант по спецификации PSP:
   POST /api/v1/integrations/1xbet/deposit/
@@ -6,7 +6,10 @@
   POST /api/v1/integrations/1xbet/withdrawal/
 Заголовки: x-api-key, x-signature = HMAC-SHA256 hex от сырого тела (для GET тело пустое).
 
-Метод в их запросе: nspkmt, валюта RUB.
+Методы в их запросе, валюта RUB:
+  nspkmt — NSPKQR, MDR 16%, только депозит
+  psb    — PSB трансгран, та же форма Васл с диплинком, MDR 9%
+Пустой method по-прежнему открывает nspkmt.
 Ссылку НСПК выдаёт кабинет Fynzah (basics/shell_setup_fynzah.py). Пока группы нет, депозит вернёт 400.
 
 Запуск:
@@ -30,9 +33,14 @@ from trade.models import Address
 MERCHANT_USERNAME = os.environ.get("XBET_MERCHANT_USERNAME", "1xbet")
 DEFAULT_PASSWORD = os.environ.get("XBET_MERCHANT_PASSWORD", "OneXbet_Merchant_2026!")
 PS_NAME = os.environ.get("XBET_NSPK_PS_NAME", "NSPKQR")
+PSB_NAME = os.environ.get("XBET_PSB_PS_NAME", "PSB")
+PSB_MDR = Decimal(os.environ.get("XBET_PSB_MDR", "9") or "9")
 METHOD_MAP = {
     "nspkmt": {"payment_system": PS_NAME, "currency": "RUB"},
     "nspkmt_rub": {"payment_system": PS_NAME, "currency": "RUB"},
+    "psb": {"payment_system": PSB_NAME, "currency": "RUB"},
+    "psb_rub": {"payment_system": PSB_NAME, "currency": "RUB"},
+    "psb_transgran": {"payment_system": PSB_NAME, "currency": "RUB"},
     "default_rub": {"payment_system": PS_NAME, "currency": "RUB"},
 }
 LIMITS = {
@@ -40,6 +48,12 @@ LIMITS = {
     "max_limit_in": Decimal(os.environ.get("XBET_RUB_MAX_IN", "150000")),
     "min_limit_out": Decimal(os.environ.get("XBET_RUB_MIN_OUT", "100")),
     "max_limit_out": Decimal(os.environ.get("XBET_RUB_MAX_OUT", "150000")),
+}
+PSB_LIMITS = {
+    "min_limit_in": Decimal(os.environ.get("XBET_PSB_MIN_IN", "100")),
+    "max_limit_in": Decimal(os.environ.get("XBET_PSB_MAX_IN", "125000")),
+    "min_limit_out": Decimal(os.environ.get("XBET_PSB_MIN_OUT", "100")),
+    "max_limit_out": Decimal(os.environ.get("XBET_PSB_MAX_OUT", "125000")),
 }
 
 
@@ -58,7 +72,7 @@ def _deposit_address(username: str) -> str:
 @transaction.atomic
 def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
-    print(f"{MERCHANT_USERNAME} — RUB / {PS_NAME} / nspkmt")
+    print(f"{MERCHANT_USERNAME} — nspkmt / {PS_NAME} и psb / {PSB_NAME}")
     print("=" * 60)
 
     language, _ = Language.objects.get_or_create(name="English")
@@ -88,6 +102,15 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
         ps.in_on = True
         ps.save(update_fields=["in_on"])
     print(f"  {'+' if created else '~'} PaymentSystem {PS_NAME}")
+
+    psb = PaymentSystem.objects.filter(name=PSB_NAME, currency=currency).first()
+    if psb is None:
+        print(f"  ! PaymentSystem {PSB_NAME} / RUB is missing. Run shell_setup_mnotka_psb.py first.")
+        return {}
+    if not psb.in_on:
+        psb.in_on = True
+        psb.save(update_fields=["in_on"])
+    print(f"  ~ PaymentSystem {PSB_NAME}")
 
     email = f"{MERCHANT_USERNAME}@merchant.local"
     user, user_created = User.objects.get_or_create(
@@ -140,6 +163,42 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             sol.save(update_fields=["status", "mdr_in", "mdr_out"])
         print(f"  {'+' if sol_created else '~'} MerchantSolution ftd={ftd} mdr_in={sol.mdr_in}")
 
+    merchant.payment_systems.add(psb)
+    for ftd in (False, True):
+        sol, sol_created = MerchantSolution.objects.get_or_create(
+            merchant=merchant,
+            payment_system=psb,
+            ftd=ftd,
+            defaults={
+                "status": 1,
+                "traffic": traffic,
+                "mdr_in": PSB_MDR,
+                "mdr_out": PSB_MDR,
+                "autoclose_arbitrage": False,
+                **PSB_LIMITS,
+            },
+        )
+        if not sol_created:
+            sol.status = 1
+            sol.mdr_in = PSB_MDR
+            sol.mdr_out = PSB_MDR
+            sol.min_limit_in = PSB_LIMITS["min_limit_in"]
+            sol.max_limit_in = PSB_LIMITS["max_limit_in"]
+            sol.min_limit_out = PSB_LIMITS["min_limit_out"]
+            sol.max_limit_out = PSB_LIMITS["max_limit_out"]
+            sol.save(
+                update_fields=[
+                    "status",
+                    "mdr_in",
+                    "mdr_out",
+                    "min_limit_in",
+                    "max_limit_in",
+                    "min_limit_out",
+                    "max_limit_out",
+                ]
+            )
+        print(f"  {'+' if sol_created else '~'} PSB MerchantSolution ftd={ftd} mdr {PSB_MDR}%")
+
     config = MelbetIntegrationConfig.objects.filter(merchant=merchant).first()
     fresh_keys = None
     if config is None:
@@ -168,6 +227,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("  POST /api/v1/integrations/1xbet/deposit/")
     print("  GET  /api/v1/integrations/1xbet/transactions/<transaction_id>/")
     print("  method: nspkmt    currency: RUB")
+    print(f"  method: psb       currency: RUB   MDR {PSB_MDR}%   форма Васл как у melbet_smart")
     print(f"  x-api-key: {config.public_key}")
     if fresh_keys:
         print(f"  secret:    {fresh_keys[1]}")
@@ -175,7 +235,8 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     else:
         print("  secret:    (уже был, повторно не печатается)")
     print("  Подпись: HMAC-SHA256 от сырого JSON, hex, заголовок x-signature.")
-    print(f"  Реквизит: группа {PS_NAME}, в qr_payload ссылка https://qr.nspk.ru/...")
+    print(f"  nspkmt: группа {PS_NAME}, в qr_payload ссылка https://qr.nspk.ru/...")
+    print("  psb:    redirect_url открывает форму ПСБ, телефон Васл и кнопку приложения")
     return {"merchant_id": str(merchant.id), "public_key": config.public_key}
 
 
