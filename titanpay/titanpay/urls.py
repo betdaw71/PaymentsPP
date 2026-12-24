@@ -39,6 +39,7 @@ from payments.payplat_views import PayplatWebhookView
 from payments.grx_views import GrxWebhookView
 from payments.pipay_views import PipayWebhookView
 from payments.fynzah_views import FynzahWebhookView
+from payments.triada_views import TriadaWebhookView
 from payments.payment_page import (
     payment_page,
     payment_page_preview,
@@ -109,6 +110,8 @@ urlpatterns = [
     path('api/v1/webhooks/psp/pipay/', PipayWebhookView.as_view(), name='webhook-pipay'),
     path('api/v1/webhooks/psp/fynzah', FynzahWebhookView.as_view(), name='webhook-fynzah-no-slash'),
     path('api/v1/webhooks/psp/fynzah/', FynzahWebhookView.as_view(), name='webhook-fynzah'),
+    path('api/v1/webhooks/psp/triada', TriadaWebhookView.as_view(), name='webhook-triada-no-slash'),
+    path('api/v1/webhooks/psp/triada/', TriadaWebhookView.as_view(), name='webhook-triada'),
     # Express paths are checked after every other /api/v1/ route, so those handlers stay in place.
     path('api/v1/', include('payments.integrations.express.urls', 'express')),
     path('', include('payments.integrations.bitwire.urls', 'bitwire')),

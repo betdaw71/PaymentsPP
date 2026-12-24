@@ -358,7 +358,7 @@ def create_melbet_withdrawal(
 
 
 def nspk_provider_link(pay_in: PayIn) -> str:
-    """Ссылка оплаты НСПК от Fynzah. Наша hosted-страница для этого метода не используется."""
+    """Ссылка оплаты НСПК от провайдера. Наша hosted-страница для этого метода не используется."""
     ps_name = ""
     if getattr(pay_in, "payment_system", None) is not None:
         ps_name = (pay_in.payment_system.name or "").strip().upper()

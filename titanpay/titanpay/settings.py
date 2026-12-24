@@ -926,6 +926,13 @@ FYNZAH_SECRET = os.getenv('FYNZAH_SECRET', '')
 FYNZAH_MERCHANT_ID = os.getenv('FYNZAH_MERCHANT_ID', '')
 FYNZAH_TRADER_USERNAME = os.getenv('FYNZAH_TRADER_USERNAME', 'fynzah')
 FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
+# Triada supplies NSPK QR (paymentOption SBP_QR) for the 1xbet method nspkmt.
+TRIADA_API_BASE = os.getenv('TRIADA_API_BASE', 'https://api.triada.cloud').rstrip('/')
+TRIADA_API_KEY = os.getenv('TRIADA_API_KEY', '')
+TRIADA_SECRET = os.getenv('TRIADA_SECRET', '')
+TRIADA_NOTIFICATION_TOKEN = os.getenv('TRIADA_NOTIFICATION_TOKEN', '')
+TRIADA_TRADER_USERNAME = os.getenv('TRIADA_TRADER_USERNAME', 'triada')
+TRIADA_PAYMENT_OPTION = os.getenv('TRIADA_PAYMENT_OPTION', 'SBP_QR')
 
 # Melbet KZT ledger: usernames with C2CKZT settlement (prod + melbet_test sandbox)
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')

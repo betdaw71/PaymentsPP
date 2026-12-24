@@ -257,6 +257,22 @@ class PipayPayInSession(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class TriadaPayInSession(models.Model):
+    """Связка PayIn ↔ инвойс Triada (POST /api/merchant/invoices, paymentOption SBP_QR)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="triada_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    notification_token = models.CharField(max_length=128, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class FynzahPayInSession(models.Model):
     """Связка PayIn ↔ платёж Fynzah (Paayzen POST /api/v2/payments, метод nspk)."""
 
