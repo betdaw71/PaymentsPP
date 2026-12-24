@@ -195,7 +195,12 @@ def detail_matches_order_geo(detail, order_geo: str, sender_ps_name: str | None)
     known = {_ps_key(item) for item in transgran_requisite_ps_names()} | {
         _ps_key(item) for item in psb_bank_ps_names()
     }
-    if sender not in known:
+    if sender == "TBANK":
+        group = getattr(detail, "group", None)
+        ps = getattr(group, "payment_system", None) if group is not None else None
+        if _ps_key(getattr(ps, "name", None)) not in {_ps_key(item) for item in psb_bank_ps_names()}:
+            return True
+    elif sender not in known:
         return True
 
     dest = detail_destination_geo(detail)
@@ -215,7 +220,7 @@ def filter_details_for_order_geo(details, order_geo: str, sender_ps_name: str | 
     known = {_ps_key(item) for item in transgran_requisite_ps_names()} | {
         _ps_key(item) for item in psb_bank_ps_names()
     }
-    if _ps_key(sender) not in known:
+    if _ps_key(sender) not in known and _ps_key(sender) != "TBANK":
         return details
     matched_ids = [
         detail.id

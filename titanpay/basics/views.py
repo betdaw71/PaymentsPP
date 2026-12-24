@@ -355,6 +355,13 @@ def get_pdgroup_creation_data(request, *args, **kwargs):
         for ps in payment_systems
         if is_transgran_requisite_ps(ps.name)
     }
+    from trade.routing.vasl_sender import is_vasl_group_ps, vasl_sender_banks
+
+    data["vasl_sender_banks"] = {
+        str(ps.id): vasl_sender_banks()
+        for ps in payment_systems
+        if is_vasl_group_ps(ps.name)
+    }
 
     return Response(status=status.HTTP_200_OK, data=data)
 
