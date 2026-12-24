@@ -1,20 +1,15 @@
-"""Кабинет SberObmen: Ozon → Вьетнам (VND) через PiPay, ставка 10%.
+"""Кабинет SberObmen.
 
-Invoice:
-  payment_system: Ozon
-  currency: RUB
-  cross_border_currency: VND
-Шоп-метод PiPay: ozonsbp.
-
-Ozon у PiPay:
-  m2ontjs — Таджикистан (TJS)
-  m2onuzs — Узбекистан (UZS)
-  ozonsbp — Вьетнам (VND)
+  Ozon + cross_border_currency=VND   10%   PiPay ozonsbp
+  PSB, Uralsib, Gazprombank          7.5%
+  лимиты pay-in от 100 RUB
 
 Сначала должен стоять шоп: shell_setup_pipay.py с APPLY=1.
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_sberobmen.py
   docker compose exec -T -e APPLY=1 app python manage.py shell < titanpay/basics/shell_setup_sberobmen.py
+
+Повторный запуск не меняет пароль и не перевыпускает ключи.
 """
 from __future__ import annotations
 
@@ -29,7 +24,7 @@ from rest_framework.authtoken.models import Token
 
 from basics.models import Balance, Currency, Language, PaymentSystem, TrafficType
 from basics.shell_merchant_solution import ensure_merchant_solution
-from merchant.models import Merchant, MerchantSolution
+from merchant.models import Merchant, MerchantGeoMdr, MerchantSolution
 from payments.models import APIKeys
 from payments.pipay_client import TRADER_MDR, pipay_method_for, pipay_trader_username
 from trade.models import Address
@@ -39,6 +34,8 @@ DEFAULT_PASSWORD = os.environ.get("SBEROBMEN_PASSWORD", "SberObmen_2026!")
 PS_NAME = "Ozon"
 GEO = "VND"
 MDR = Decimal(os.environ.get("SBEROBMEN_MDR", "10") or "10")
+BANK_PS_NAMES = ("PSB", "Uralsib", "Gazprombank")
+BANK_MDR = Decimal(os.environ.get("SBEROBMEN_BANK_MDR", "7.5") or "7.5")
 LIMITS = {
     "min_limit_in": Decimal(os.environ.get("SBEROBMEN_MIN_IN", "100")),
     "max_limit_in": Decimal(os.environ.get("SBEROBMEN_MAX_IN", "150000")),
@@ -106,18 +103,35 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("=" * 60)
     print(f"SberObmen / Ozon / {GEO}  mdr {MDR}%  APPLY={int(apply)}")
     print(f"PiPay method {shop[0] if shop else 'missing'}  shop {shop_mdr}%")
+    print(f"banks {', '.join(BANK_PS_NAMES)}  mdr {BANK_MDR}%  min {LIMITS['min_limit_in']}")
     print("=" * 60)
     if not apply:
         print(f"  merchant {MERCHANT_USERNAME} {PS_NAME} {GEO} {MDR}%")
+        print(f"  merchant {MERCHANT_USERNAME} banks {BANK_MDR}%")
         print("Dry run. Re-run with APPLY=1.")
         return {}
 
     language, _ = Language.objects.get_or_create(name="English")
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+    missing_banks = [
+        name
+        for name in BANK_PS_NAMES
+        if not PaymentSystem.objects.filter(name=name, currency=currency).exists()
+    ]
+    if missing_banks:
+        raise SystemExit("ERROR: нет PaymentSystem " + ", ".join(missing_banks))
 
     with transaction.atomic():
         ps = _ensure_ps(currency)
+        bank_systems = [
+            PaymentSystem.objects.get(name=name, currency=currency) for name in BANK_PS_NAMES
+        ]
+        for bank_ps in bank_systems:
+            if not bank_ps.in_on:
+                bank_ps.in_on = True
+                bank_ps.save(update_fields=["in_on"])
+            print(f"  ~ PaymentSystem {bank_ps.name}")
         trader_name = pipay_trader_username()
         if User.objects.filter(username__iexact=trader_name).exists():
             print(f"  ~ PiPay trader {trader_name} present")
@@ -125,19 +139,19 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             print(f"  ! PiPay trader {trader_name} missing — run shell_setup_pipay.py with APPLY=1")
 
         email = f"{MERCHANT_USERNAME}@merchant.local"
-        user, user_created = User.objects.get_or_create(
-            username=MERCHANT_USERNAME,
-            defaults={"email": email, "first_name": "SberObmen"},
-        )
+        user = User.objects.filter(username__iexact=MERCHANT_USERNAME).first()
+        user_created = user is None
         if user_created:
+            user = User.objects.create(
+                username=MERCHANT_USERNAME,
+                email=email,
+                first_name="SberObmen",
+            )
             user.set_password(password)
             user.save()
             print(f"  + User {MERCHANT_USERNAME}")
         else:
-            if password:
-                user.set_password(password)
-                user.save(update_fields=["password"])
-            print(f"  ~ User {MERCHANT_USERNAME}")
+            print(f"  ~ User {user.username}")
 
         if hasattr(user, "merchant"):
             merchant = user.merchant
@@ -173,7 +187,34 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
         MerchantSolution.objects.filter(merchant=merchant, payment_system=ps, status=1).update(
             mdr_in=MDR,
             mdr_out=MDR,
+            min_limit_in=LIMITS["min_limit_in"],
+            max_limit_in=LIMITS["max_limit_in"],
         )
+        MerchantGeoMdr.objects.update_or_create(
+            merchant=merchant,
+            payment_system=ps,
+            cross_border_currency=GEO,
+            defaults={"mdr_in": MDR},
+        )
+        print(f"  ~ MerchantGeoMdr {PS_NAME} {GEO} {MDR}%")
+        for bank_ps in bank_systems:
+            merchant.payment_systems.add(bank_ps)
+            ensure_merchant_solution(
+                merchant,
+                bank_ps,
+                traffic,
+                overwrite_limits=True,
+                overwrite_mdr=True,
+                limits=LIMITS,
+                mdr_in=BANK_MDR,
+                mdr_out=BANK_MDR,
+            )
+            MerchantSolution.objects.filter(merchant=merchant, payment_system=bank_ps, status=1).update(
+                mdr_in=BANK_MDR,
+                mdr_out=BANK_MDR,
+                min_limit_in=LIMITS["min_limit_in"],
+                max_limit_in=LIMITS["max_limit_in"],
+            )
 
         api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first()
         if api_key is None:
@@ -186,24 +227,31 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("\n" + "=" * 60)
     print("ГОТОВО — SberObmen")
     print("=" * 60)
-    print(f"  login:                 {MERCHANT_USERNAME}")
-    print(f"  password:              {password}")
+    print(f"  login:                 {user.username}")
+    if user_created:
+        print(f"  password:              {password}")
+    else:
+        print("  password:              unchanged")
     print(f"  API token:             {token.key}")
     print(f"  private key:           {api_key.private_key}")
-    print(f"  payment_system:        {PS_NAME}")
+    print(f"  payment_system:        {PS_NAME} + cross_border_currency={GEO}")
+    print(f"  payment_system:        {' | '.join(BANK_PS_NAMES)}")
     print("  currency:              RUB")
-    print(f"  cross_border_currency: {GEO}")
     print(f"  PiPay method:          {(shop or ('ozonsbp', 'ozon'))[0]}")
     print(f"  deferred invoice:      yes (create on page open)")
-    print(f"  MDR:                   {MDR}%")
+    print(f"  MDR Ozon {GEO}:         {MDR}%")
+    print(f"  MDR banks:             {BANK_MDR}%")
     print(f"  limits in              {LIMITS['min_limit_in']}–{LIMITS['max_limit_in']}")
-    print("  POST /api/v1/payments/in/")
+    print("  POST https://api.avapay.net/api/v1/payments/in/h2h/")
+    print("  POST https://api.avapay.net/api/v1/payments/in/invoice/")
     return {
         "merchant_id": str(merchant.id),
         "token": token.key,
         "private_key": str(api_key.private_key),
-        "password": password,
+        "password": password if user_created else "",
         "mdr": str(MDR),
+        "bank_mdr": str(BANK_MDR),
+        "username": user.username,
     }
 
 

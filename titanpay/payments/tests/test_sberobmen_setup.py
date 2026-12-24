@@ -4,8 +4,9 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from basics.shell_setup_sberobmen import GEO, MDR, MERCHANT_USERNAME, PS_NAME, run
-from merchant.models import Merchant, MerchantSolution
+from basics.models import Currency, PaymentSystem
+from basics.shell_setup_sberobmen import BANK_MDR, BANK_PS_NAMES, GEO, MDR, MERCHANT_USERNAME, PS_NAME, run
+from merchant.models import Merchant, MerchantGeoMdr, MerchantSolution
 from payments.pipay_client import pipay_method_for
 
 
@@ -15,9 +16,22 @@ class SberObmenSetupTests(TestCase):
         self.assertEqual(pipay_method_for("Ozon", "UZS"), ("m2onuzs", "ozon"))
         self.assertEqual(pipay_method_for(PS_NAME, GEO), ("ozonsbp", "ozon"))
         self.assertEqual(MDR, Decimal("10"))
+        self.assertEqual(BANK_MDR, Decimal("7.5"))
+        self.assertEqual(BANK_PS_NAMES, ("PSB", "Uralsib", "Gazprombank"))
         self.assertEqual(MERCHANT_USERNAME, "SberObmen")
 
     def test_apply_creates_sberobmen_on_ozon_vietnam(self):
+        rub, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+        for name in BANK_PS_NAMES:
+            PaymentSystem.objects.get_or_create(
+                name=name,
+                currency=rub,
+                defaults={
+                    "usdt_exchange_rate": Decimal("100"),
+                    "in_on": True,
+                    "required_fields": {},
+                },
+            )
         os.environ["APPLY"] = "1"
         try:
             out = run()
@@ -40,8 +54,24 @@ class SberObmenSetupTests(TestCase):
         self.assertTrue(out["private_key"])
         self.assertEqual(out["password"], "SberObmen_2026!")
         self.assertEqual(out["mdr"], "10")
+        self.assertEqual(out["bank_mdr"], "7.5")
         merchant = Merchant.objects.get(user__username="SberObmen")
         self.assertTrue(merchant.deferred_invoice)
+        geo = MerchantGeoMdr.objects.get(
+            merchant=merchant,
+            payment_system__name="Ozon",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(geo.mdr_in, Decimal("10"))
+        for name in BANK_PS_NAMES:
+            bank = MerchantSolution.objects.get(
+                merchant=merchant,
+                payment_system__name=name,
+                ftd=False,
+                status=1,
+            )
+            self.assertEqual(bank.mdr_in, Decimal("7.5"))
+            self.assertEqual(bank.min_limit_in, Decimal("100"))
 
         os.environ["APPLY"] = "1"
         try:
@@ -50,4 +80,4 @@ class SberObmenSetupTests(TestCase):
             os.environ.pop("APPLY", None)
         self.assertEqual(again["token"], out["token"])
         self.assertEqual(again["private_key"], out["private_key"])
-        self.assertEqual(again["password"], "SberObmen_2026!")
+        self.assertEqual(again["password"], "")
