@@ -25,6 +25,12 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
         "blurb": "Ozon one-click.",
     },
     {
+        "code": "pipay-vnd",
+        "badge": "ozon",
+        "title": "Ozon Vietnam",
+        "blurb": "Ozon one-click to Vietnam.",
+    },
+    {
         "code": "psb",
         "title": "PSB dark (mobcom)",
         "blurb": "Тёмная страница ПСБ → мобильная связь TJ.",

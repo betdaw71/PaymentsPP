@@ -202,21 +202,25 @@ def preview_payload(design: str | None = None) -> dict:
             expires_at=expires_at,
         )
     code = preview_design_code(design)
-    if code == DESIGN_PIPAY:
+    if code == DESIGN_PIPAY or raw == "pipay-vnd":
         from payments.pipay_checkout import checkout_from_result
 
+        vietnam = raw == "pipay-vnd"
         checkout = checkout_from_result(
             {
-                "address": "998901234567",
-                "bankName": "Octobank",
-                "recipient": "IVAN IVANOV",
+                "address": "84901234567" if vietnam else "998901234567",
+                "bankName": "Vietcombank" if vietnam else "Octobank",
+                "recipient": "NGUYEN VAN A" if vietnam else "IVAN IVANOV",
                 "amount": "1500.00",
-                "method": "m2onuzs",
+                "method": "ozonsbp" if vietnam else "m2onuzs",
             },
-            method="m2onuzs",
+            method="ozonsbp" if vietnam else "m2onuzs",
             amount="1500",
+            cross_border_currency="VND" if vietnam else "",
         ) or {}
-        checkout["payment_url"] = "/preview/payment-page/pipay/"
+        checkout["payment_url"] = (
+            "/preview/payment-page/pipay-vnd/" if vietnam else "/preview/payment-page/pipay/"
+        )
         return {
             "id": "preview",
             "status": "New",
@@ -225,9 +229,9 @@ def preview_payload(design: str | None = None) -> dict:
             "payment_system": "Ozon",
             "expires_at": expires_at,
             "payment_details": {
-                "phone": "998901234567",
-                "owner": "IVAN IVANOV",
-                "bank": "Octobank",
+                "phone": "84901234567" if vietnam else "998901234567",
+                "owner": "NGUYEN VAN A" if vietnam else "IVAN IVANOV",
+                "bank": "Vietcombank" if vietnam else "Octobank",
             },
             "pipay_checkout": checkout,
         }
@@ -506,6 +510,17 @@ def payment_page_preview(request, design="classic"):
             **_page_config(request),
         }
         response = render(request, "payment_page/pay_click.html", ctx)
+        response["Content-Security-Policy"] = "frame-ancestors *"
+        return response
+
+    if raw == "pipay-vnd":
+        ctx = {
+            "pay_in_id": "preview",
+            "default_locale": "ru",
+            "preview_payload": _preview_payload_for(request, raw),
+            **_page_config(request),
+        }
+        response = render(request, "payment_page/pay_pipay.html", ctx)
         response["Content-Security-Policy"] = "frame-ancestors *"
         return response
 

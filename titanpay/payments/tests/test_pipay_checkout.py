@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from django.test import SimpleTestCase, override_settings
 
 from payments.pipay_checkout import checkout_from_result, our_payment_url, ozon_https, ozon_links, tbank_links
@@ -105,6 +107,18 @@ class PipayCheckoutTests(SimpleTestCase):
         self.assertEqual(vietnam_phone["country"], "Вьетнам")
         self.assertIn("phone=84901234567", vietnam_phone["browser_url"])
         self.assertNotIn("countryId=019c6fc7-e0a6-7a9b-bedb-dc64eb761e14", vietnam_phone["browser_url"])
+        self.assertEqual(vietnam_phone["steps"][2]["title"], "Вьетнам")
+        self.assertEqual(vietnam_phone["steps"][2]["image"], "")
+        self.assertIn("click-ozon-03.png", ozon_card["steps"][2]["image"])
+
+    def test_payment_page_flag_follows_checkout_country(self):
+        template = Path(__file__).resolve().parents[2] / "templates" / "payment_page" / "pay_pipay.html"
+        body = template.read_text(encoding="utf-8")
+        self.assertIn("function flag(country)", body)
+        self.assertIn("flag(checkout.country)", body)
+        self.assertIn('name === "Вьетнам"', body)
+        self.assertIn("#da251d", body)
+        self.assertNotIn("country.innerHTML = flag();", body)
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):

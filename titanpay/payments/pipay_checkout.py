@@ -329,7 +329,24 @@ def _steps(kind: str, bank: str, *, sender: str, country: str) -> list[dict[str,
             ("click-tbank-04.png", way, f"Выберите «{way}»."),
             ("click-tbank-05.png", "Перевести", "Проверьте данные, укажите сумму и нажмите «Перевести»."),
         ]
-    return [{"image": f"/payment-page-assets/{image}", "title": title, "text": text} for image, title, text in rows]
+    # These screenshots were captured on the Uzbekistan and Tajikistan flows.
+    stale_for_vietnam = {
+        "click-ozon-03.png",
+        "click-ozon-04.png",
+        "click-ozon-05.png",
+        "click-ozon-06.png",
+        "click-ozon-07.png",
+        "click-ozon-08.png",
+    }
+    steps = []
+    for image, title, text in rows:
+        hide = country == "VN" and image in stale_for_vietnam
+        steps.append({
+            "image": "" if hide else f"/payment-page-assets/{image}",
+            "title": title,
+            "text": text,
+        })
+    return steps
 
 
 def _qr_image(value: str) -> str:

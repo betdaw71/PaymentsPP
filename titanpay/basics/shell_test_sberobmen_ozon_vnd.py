@@ -22,6 +22,7 @@ from basics.models import PaymentDetailsGroup
 from merchant.models import Merchant, MerchantGeoMdr, MerchantSolution
 from payments.deal_margin import margin_ok_for_group
 from payments.models import PayInTraceLog, PipayPayInSession
+from payments.pipay_checkout import country_for_requisite
 from payments.pipay_client import pipay_method_for, pipay_trader_username
 from payments.serializers import PayInPaymentCreateSerializer
 
@@ -157,6 +158,8 @@ def create_payin(merchant: Merchant) -> None:
         raw = session.create_response if isinstance(session.create_response, dict) else {}
         if not details:
             print(f"shop body: {json.dumps(raw, ensure_ascii=False)[:800]}")
+    requisite = details.get("phone") or details.get("card_number") or ""
+    requisite_country = country_for_requisite(requisite, details.get("bank") or "")
     print(
         "requisites "
         f"phone={details.get('phone') or ''} "
@@ -164,6 +167,7 @@ def create_payin(merchant: Merchant) -> None:
         f"bank={details.get('bank') or ''} "
         f"owner={details.get('owner') or ''}"
     )
+    print(f"requisite country {requisite_country or '(unknown)'}")
     print(f"page {details.get('payment_form_url') or '(no page)'}")
     trace = (
         PayInTraceLog.objects.filter(pay_in=pay_in, note="routing decision")
@@ -179,7 +183,10 @@ def create_payin(merchant: Merchant) -> None:
         and session is not None
         and session.method_code == "ozonsbp"
         and bool(details.get("phone") or details.get("card_number"))
+        and requisite_country == "VN"
     )
+    if requisite and requisite_country != "VN":
+        print("RESULT FAIL requisites are not Vietnam")
     print("RESULT OK" if ok else "RESULT FAIL")
 
 

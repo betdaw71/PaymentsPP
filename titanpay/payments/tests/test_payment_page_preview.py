@@ -1,3 +1,6 @@
+import json
+import re
+
 from django.http import Http404
 from django.test import RequestFactory, SimpleTestCase
 
@@ -72,6 +75,32 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("finance.ozon.ru/m/lk/lk-pay/foreign-by-phone", pipay_body)
         self.assertIn("ozonbank://web?url=", pipay_body)
         self.assertIn("phone=998901234567", pipay_body)
+        self.assertIn("flag(checkout.country)", pipay_body)
+        pipay_payload = json.loads(
+            re.search(
+                r'<script id="preview-payload" type="application/json">(.*?)</script>',
+                pipay_body,
+                re.S,
+            ).group(1)
+        )
+        self.assertEqual(pipay_payload["pipay_checkout"]["country"], "Узбекистан")
+
+        vietnam = self._get("pipay-vnd")
+        self.assertEqual(vietnam.status_code, 200)
+        vietnam_body = vietnam.content.decode("utf-8")
+        self.assertIn("pipay_checkout", vietnam_body)
+        self.assertIn("Vietcombank", vietnam_body)
+        self.assertIn("84901234567", vietnam_body)
+        self.assertIn("flag(checkout.country)", vietnam_body)
+        self.assertIn("#da251d", vietnam_body)
+        vietnam_payload = json.loads(
+            re.search(
+                r'<script id="preview-payload" type="application/json">(.*?)</script>',
+                vietnam_body,
+                re.S,
+            ).group(1)
+        )
+        self.assertEqual(vietnam_payload["pipay_checkout"]["country"], "Вьетнам")
 
         psb = self._get("psb")
         self.assertEqual(psb.status_code, 200)
