@@ -74,6 +74,7 @@ def schedule_payout_callback(pay_out, data) -> int | None:
 def deliver_payin_callback(pay_in, data, *, attempt: int) -> int | None:
     if not pay_in.callback_url:
         return None
+    from payments.integrations.bitwire.callbacks import try_send_bitwire_payin_callback
     from payments.integrations.express.callbacks import try_send_express_payin_callback
     from payments.integrations.melbet.callbacks import try_send_melbet_payin_callback
     from payments.merchant_deal_quote import callback_extra_fields
@@ -86,6 +87,8 @@ def deliver_payin_callback(pay_in, data, *, attempt: int) -> int | None:
     if try_send_melbet_payin_callback(pay_in, status_name=status_name):
         return None
     if try_send_express_payin_callback(pay_in, status_name=status_name):
+        return None
+    if try_send_bitwire_payin_callback(pay_in, status_name=status_name):
         return None
 
     body = dict(data or {})
@@ -125,6 +128,7 @@ def deliver_payin_callback(pay_in, data, *, attempt: int) -> int | None:
 def deliver_payout_callback(pay_out, data, *, attempt: int) -> int | None:
     if not pay_out.callback_url:
         return None
+    from payments.integrations.bitwire.callbacks import try_send_bitwire_payout_callback
     from payments.integrations.melbet.callbacks import try_send_melbet_payout_callback
 
     status_name = None
@@ -133,6 +137,8 @@ def deliver_payout_callback(pay_out, data, *, attempt: int) -> int | None:
     elif isinstance(data, dict):
         status_name = data.get("status")
     if try_send_melbet_payout_callback(pay_out, status_name=status_name):
+        return None
+    if try_send_bitwire_payout_callback(pay_out, status_name=status_name):
         return None
 
     body = dict(data or {})
