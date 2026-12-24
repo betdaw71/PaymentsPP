@@ -579,6 +579,16 @@ def payment_page(request, pay_in_id):
         }
         return render(request, "payment_page/pay_gazprom.html", ctx)
 
+    from payments.click_checkout import uses_melbet_smart_click_psb
+
+    if not query_tpl and uses_melbet_smart_click_psb(pay_in):
+        ctx = {
+            "pay_in_id": str(pay_in_id),
+            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
+            **_page_config(request),
+        }
+        return render(request, "payment_page/pay_click.html", ctx)
+
     if uses_psb_form_shell(pay_in, query_tpl):
         return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 

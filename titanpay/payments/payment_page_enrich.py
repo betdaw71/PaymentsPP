@@ -207,6 +207,15 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
                 page_url=f"{payment_page_public_base()}/{pay_in.id}/",
                 invoice_id=str(pay_in.id),
             )
+        from payments.click_checkout import click_psb_checkout_for_payin
+
+        click = click_psb_checkout_for_payin(
+            pay_in,
+            pd,
+            xfer_amt_text or pay_in.amount,
+        )
+        if click:
+            data["click_checkout"] = click
         from payments.uralsib_checkout import build_uralsib_bank_action, is_uralsib_payment_system
 
         ps = getattr(pay_in, "payment_system", None)
