@@ -362,6 +362,7 @@ class BalanceViewset(viewsets.ModelViewSet):
                 merchant_ids=list(member.controlled_merchants.values_list("id", flat=True)),
                 agent_ids=list(member.controlled_agents.values_list("id", flat=True)),
                 teamlead_ids=list(member.controlled_teamleads.values_list("id", flat=True)),
+                partner_username=request.user.username,
             )
         else:
             data = snapshot()

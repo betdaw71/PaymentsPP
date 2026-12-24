@@ -41,7 +41,7 @@
   <div class="spinner" id="spinner" role="status" aria-label="Подбор приложения"></div>
   <p id="message">Подбор приложения…</p>
   <a class="action hidden" id="open-app" href="#">Открыть приложение банка</a>
-  <a class="secondary" href="{{ back_url }}">Вернуться к оплате</a>
+  <a class="secondary" id="back-pay" href="{{ back_url }}">Вернуться к оплате</a>
   <div class="list hidden" id="links"></div>
 
   <script>
@@ -92,6 +92,14 @@
       if (document.visibilityState === "hidden") {
         spinner.classList.add("hidden");
         message.textContent = "Если приложение не открылось, вернитесь и нажмите кнопку ещё раз.";
+      }
+    });
+
+    document.getElementById("back-pay").addEventListener("click", (event) => {
+      if (window.opener && !window.opener.closed) {
+        event.preventDefault();
+        window.opener.focus();
+        window.close();
       }
     });
 

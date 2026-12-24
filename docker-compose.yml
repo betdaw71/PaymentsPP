@@ -115,6 +115,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./promo:/usr/share/nginx/html:ro
+      - ./promo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - project_network
     labels:
@@ -130,6 +131,18 @@ services:
       - "traefik.http.routers.promo-http.middlewares=promo-redirect@docker"
       - "traefik.http.middlewares.promo-redirect.redirectscheme.scheme=https"
       - "traefik.http.middlewares.promo-redirect.redirectscheme.permanent=true"
+      # Public landing on the cabinet host. Higher priority than the SPA so /promo
+      # never falls through to the platform frontend, login, or cabinet chrome.
+      - "traefik.http.routers.promo-path-cc.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc.entrypoints=websecure"
+      - "traefik.http.routers.promo-path-cc.tls=true"
+      - "traefik.http.routers.promo-path-cc.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.promo-path-cc.priority=170"
+      - "traefik.http.routers.promo-path-cc.service=promo"
+      - "traefik.http.routers.promo-path-cc-http.rule=(Host(`avapay.cc`) || Host(`www.avapay.cc`)) && (Path(`/promo`) || PathPrefix(`/promo/`))"
+      - "traefik.http.routers.promo-path-cc-http.entrypoints=web"
+      - "traefik.http.routers.promo-path-cc-http.priority=170"
+      - "traefik.http.routers.promo-path-cc-http.middlewares=promo-redirect@docker"
 
   db:
     image: postgres:15
@@ -250,6 +263,18 @@ services:
       - "traefik.http.routers.psb-form-cc-http.entrypoints=web"
       - "traefik.http.routers.psb-form-cc-http.priority=160"
       - "traefik.http.routers.psb-form-cc-http.middlewares=pay-redirect@docker"
+      # Public catalog of depersonalized payment-page previews.
+      - "traefik.http.routers.catalog-bid.rule=(Host(`expla1231.bid`) || Host(`www.expla1231.bid`)) && (Path(`/`) || PathPrefix(`/preview/payment-page`) || PathPrefix(`/payment-page-assets`) || PathPrefix(`/paymentRequest/`) || PathPrefix(`/paymentProcessing/`) || PathPrefix(`/paymentConfirmed/`) || PathPrefix(`/paymentCancelled/`) || PathPrefix(`/paymentExpired/`) || PathPrefix(`/paymentBankRedirect/`) || PathPrefix(`/paymentError`) || Path(`/paymentNotFound`) || Path(`/paymentNotFound/`) || Path(`/assets/index-DeMuMjTB.js`) || Path(`/assets/index-B3HOBS7X.css`) || Path(`/fonts/inter-cyrillic.woff2`) || Path(`/fonts/inter-latin.woff2`) || PathPrefix(`/instructions/`) || PathPrefix(`/api/v2/external/payments/payins/forms/`))"
+      - "traefik.http.routers.catalog-bid.entrypoints=websecure"
+      - "traefik.http.routers.catalog-bid.tls=true"
+      - "traefik.http.routers.catalog-bid.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.catalog-bid.tls.domains[0].main=expla1231.bid"
+      - "traefik.http.routers.catalog-bid.tls.domains[0].sans=www.expla1231.bid"
+      - "traefik.http.routers.catalog-bid.service=app"
+      - "traefik.http.routers.catalog-bid-http.rule=(Host(`expla1231.bid`) || Host(`www.expla1231.bid`)) && (Path(`/`) || PathPrefix(`/preview/payment-page`) || PathPrefix(`/payment-page-assets`) || PathPrefix(`/paymentRequest/`) || PathPrefix(`/paymentProcessing/`) || PathPrefix(`/paymentConfirmed/`) || PathPrefix(`/paymentCancelled/`) || PathPrefix(`/paymentExpired/`) || PathPrefix(`/paymentBankRedirect/`) || PathPrefix(`/paymentError`) || Path(`/paymentNotFound`) || Path(`/paymentNotFound/`) || Path(`/assets/index-DeMuMjTB.js`) || Path(`/assets/index-B3HOBS7X.css`) || Path(`/fonts/inter-cyrillic.woff2`) || Path(`/fonts/inter-latin.woff2`) || PathPrefix(`/instructions/`) || PathPrefix(`/api/v2/external/payments/payins/forms/`))"
+      - "traefik.http.routers.catalog-bid-http.entrypoints=web"
+      - "traefik.http.routers.catalog-bid-http.middlewares=pay-redirect@docker"
+      - "traefik.http.routers.catalog-bid-http.service=app"
       - "traefik.http.routers.pay.rule=Host(`pay.avapay.net`) || Host(`payment.avapay.net`) || Host(`payments.avapay.net`)"
       - "traefik.http.routers.pay.entrypoints=websecure"
       - "traefik.http.routers.pay.tls.certresolver=letsencrypt"

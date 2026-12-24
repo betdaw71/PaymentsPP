@@ -91,14 +91,15 @@ def _resolve_solution(merchant, payment_system, *, amount=None, ftd=None):
     return qs.order_by("ftd", "id").first()
 
 
-def _trader_mdr_in(trader, payment_system) -> Decimal | None:
-    from basics.models import TraderTeamRates
+def _trader_mdr_in(trader, payment_system, group_payment_system=None) -> Decimal | None:
+    from trade.utils import payin_team_rate_or_none
 
     if trader is None or getattr(trader, "team_id", None) is None or payment_system is None:
         return None
-    row = TraderTeamRates.objects.filter(
-        team_id=trader.team_id, payment_system=payment_system
-    ).first()
+    team = getattr(trader, "team", None)
+    if team is None:
+        return None
+    row = payin_team_rate_or_none(team, payment_system, group_payment_system)
     if row is None:
         return None
     return _d(row.mdr_in)
@@ -126,6 +127,8 @@ def quote_deal_margin(
     merchant=None,
     solution=None,
     ftd=None,
+    group_payment_system=None,
+    cross_border_currency="",
 ) -> DealMarginQuote | None:
     """Оценка маржи до выдачи. None = не можем посчитать → не блокируем."""
     from merchant.tiered_mdr import effective_mdr_in
@@ -139,7 +142,7 @@ def quote_deal_margin(
         return None
     merchant = merchant or getattr(solution, "merchant", None)
 
-    trader_mdr = _trader_mdr_in(trader, payment_system)
+    trader_mdr = _trader_mdr_in(trader, payment_system, group_payment_system)
     if trader_mdr is None:
         return None
 
@@ -151,7 +154,7 @@ def quote_deal_margin(
         merchant=merchant,
         solution=solution,
     )
-    merchant_mdr = _d(effective_mdr_in(solution, amount))
+    merchant_mdr = _d(effective_mdr_in(solution, amount, cross_border_currency=cross_border_currency))
     merchant_usd = _money(fx.merchant_usd)
     psp_usd = _money(fx.psp_usd)
     if merchant_usd <= 0:
@@ -215,6 +218,8 @@ def trader_margin_ok_for_payin(
     merchant=None,
     solution=None,
     ftd=None,
+    group_payment_system=None,
+    cross_border_currency="",
 ) -> tuple[bool, DealMarginQuote | None]:
     """True = можно выдавать. Фильтр выключен / нет данных → True."""
     if not deal_margin_filter_enabled():
@@ -228,6 +233,8 @@ def trader_margin_ok_for_payin(
         merchant=merchant,
         solution=solution,
         ftd=ftd,
+        group_payment_system=group_payment_system,
+        cross_border_currency=cross_border_currency,
     )
     if quote is None:
         return True, None
@@ -256,7 +263,9 @@ def trader_margin_ok_for_payin(
     return True, quote
 
 
-def margin_ok_for_group(group, *, amount, payment_system, merchant=None, ftd=None) -> tuple[bool, str | None]:
+def margin_ok_for_group(
+    group, *, amount, payment_system, merchant=None, ftd=None, cross_border_currency=""
+) -> tuple[bool, str | None]:
     trader = getattr(group, "trader", None)
     ok, quote = trader_margin_ok_for_payin(
         amount=amount,
@@ -264,6 +273,8 @@ def margin_ok_for_group(group, *, amount, payment_system, merchant=None, ftd=Non
         trader=trader,
         merchant=merchant,
         ftd=ftd,
+        group_payment_system=getattr(group, "payment_system", None),
+        cross_border_currency=cross_border_currency,
     )
     if ok:
         return True, None

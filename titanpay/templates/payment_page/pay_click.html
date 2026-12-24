@@ -62,7 +62,7 @@
       display: flex; align-items: center; justify-content: center; gap: 10px;
     }
     .open { background: #fff; color: #17161d; }
-    .open img { width: 22px; height: 22px; background: #fff; border-radius: 6px; }
+    .open img { width: 22px; height: 22px; background: transparent; border-radius: 6px; object-fit: contain; }
     .paid { background: #2a2433; color: #f4f1ea; margin-top: 8px; }
     .qr { text-align: center; padding: 18px 16px 16px; }
     .qr img { width: 180px; height: 180px; background: #fff; border-radius: 16px; padding: 8px; }
@@ -84,8 +84,6 @@
       if (!el) return null;
       try { return JSON.parse(el.textContent); } catch (e) { return null; }
     })();
-    const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent || "") || /[?&]phone=1/.test(location.search);
-
     function headers() {
       const h = { Accept: "application/json", "Content-Type": "application/json" };
       if (CLIENT_GATE) h.GATE = CLIENT_GATE;
@@ -190,7 +188,7 @@
       });
       app.appendChild(fields);
 
-      if (!mobile && checkout.qr_image) {
+      if (checkout.qr_image) {
         const qr = document.createElement("section");
         qr.className = "card qr";
         const img = document.createElement("img");
@@ -226,18 +224,16 @@
       timer.className = "timer";
       timer.innerHTML = `<span>Время на оплату:<strong id="left">--:--</strong></span><span class="ring" id="ring"></span>`;
       pay.appendChild(timer);
-      if (mobile) {
-        const open = document.createElement("button");
-        open.type = "button";
-        open.className = "open";
-        const chip = document.createElement("img");
-        chip.alt = "";
-        chip.src = `/payment-page-assets/${checkout.chip}`;
-        open.appendChild(chip);
-        open.append(document.createTextNode(checkout.button || "Оплатить в один клик"));
-        open.addEventListener("click", openBank);
-        pay.appendChild(open);
-      }
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "open";
+      const chip = document.createElement("img");
+      chip.alt = checkout.sender === "psb" ? "ПСБ" : "";
+      chip.src = `/payment-page-assets/${checkout.chip}`;
+      open.appendChild(chip);
+      open.append(document.createTextNode(checkout.button || "Оплатить в один клик"));
+      open.addEventListener("click", openBank);
+      pay.appendChild(open);
       const paid = document.createElement("button");
       paid.type = "button";
       paid.className = "paid";

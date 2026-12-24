@@ -112,3 +112,13 @@ def _run_update_all():
     except Exception as e:
         logging.error("admin bot poll failed: %s", e)
 
+    logging.debug("merchant callback retries")
+    try:
+        from payments.merchant_callback import retry_due_merchant_callbacks
+
+        retried = retry_due_merchant_callbacks()
+        if retried:
+            logging.info("merchant callback retries: %s", retried)
+    except Exception as e:
+        logging.error("merchant callback retries failed: %s", e)
+

@@ -1394,7 +1394,11 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
             continue
         if ps is not None:
             margin_ok, _skip = margin_ok_for_group(
-                group, amount=amount, payment_system=ps, merchant=merchant
+                group,
+                amount=amount,
+                payment_system=ps,
+                merchant=merchant,
+                cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
             )
             if not margin_ok:
                 continue
@@ -1631,12 +1635,21 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
         if is_melbet_kgs_test_trader_username(uname) and not kgs_test:
             skipped.append({"trader": uname, "skip": "melbet_kgs_test_other_merchant"})
             continue
+        from payments.moonx_test_requisites import moonx_test_detail_allowed
+
+        if not moonx_test_detail_allowed(uname, merchant, ps):
+            skipped.append({"trader": uname, "skip": "moonx_test_other_merchant"})
+            continue
         spacing_skip = group_skip_reason_for_deal_spacing(group, amount)
         if spacing_skip:
             skipped.append({"trader": uname, "skip": spacing_skip})
             continue
         margin_ok, margin_skip = margin_ok_for_group(
-            group, amount=amount, payment_system=ps, merchant=merchant
+            group,
+            amount=amount,
+            payment_system=ps,
+            merchant=merchant,
+            cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
         )
         if not margin_ok:
             skipped.append({"trader": uname, "skip": margin_skip or "margin_low"})

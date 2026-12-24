@@ -247,7 +247,14 @@ def pipay_requisite_for_payin(pay_in: Any) -> dict | None:
     if session is None:
         return None
     req = pipay_map_requisite(session.create_response or {})
-    return req if requisite_payload_has_fields(req) else None
+    if not requisite_payload_has_fields(req):
+        return None
+    from payments.pipay_checkout import our_payment_url
+
+    # Merchant, Melbet and the trader cabinet get our page. The shop URL stays in the session.
+    req = dict(req)
+    req["payment_form_url"] = our_payment_url(pay_in)
+    return req
 
 
 def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:

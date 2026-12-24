@@ -104,7 +104,7 @@ from decimal import Decimal
 import uuid
 
 
-def check_pd_data(data, *, require_deposit=False, require_qr_or_phone=False, require_bank=False):
+def check_pd_data(data, *, require_deposit=False, require_qr_or_phone=False, require_bank=False, ps_name=""):
     if data.get('phone') == '':
         data['phone'] = None
     if data.get('card_number') == '':
@@ -113,6 +113,10 @@ def check_pd_data(data, *, require_deposit=False, require_qr_or_phone=False, req
         data['qr_payload'] = None
     if data.get('bank_name') == '':
         data['bank_name'] = None
+    if data.get('transgran') == '':
+        data['transgran'] = False
+    if data.get('transgran_geo') == '':
+        data['transgran_geo'] = ''
     if data.get('sberpay_enabled') == '':
         data['sberpay_enabled'] = False
     if data.get('sbp_enabled') == '':
@@ -131,6 +135,10 @@ def check_pd_data(data, *, require_deposit=False, require_qr_or_phone=False, req
         bank = (data.get('bank_name') or '').strip() if isinstance(data.get('bank_name'), str) else data.get('bank_name')
         if not bank:
             raise ValidationError({'bank_name': ['Укажите банк получателя.']})
+
+    from trade.routing.transgran_requisite import apply_transgran_fields
+
+    apply_transgran_fields(data, ps_name)
 
     deposit = data.get('deposit_number')
     if deposit in (None, ''):

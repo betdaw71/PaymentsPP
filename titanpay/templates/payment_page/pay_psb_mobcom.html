@@ -419,7 +419,7 @@
       amountRaw = String(data.amount ?? "");
       phoneRaw = pd.phone || (checkout && checkout.phone) || "";
 
-      const brand = (data.appearance && data.appearance.brand) || BRAND || "AvaPay";
+      const brand = (data.appearance && data.appearance.brand) || BRAND || "Оплата";
       const brandEl = document.getElementById("brand-line");
       if (/1win/i.test(brand)) {
         brandEl.innerHTML = `<span class="one">1</span>win`;

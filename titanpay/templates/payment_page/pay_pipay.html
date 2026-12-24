@@ -147,10 +147,14 @@
 
     function openBank() {
       if (!checkout) return;
-      const url = /android/i.test(navigator.userAgent) ? checkout.android_url : checkout.ios_url;
+      const android = /android/i.test(navigator.userAgent);
+      const listed = android ? checkout.android_urls : checkout.ios_urls;
+      const urls = (listed && listed.length)
+        ? listed
+        : [android ? checkout.android_url : checkout.ios_url, checkout.browser_url].filter(Boolean);
       const field = (checkout.fields || [])[0];
       copy(field && field.copy);
-      if (url) window.location.href = url;
+      if (urls[0]) window.location.href = urls[0];
     }
 
     function renderGuide() {

@@ -74,12 +74,17 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
         "title": "Click Уралсиб",
         "blurb": "1wpay-style click с диплинком Уралсиб.",
     },
+    {
+        "code": "alfa",
+        "title": "Альфа-Банк → Vasl",
+        "blurb": "Трансгран из Альфа-Банка: QR, реквизиты и диплинки в приложение.",
+    },
 )
 
 PREVIEW_CODES = frozenset(item["code"] for item in PREVIEW_PAGES)
 
 # Коды, которые также являются merchant design themes.
-DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "gazprom", "auto"})
+DESIGN_PREVIEW_CODES = frozenset({"classic", "melbet", "pipay", "psb", "gazprom", "alfa", "auto"})
 
 PSB_FORM_PREVIEW_BY_CODE = {
     "psb-form": (PSB_FORM_PREVIEW_UUID, "in:psbpay"),
@@ -92,5 +97,34 @@ PSB_FORM_PREVIEW_BY_UUID = {
 }
 
 
+PUBLIC_CATALOG_HOSTS = frozenset({"expla1231.bid", "www.expla1231.bid"})
+
+# Публичный каталог без названий площадки и мерчантов.
+PUBLIC_PREVIEW_PAGES: tuple[dict[str, str], ...] = (
+    {"code": "classic", "badge": "classic", "title": "Классическая оплата", "blurb": "Карта или перевод по реквизитам."},
+    {"code": "melbet", "badge": "invoice", "title": "Пополнение счёта", "blurb": "Сумма, срок и реквизиты для оплаты."},
+    {"code": "pipay", "badge": "ozon", "title": "Ozon", "blurb": "Оплата в один клик."},
+    {"code": "psb", "badge": "psb", "title": "ПСБ", "blurb": "Перевод через ПСБ на мобильную связь."},
+    {"code": "psb-form", "badge": "psb-form", "title": "ПСБ → Васл", "blurb": "Форма перевода в банк получателя."},
+    {"code": "psb-form-gazprom", "badge": "gazprom-form", "title": "Газпромбанк → Васл", "blurb": "Форма перевода из Газпромбанка."},
+    {"code": "gazprom", "badge": "gazprom", "title": "Газпромбанк", "blurb": "Реквизиты, инструкция и открытие приложения."},
+    {"code": "gazprom-open", "badge": "gazprom-open", "title": "Газпромбанк · приложение", "blurb": "Промежуточная страница открытия приложения."},
+    {"code": "psb-launch", "badge": "psb-launch", "title": "ПСБ · приложение", "blurb": "Промежуточная страница открытия приложения ПСБ."},
+    {"code": "kaspi", "badge": "kaspi", "title": "Kaspi", "blurb": "Промежуточная страница перевода Kaspi."},
+    {"code": "click-psb", "badge": "click-psb", "title": "Click ПСБ", "blurb": "Оплата с переходом в приложение ПСБ."},
+    {"code": "click-uralsib", "badge": "click-uralsib", "title": "Click Уралсиб", "blurb": "Оплата с переходом в приложение Уралсиба."},
+    {"code": "alfa", "badge": "alfa", "title": "Альфа-Банк → Vasl", "blurb": "QR, реквизиты и переход в приложение."},
+)
+
+
 def preview_pages() -> list[dict[str, str]]:
     return [dict(item) for item in PREVIEW_PAGES]
+
+
+def public_preview_pages() -> list[dict[str, str]]:
+    return [dict(item) for item in PUBLIC_PREVIEW_PAGES]
+
+
+def is_public_catalog_host(request) -> bool:
+    host = (request.get_host() or "").split(":")[0].strip().lower()
+    return host in PUBLIC_CATALOG_HOSTS

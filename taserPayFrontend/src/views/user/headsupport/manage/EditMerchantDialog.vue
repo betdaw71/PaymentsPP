@@ -5,7 +5,6 @@ import { useBaseStore } from "@/stores/useBaseStore"
 import { requiredValidator } from "@validators"
 import { paymentSystemLabel } from "@core/utils/formatters"
 import { useMerchantStore } from "@/stores/useMerchantStore"
-import PaymentPageDesignSelect from "@/components/PaymentPageDesignSelect.vue"
 
 const props = defineProps ({
   data: {
@@ -22,14 +21,6 @@ const props = defineProps ({
   isDialogVisible: {
     type: Boolean,
     required: true,
-  },
-  previewBase: {
-    type: String,
-    default: '',
-  },
-  fallbackDesign: {
-    type: String,
-    default: 'classic',
   },
 })
 
@@ -48,7 +39,6 @@ const feeBase = computed (
       mdr_in: 0,
       mdr_out: 0,
       xe_markup: null,
-      payment_page_design: '',
       ftd: false,
       min_limit_in: 0,
       min_limit_out: 0,
@@ -249,7 +239,6 @@ const saveXeMarkup = index => {
   fee.loading = true
   merchantStore.updateMerchantFee({
     xe_markup: fee.xe_markup || null,
-    payment_page_design: fee.payment_page_design || '',
   }, fee.id).then(
     response => {
       if (response.error)
@@ -272,24 +261,13 @@ const saveXeMarkup = index => {
   )
 }
 
-const pageDesignItems = [
-  { value: '', title: 'Как на платформе' },
-  { value: 'auto', title: 'Авто (по методу)' },
-  { value: 'classic', title: 'AvaPay' },
-  { value: 'melbet', title: 'Melbet' },
-  { value: 'pipay', title: 'PiPay / Ozon' },
-  { value: 'psb', title: 'PSB dark' },
-]
-
 const savePageSettings = () => {
   merchantStore.updateMerchantPageSettings({
-    payment_page_design: data.value.payment_page_design || '',
     deferred_invoice: Boolean(data.value.deferred_invoice),
   }, data.value.merchant_id).then(
     response => {
       if (response.error)
         throw response.error
-      data.value.payment_page_design = response.data.payment_page_design
       data.value.deferred_invoice = response.data.deferred_invoice
       snackbar.value = {
         enabled: true,
@@ -384,18 +362,6 @@ const savePaymentSystem = index => {
                 <VCardTitle>{{ t('payment_page_settings') }}</VCardTitle>
                 <VCardText>
                   <VRow>
-                    <VCol
-                      cols="12"
-                      md="6"
-                    >
-                      <PaymentPageDesignSelect
-                        v-model="data.payment_page_design"
-                        :items="pageDesignItems"
-                        :label="t('payment_page_design')"
-                        :preview-base="previewBase"
-                        :fallback-design="fallbackDesign"
-                      />
-                    </VCol>
                     <VCol
                       cols="12"
                       md="6"
@@ -625,17 +591,6 @@ const savePaymentSystem = index => {
                           density="compact"
                           clearable
                           prepend-inner-icon="tabler-currency-dollar"
-                        />
-                      </VCol>
-                      <VCol cols="12">
-                        <PaymentPageDesignSelect
-                          v-model="fee.payment_page_design"
-                          :items="pageDesignItems"
-                          :label="$t('payment_page_design')"
-                          :preview-base="previewBase"
-                          :fallback-design="data.payment_page_design || fallbackDesign"
-                          density="compact"
-                          compact
                         />
                       </VCol>
                     </VRow>

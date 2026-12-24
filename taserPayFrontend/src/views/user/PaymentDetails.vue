@@ -108,6 +108,43 @@ const onQrImageSelected = async (field, files) => {
 }
 
 
+const fieldShown = (field, fieldType) => {
+  const cond = fieldType?.show_if
+  if (!cond) {
+    return true
+  }
+  const matched = Object.entries(cond).every(([key, expected]) => Boolean(localDetail.value[key]) === Boolean(expected))
+  if (matched) {
+    return true
+  }
+
+  return Boolean(fieldType?.show_if_filled && localDetail.value[field])
+}
+
+const selectItems = fieldType => {
+  if (fieldType?.options_by) {
+    const geo = localDetail.value[fieldType.options_from]
+
+    return (geo && fieldType.options_by[geo]) || fieldType.options || []
+  }
+
+  return fieldType?.options || []
+}
+
+watch(
+  () => localDetail.value.transgran_geo,
+  geo => {
+    const bankField = localFields.value?.bank_name
+    if (!bankField?.options_by || localDetail.value.id) {
+      return
+    }
+    const allowed = (geo && bankField.options_by[geo]) || []
+    if (localDetail.value.bank_name && !allowed.includes(localDetail.value.bank_name)) {
+      localDetail.value.bank_name = ""
+    }
+  },
+)
+
 const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
   navigator.clipboard.writeText (valueToCopy)
     .then (() => {
@@ -162,11 +199,12 @@ const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
         </VCol>
         <VCol
           v-for="(field_type, field) in localFields"
+          v-show="fieldShown(field, field_type)"
           :key="field"
           cols="12"
         >
           <template
-            v-if="((field_type?.unique && props.id === 0 && props.workType === 'by_card') || !field_type?.unique) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
+            v-if="fieldShown(field, field_type) && ((!field_type?.unique) || !localDetail.id || (props.id === 0 && props.workType === 'by_card')) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
           >
             <div v-if="field_type?.type === 'image'">
               <VFileInput
@@ -217,7 +255,7 @@ const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
             <AppSelect
               v-else-if="field_type?.type === 'select'"
               v-model="localDetail[field]"
-              :items="field_type.options || []"
+              :items="selectItems(field_type)"
               :label="$t(`fields.${field}`)"
               :disabled="!!localDetail.id"
               clearable

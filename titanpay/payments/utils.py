@@ -14,9 +14,9 @@ def translate_bank(name):
         return 'Сбербанк'
     if name == 'Tinkoff':
         return 'Тинькофф'
-    from trade.routing.ps_names import kzt_c2c_bank_ps_names
+    from trade.routing.ps_names import kzt_c2c_bank_ps_names, psb_bank_ps_names
 
-    if name in kzt_c2c_bank_ps_names():
+    if name in kzt_c2c_bank_ps_names() or name in psb_bank_ps_names():
         return name
     return None
 

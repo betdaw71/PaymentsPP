@@ -1,6 +1,6 @@
 """Трейдер cryptohub: те же платёжные системы, что у resdfe, ставка 2%, курс xe+1.
 
-Кошелёк пополнения TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d пишется в WatchedDepositWallet.
+Кошелёк пополнения TMYS4wiNKHf8UKzXT3zxXWzDJbubbsYFxZ пишется в WatchedDepositWallet.
 Карты и телефоны resdfe не копируются.
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_clone_trader_cryptohub.py
@@ -9,7 +9,7 @@
 На сервере в .env уберите этот адрес из CASH_REGISTER_EXTRA_WALLETS и допишите:
   PSP_XE_MARKUP_BY_TRADER=…,"cryptohub":"1.01"
   CASH_REGISTER_OWED_TO_TRADERS=resdfe,resdfe1,cryptohub
-  TEAM_CRYPTO_DEPOSIT_WALLETS=…,TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub
+  TEAM_CRYPTO_DEPOSIT_WALLETS=…,TMYS4wiNKHf8UKzXT3zxXWzDJbubbsYFxZ:cryptohub
 Затем: docker compose up -d app
 """
 from __future__ import annotations
@@ -32,7 +32,8 @@ from usermanagement.scope import sees_all
 
 SOURCE_USERNAME = "resdfe"
 TARGET_USERNAME = "cryptohub"
-DEPOSIT_ADDRESS = "TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d"
+DEPOSIT_ADDRESS = "TMYS4wiNKHf8UKzXT3zxXWzDJbubbsYFxZ"
+OLD_DEPOSIT_ADDRESS = "TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d"
 MDR = Decimal("2")
 XE_MARKUP = Decimal("1.01")
 
@@ -102,6 +103,15 @@ def _ensure_wallet(trader: Trader) -> None:
             print(f"  ~ watched deposit wallet moved from {previous}", flush=True)
         else:
             print("  ~ watched deposit wallet", flush=True)
+
+    WatchedDepositWallet.objects.filter(trader=trader, enabled=True).exclude(
+        address_public=DEPOSIT_ADDRESS
+    ).update(enabled=False)
+    old = WatchedDepositWallet.objects.filter(address_public=OLD_DEPOSIT_ADDRESS).first()
+    if old is not None and old.enabled:
+        old.enabled = False
+        old.save(update_fields=["enabled"])
+        print("  ~ disabled old cryptohub wallet", flush=True)
 
     row = Address.objects.filter(address_public=DEPOSIT_ADDRESS).first()
     if row is None:
@@ -270,7 +280,8 @@ def run() -> None:
     print(f"  mdr {MDR}%  xe+1 ({XE_MARKUP})")
     print(f"  deposit {DEPOSIT_ADDRESS}")
     print("  requisites are not copied")
-    print("Remove this address from CASH_REGISTER_EXTRA_WALLETS in .env, then restart app.")
+    print(f"Keep {OLD_DEPOSIT_ADDRESS} in CASH_REGISTER_EXTRA_WALLETS; do not watch it for cryptohub.")
+    print("Restart app after TEAM_CRYPTO_DEPOSIT_WALLETS is updated.")
 
 
 if os.environ.get("CRYPTOHUB_IMPORT") != "1":

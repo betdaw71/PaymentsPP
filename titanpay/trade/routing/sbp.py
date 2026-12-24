@@ -97,7 +97,7 @@ class SBPRouting:
         return None
 
     def choose_detail_in(self, amount: Decimal, usd_amount: Decimal, payment_system: PaymentSystem, traffic_type: TrafficType, active_orders,
-                         client_deposit_count, merchant=None):
+                         client_deposit_count, merchant=None, cross_border_currency=""):
 
         risk_cluster = initial_risk_cluster = self.get_risks(client_deposit_count, traffic_type, amount)
 

@@ -268,6 +268,7 @@ class PaymentDetailsSberSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'status', 'amount', 'sberpay_enabled', 'sbp_enabled',
             'card_number', 'phone', 'qr_payload', 'bank_name', 'deposit_number',
+            'transgran', 'transgran_geo',
         )
 
 
@@ -319,9 +320,14 @@ class PaymentDetailsGroupFullSerializer(serializers.ModelSerializer):
         representation["payment_system"] = getattr(payment_system, "id", None)
         representation["volume_in"] = instance.limit_per_period
 
-        from trade.routing.ps_names import card_like_ps_names
+        from trade.routing.ps_names import card_like_ps_names, transgran_ps_names
+        from trade.routing.transgran_requisite import transgran_requisite_ps_names
 
-        if ps_name in card_like_ps_names():
+        if (
+            ps_name in card_like_ps_names()
+            or ps_name in transgran_ps_names()
+            or ps_name in transgran_requisite_ps_names()
+        ):
             representation['details'] = PaymentDetailsSberSerializer(details, many=True).data
         elif ps_name == C2CTRY_NAME:
             representation['details'] = PaymentDetailsSerializer(details, many=True).data
@@ -334,17 +340,22 @@ class PaymentDetailsSerializer(serializers.ModelSerializer):
     deposit_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     qr_payload = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     bank_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    transgran = serializers.BooleanField(required=False, default=False)
+    transgran_geo = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     class Meta:
         model = PaymentDetails
         fields = [
             'sberpay_enabled', 'sbp_enabled', 'card_number', 'phone',
             'qr_payload', 'bank_name', 'deposit_number',
+            'transgran', 'transgran_geo',
         ]
         extra_kwargs = {
             'deposit_number': {'required': False, 'allow_blank': True, 'allow_null': True},
             'qr_payload': {'required': False, 'allow_blank': True, 'allow_null': True},
             'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'transgran': {'required': False},
+            'transgran_geo': {'required': False, 'allow_blank': True, 'allow_null': True},
         }
 
 
@@ -359,9 +370,24 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
             'amount_diff', 'deal_interval_sec',
             'in_active', 'out_active', 'allowed_traffic', 'details',
             'deposit_number_on', 'bic', 'work_type',
+            'transgran', 'transgran_geo', 'bank_name',
         )
+        extra_kwargs = {
+            'transgran': {'required': False},
+            'transgran_geo': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+        }
+
+    def validate(self, attrs):
+        from trade.routing.transgran_requisite import apply_group_transgran_fields
+
+        ps = attrs.get('payment_system')
+        apply_group_transgran_fields(attrs, ps.name if ps is not None else '')
+        return attrs
 
     def create(self, validated_data):
+        from trade.routing.transgran_requisite import stamp_detail_from_group
+
         traffic_types = validated_data.pop('allowed_traffic')
         if 'details' in validated_data.keys():
             details_data = validated_data.pop('details')
@@ -375,7 +401,9 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
                         require_deposit=validated_data.get('work_type') == 'by_deposit_number',
                         require_qr_or_phone=ps_name == 'QRKGS',
                         require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
+                        ps_name=ps.name if ps is not None else '',
                     )
+                    stamp_detail_from_group(data, payment_details_group)
                     details = PaymentDetails.objects.create(group=payment_details_group, **data)
                 except IntegrityError as e:
                     raise ValidationError(detail=e.args[0])
@@ -455,17 +483,22 @@ class PaymentDetailsSberAddSerializer(serializers.ModelSerializer):
     deposit_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     qr_payload = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     bank_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    transgran = serializers.BooleanField(required=False, default=False)
+    transgran_geo = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     class Meta:
         model = PaymentDetails
         fields = (
             'sberpay_enabled', 'sbp_enabled', 'card_number', 'phone',
             'qr_payload', 'bank_name', 'deposit_number', 'group',
+            'transgran', 'transgran_geo',
         )
         extra_kwargs = {
             'deposit_number': {'required': False, 'allow_blank': True, 'allow_null': True},
             'qr_payload': {'required': False, 'allow_blank': True, 'allow_null': True},
             'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'transgran': {'required': False},
+            'transgran_geo': {'required': False, 'allow_blank': True, 'allow_null': True},
         }
 
     def to_internal_value(self, data):
@@ -478,6 +511,10 @@ class PaymentDetailsSberAddSerializer(serializers.ModelSerializer):
             data['qr_payload'] = None
         if data.get('bank_name') == '':
             data['bank_name'] = None
+        if data.get('transgran') in ('', None):
+            data['transgran'] = False
+        if data.get('transgran_geo') in ('', None):
+            data['transgran_geo'] = ''
         if data.get('sberpay_enabled') == '':
             data['sberpay_enabled'] = False
         if data.get('sbp_enabled') == '':
@@ -503,7 +540,14 @@ class PaymentDetailsSberAddSerializer(serializers.ModelSerializer):
             require_deposit=work_type == 'by_deposit_number',
             require_qr_or_phone=ps_name == 'QRKGS',
             require_bank=ps_name in {'PHONEKGS', 'C2CKGS'},
+            ps_name=ps_name,
         )
+        if group:
+            group_obj = PaymentDetailsGroup.objects.filter(pk=group).select_related('payment_system').first()
+            if group_obj is not None:
+                from trade.routing.transgran_requisite import stamp_detail_from_group
+
+                stamp_detail_from_group(data, group_obj)
         return super().to_internal_value(data)
 
 

@@ -97,7 +97,7 @@ class SberPayRouting:
         return None
 
     def choose_detail_in(self, amount: Decimal, usd_amount: Decimal, payment_system: PaymentSystem, traffic_type: TrafficType, active_orders,
-                         client_deposit_count, merchant=None):
+                         client_deposit_count, merchant=None, cross_border_currency=""):
 
         payment_system = PaymentSystem.objects.get(name=SBER_NAME)
 

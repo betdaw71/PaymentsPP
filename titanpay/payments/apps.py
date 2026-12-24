@@ -10,6 +10,7 @@ class PaymentsConfig(AppConfig):
 
         from payments.integrations.melbet import models as _melbet_models  # noqa: F401
         from payments.integrations.express import models as _express_models  # noqa: F401
+        from payments.integrations.bitwire import models as _bitwire_models  # noqa: F401
         from payments.admin_alerts import on_payout_saved
         from payments.models import PayOut
 

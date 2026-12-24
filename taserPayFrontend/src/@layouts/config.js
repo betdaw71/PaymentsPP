@@ -29,8 +29,8 @@ export const config = {
     chevronDown: { icon: 'tabler-chevron-down' },
     chevronRight: { icon: 'tabler-chevron-right' },
     close: { icon: 'tabler-x' },
-    verticalNavPinned: { icon: 'tabler-circle-dot' },
-    verticalNavUnPinned: { icon: 'tabler-circle' },
+    verticalNavPinned: { icon: 'tabler-layout-sidebar-left-collapse' },
+    verticalNavUnPinned: { icon: 'tabler-layout-sidebar-left-expand' },
     sectionTitlePlaceholder: { icon: 'tabler-minus' },
   },
 }

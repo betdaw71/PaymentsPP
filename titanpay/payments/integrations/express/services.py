@@ -61,21 +61,90 @@ def _whole(amount: Decimal) -> Decimal:
     return amount.to_integral()
 
 
-def _live_usdt_rate(method: ExpressMethod) -> Decimal:
-    """Prefer live Rapira/ABCEX red-top for Ozon/TBank/PSB; else method.usdt_rate."""
-    ps_name = (method.payment_system_name or "").strip()
-    try:
-        from payments.grx_client import fetch_rapira_usdt_rub, uses_rapira_rate
+# net_usdt uses the rate the commission check compares against.
+# RUB: ABCEX red top. KZT: Bybit Kaspi sell price for 20 000, without the XE+5% trading markup.
+EXPRESS_KZT_RATE_AMOUNT = "20000"
+EXPRESS_KZT_KASPI_PAYMENT_ID = "150"
 
-        if uses_rapira_rate(ps_name):
-            live = fetch_rapira_usdt_rub()
-            if live is not None and live > 0:
-                if method.usdt_rate != live:
-                    ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
-                    method.usdt_rate = live
-                return live
+
+def _remember_rate(method: ExpressMethod, live: Decimal) -> Decimal:
+    if method.pk and method.usdt_rate != live:
+        ExpressMethod.objects.filter(pk=method.pk).update(usdt_rate=live)
+        method.usdt_rate = live
+    return live
+
+
+def fetch_express_rub_rate() -> Decimal | None:
+    """USDT/RUB для net_usdt: ABCEX ask[0], если стакан пуст — Rapira."""
+    try:
+        from payments.grx_client import fetch_abcex_usdt_rub, fetch_rapira_usdt_rub
+
+        live = fetch_abcex_usdt_rub()
+        if live is not None and live > 0:
+            return live
+        live = fetch_rapira_usdt_rub()
+        if live is not None and live > 0:
+            return live
     except Exception:
-        pass
+        return None
+    return None
+
+
+def fetch_express_kzt_rate() -> Decimal | None:
+    """USDT/KZT для net_usdt: первая цена Kaspi на Bybit, сумма 20 000."""
+    import requests
+
+    payload = {
+        "userId": "",
+        "tokenId": "USDT",
+        "currencyId": "KZT",
+        "payment": [EXPRESS_KZT_KASPI_PAYMENT_ID],
+        "side": "1",
+        "size": "10",
+        "page": "1",
+        "amount": EXPRESS_KZT_RATE_AMOUNT,
+        "authMaker": False,
+        "canTrade": False,
+    }
+    try:
+        response = requests.post(
+            "https://api2.bybit.com/fiat/otc/item/online",
+            json=payload,
+            timeout=15,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except Exception:
+        return None
+    if not isinstance(data, dict) or data.get("ret_code") != 0:
+        return None
+    items = (data.get("result") or {}).get("items") or []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        payments = {str(p) for p in (item.get("payments") or [])}
+        if EXPRESS_KZT_KASPI_PAYMENT_ID not in payments:
+            continue
+        try:
+            rate = Decimal(str(item.get("price") or "0"))
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if rate > 0:
+            return rate.quantize(Decimal("0.01"))
+    return None
+
+
+def _live_usdt_rate(method: ExpressMethod) -> Decimal:
+    """Курс для комиссии Express. Торговый курс PS сюда не подставляем."""
+    if (method.currency or "").strip().upper() == "KZT":
+        live = fetch_express_kzt_rate()
+        if live is not None and live > 0:
+            return _remember_rate(method, live)
+        rate = method.usdt_rate or Decimal("500")
+        return rate if rate > 0 else Decimal("500")
+    live = fetch_express_rub_rate()
+    if live is not None and live > 0:
+        return _remember_rate(method, live)
     rate = method.usdt_rate or Decimal("100")
     return rate if rate > 0 else Decimal("100")
 
@@ -132,55 +201,100 @@ def balance_payload(config: ExpressIntegrationConfig) -> dict[str, str]:
     return {"available_balance": dec_str(amount)}
 
 
+def _numeric_tail(order_id: str, length: int) -> str:
+    """Test credentials must be a real phone or card. Order ids are hex, and letters fail that check."""
+    digits = []
+    for char in order_id:
+        if char.isdigit():
+            digits.append(char)
+        elif char.lower() in "abcdef":
+            digits.append(str(int(char.lower(), 16) % 10))
+        if len(digits) >= length:
+            break
+    while len(digits) < length:
+        digits.append("0")
+    return "".join(digits[:length])
+
+
+def _luhn_card(prefix: str, order_id: str, length: int = 16) -> str:
+    body = prefix + _numeric_tail(order_id, length - len(prefix) - 1)
+    total = 0
+    for index, char in enumerate(reversed(body)):
+        digit = int(char)
+        if index % 2 == 0:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return body + str((10 - total % 10) % 10)
+
+
 def recipient_country_for(method: ExpressMethod) -> str:
     geo = (method.cross_border_currency or "").strip().upper()
     if geo in GEO_COUNTRY:
         return GEO_COUNTRY[geo]
+    if (getattr(method, "currency", "") or "").strip().upper() == "KZT" and method.kind == ExpressMethod.KIND_TRANSGRAN:
+        return "Kazakhstan"
     if method.kind == ExpressMethod.KIND_TRANSGRAN:
         return "Tajikistan"
     return ""
 
 
 def _synthetic(order_id: str, method: ExpressMethod) -> dict[str, str]:
-    if method.kind == ExpressMethod.KIND_CARD:
-        return {
-            "credentials": "2200" + order_id[:12],
+    currency = (getattr(method, "currency", "") or "").strip().upper()
+    ps_name = (method.payment_system_name or "").strip().upper()
+    if method.kind == ExpressMethod.KIND_CARD or (currency == "KZT" and ps_name in {"C2C", "C2CKZT"}):
+        prefix = "4400" if currency == "KZT" else "2200"
+        details = {
+            "credentials": _luhn_card(prefix, order_id),
             "bank_name": "",
             "recipient_name": "",
             "recipient_country": "",
         }
+        if method.kind == ExpressMethod.KIND_TRANSGRAN:
+            details["bank_name"] = "Kaspi Bank"
+            details["recipient_name"] = "Test Recipient"
+            details["recipient_country"] = "Kazakhstan"
+        return details
     if method.kind == ExpressMethod.KIND_TRANSGRAN:
         geo = (method.cross_border_currency or "").strip().upper()
         bank = (method.payment_system_name or "Ozon").strip() or "Ozon"
         if geo == "UZS":
             return {
-                "credentials": "+998" + order_id[:9],
+                "credentials": "+99890" + _numeric_tail(order_id, 7),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Uzbekistan",
             }
         if geo == "BRL":
             return {
-                "credentials": "+55" + order_id[:10],
+                "credentials": "+55119" + _numeric_tail(order_id, 8),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Brazil",
             }
         if geo == "VND":
             return {
-                "credentials": "+84" + order_id[:9],
+                "credentials": "+8490" + _numeric_tail(order_id, 7),
                 "bank_name": bank,
                 "recipient_name": "Test Recipient",
                 "recipient_country": "Vietnam",
             }
         return {
-            "credentials": "+992" + order_id[:9],
+            "credentials": "+99290" + _numeric_tail(order_id, 7),
             "bank_name": bank if bank != "Ozon" else "Dushanbe City",
             "recipient_name": "Test Recipient",
             "recipient_country": "Tajikistan",
         }
+    if currency == "KZT":
+        return {
+            "credentials": "+7701" + _numeric_tail(order_id, 7),
+            "bank_name": (method.payment_system_name or "PHONEKZT").strip() or "PHONEKZT",
+            "recipient_name": "Test Recipient",
+            "recipient_country": "",
+        }
     return {
-        "credentials": "+7999" + order_id[:7],
+        "credentials": "+7999" + _numeric_tail(order_id, 7),
         "bank_name": "Test Bank",
         "recipient_name": "Test Recipient",
         "recipient_country": "",
@@ -277,6 +391,7 @@ def _create_live(
                 solution=solution,
                 client_deposit_count=client.order_count,
                 merchant_order_id=external_id,
+                cross_border_currency=(method.cross_border_currency or "").strip().upper(),
             )
         except ValidationError as exc:
             raise ExpressError("Could not allocate payment requisites") from exc
@@ -324,8 +439,15 @@ def _create_live(
     )
 
 
+def _order_trader(pay_in):
+    order = getattr(pay_in, "order", None)
+    details = getattr(order, "payment_details", None) if order is not None else None
+    group = getattr(details, "group", None) if details is not None else None
+    return getattr(group, "trader", None) if group is not None else None
+
+
 def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, str, str] | None:
-    from payments.psp_payin import requisite_for_payin
+    from payments.psp_payin import is_psp_trader, requisite_for_payin
 
     kind = method.kind
     phone = ""
@@ -334,23 +456,32 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
     owner = ""
     order = pay_in.order
     details = getattr(order, "payment_details", None) if order is not None else None
-    if details is not None:
-        phone = str(details.phone or "")
-        card = str(details.card_number or "")
-        bank = str(details.bank_name or "")
-        group = getattr(details, "group", None)
-        if group is not None:
-            owner = str(group.owner or "")
     req = requisite_for_payin(pay_in) or {}
-    phone = phone or str(req.get("phone") or "")
-    card = card or str(req.get("card_number") or "")
-    bank = bank or str(req.get("bank") or req.get("bank_name") or "")
-    owner = owner or str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
+    # PSP groups keep a stub phone or card. The payer must get the provider requisite.
+    if is_psp_trader(_order_trader(pay_in)):
+        phone = str(req.get("phone") or "")
+        card = str(req.get("card_number") or "")
+        bank = str(req.get("bank") or req.get("bank_name") or "")
+        owner = str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
+    else:
+        if details is not None:
+            phone = str(details.phone or "")
+            card = str(details.card_number or "")
+            bank = str(details.bank_name or "")
+            group = getattr(details, "group", None)
+            if group is not None:
+                owner = str(group.owner or "")
+        phone = phone or str(req.get("phone") or "")
+        card = card or str(req.get("card_number") or "")
+        bank = bank or str(req.get("bank") or req.get("bank_name") or "")
+        owner = owner or str(req.get("owner") or req.get("recipient") or req.get("recipient_name") or "")
     # PiPay ozonsbp often omits bank/owner while phone/card are present.
     if kind in SBP_KINDS:
         bank = bank or (method.payment_system_name or "").strip() or "Bank"
         owner = owner or "Recipient"
-    if kind == ExpressMethod.KIND_CARD:
+    currency = (getattr(method, "currency", "") or "").strip().upper()
+    ps_name = (method.payment_system_name or "").strip().upper()
+    if kind == ExpressMethod.KIND_CARD or ps_name in {"C2C", "C2CKZT"}:
         credentials = card or phone
     else:
         digits = "".join(ch for ch in phone if ch.isdigit())
@@ -359,6 +490,10 @@ def _credentials_from_payin(pay_in, method: ExpressMethod) -> tuple[str, str, st
             # PiPay may return a card for some corridors; still usable as credentials.
             credentials = card
     country = recipient_country_for(method)
+    if currency == "KZT" and kind == ExpressMethod.KIND_TRANSGRAN:
+        bank = bank or "Kaspi Bank"
+        owner = owner or "Recipient"
+        country = country or "Kazakhstan"
     if not credentials:
         return None
     return credentials[:255], bank[:128], owner[:128], country

@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
+import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
 
 const props = defineProps ({
   isDrawerOpen: {
@@ -65,6 +66,15 @@ const baseData = ref ({
   in_active: false,
   out_active: false,
   work_type: "by_card",
+  transgran: false,
+  transgran_geo: "",
+  bank_name: "",
+})
+
+const transgranSchema = computed(() => {
+  const schemas = options.value.transgran_groups || {}
+
+  return schemas[itemData.value.payment_system] || null
 })
 
 
@@ -103,8 +113,7 @@ const detailsBaseData = computed (() => {
 const closeNavigationDrawer = () => {
   emit ('update:isDrawerOpen', false)
   nextTick (() => {
-    refForm.value?.reset ()
-    refForm.value?.resetValidation ()
+    resetItemData ()
   })
 }
 
@@ -114,6 +123,15 @@ const handleDrawerModelValueUpdate = val => {
 }
 
 const itemData = ref (structuredClone (toRaw (baseData.value)))
+
+watch (
+  () => props.isDrawerOpen,
+  open => {
+    if (open) {
+      resetItemData ()
+    }
+  },
+)
 
 watch (
   () => itemData.value.work_type,
@@ -226,10 +244,11 @@ const saveItem = async () => {
 }
 
 const resetItemData = async () => {
+  // form.reset() возвращает поля к состоянию первого открытия и затирает значения.
   itemData.value = structuredClone (toRaw (baseData.value))
+  currentFields.value = {}
   system_field_required.value = false
   nextTick (() => {
-    refForm.value?.reset ()
     refForm.value?.resetValidation ()
   })
 }
@@ -243,6 +262,9 @@ watch (
         card_number: { type: "number", unique: false, cash: false },
       }))
       itemData.value.details = []
+      itemData.value.transgran = false
+      itemData.value.transgran_geo = ""
+      itemData.value.bank_name = ""
       // C2CKGS / PHONEKGS / QRKGS: сразу показать карту/телефон/банк/фото QR
       // (иначе селект банка только после кнопки «Add payment detail» внизу).
       const psName = (options.value.payment_systems || []).find(
@@ -250,14 +272,13 @@ watch (
       )?.name
       const psUpper = String(psName || "").toUpperCase()
       if (psName && (
-        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB"].includes(psUpper)
+        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB", "URALSIB", "GAZPROMBANK", "OZON"].includes(psUpper)
         || ["VASL BANK", "DUSHANBE CITY BANK"].includes(psUpper)
       )) {
         nextTick(() => addDetails())
       }
     }
   },
-  { deep: true },
 )
 onMounted (
   () => {
@@ -380,6 +401,11 @@ const updateDetail = (index, data) => {
                   ]"
                 />
               </VCol>
+              <TransgranGroupFields
+                v-if="transgranSchema"
+                v-model="itemData"
+                :schema="transgranSchema"
+              />
               <VCol cols="12">
                 <AppSelect
                   v-model="itemData.currency"
@@ -504,6 +530,7 @@ const updateDetail = (index, data) => {
                 />
               </VCol>
               <VCol
+                v-if="itemData.payment_system"
                 cols="12"
               >
                 <div

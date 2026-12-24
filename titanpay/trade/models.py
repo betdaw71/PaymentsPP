@@ -1,7 +1,7 @@
 import uuid
 import logging
 from basics.models import Language, Currency, PaymentSystem, Balance, TrafficType, Trader, PaymentDetails, \
-    PaymentDetailsGroup, TraderTeamRates
+    PaymentDetailsGroup
 from django.contrib.auth.models import User
 from sms.models import SMS
 from merchant.models import Merchant, MerchantSolution
@@ -9,7 +9,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
-from trade.utils import choose_trader_in, choose_trader_out, check_details, calculate_fees
+from trade.utils import choose_trader_in, choose_trader_out, check_details, calculate_fees, payin_team_rate, payin_team_rate_or_none
 from django.utils import timezone
 from decimal import Decimal
 from titanpay.settings import SYSTEM_INTERVAL_VALUE, ARBITRAGE_LIMIT
@@ -99,7 +99,7 @@ class InOrder(models.Model):
     sms = models.ForeignKey(to=SMS, null=True, blank=True, on_delete=models.SET_NULL, related_name="inorder")
 
     @classmethod
-    def create(cls, amount: float, solution: MerchantSolution, client_deposit_count, merchant_order_id: str = ""):
+    def create(cls, amount: float, solution: MerchantSolution, client_deposit_count, merchant_order_id: str = "", cross_border_currency: str = ""):
         amount = Decimal.from_float(amount) if isinstance(amount, float) else amount
 
         from payments.payin_trace import begin_routing_snap
@@ -115,12 +115,14 @@ class InOrder(models.Model):
             "ps": solution.payment_system.name if solution.payment_system_id else None,
             "amount": str(amount),
             "merchant_order_id": merchant_order_id,
+            "cross_border_currency": (cross_border_currency or "").strip().upper(),
         })
 
         active_orders = cls.objects.filter(status__name__in=["New", "Money sent by user"], amount=amount, solution__payment_system=solution.payment_system)
 
         chosen_detail, usd_amount, payment_system_obj, success = choose_trader_in(
             amount, solution.payment_system, solution.traffic, active_orders, client_deposit_count, merchant=solution.merchant,
+            cross_border_currency=cross_border_currency,
         )
 
         if not success:
@@ -154,8 +156,17 @@ class InOrder(models.Model):
         )
         usd_amount = quote.merchant_usd
 
-        merchant_fee = merchant_payin_fee(solution=solution, amount=amount, usd_amount=usd_amount)
-        team_rate = TraderTeamRates.objects.get(team=chosen_detail.group.trader.team, payment_system=payment_system_obj)
+        merchant_fee = merchant_payin_fee(
+            solution=solution,
+            amount=amount,
+            usd_amount=usd_amount,
+            cross_border_currency=cross_border_currency,
+        )
+        team_rate = payin_team_rate(
+            chosen_detail.group.trader.team,
+            payment_system_obj,
+            chosen_detail.group.payment_system,
+        )
         trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
 
         from merchant.agent_fee import compute_in_order_agent_fee
@@ -510,16 +521,20 @@ class InOrder(models.Model):
             self, trader, amount=paid_amount, payment_system=self.solution.payment_system
         )
         new_usd = quote.merchant_usd
-        team_rate = TraderTeamRates.objects.get(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
+        team_rate = payin_team_rate(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
         )
-        from merchant.tiered_mdr import merchant_payin_fee
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
 
         self.amount = paid_amount
         self.usd_amount = new_usd
         self.merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=paid_amount, usd_amount=new_usd
+            solution=self.solution,
+            amount=paid_amount,
+            usd_amount=new_usd,
+            cross_border_currency=order_cross_border(self),
         )
         self.trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
         from merchant.agent_fee import compute_in_order_agent_fee
@@ -701,14 +716,18 @@ class InOrder(models.Model):
             self, trader, amount=paid_amount, payment_system=self.solution.payment_system
         )
         new_usd = quote.merchant_usd
-        team_rate = TraderTeamRates.objects.get(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
+        team_rate = payin_team_rate(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
         )
-        from merchant.tiered_mdr import merchant_payin_fee
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
 
         new_merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=paid_amount, usd_amount=new_usd
+            solution=self.solution,
+            amount=paid_amount,
+            usd_amount=new_usd,
+            cross_border_currency=order_cross_border(self),
         )
         new_trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
 
@@ -1102,9 +1121,7 @@ class InOrder(models.Model):
         # Тот же dual FX, что при создании. Деление на голый курс PS оставляло
         # psp_usd от старой суммы, и касса показывала курсовую прибыль из разрыва.
         from payments.dual_fx import apply_dual_fx_to_order
-        from merchant.tiered_mdr import merchant_payin_fee
-        from basics.models import TraderTeamRates
-
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
         trader = self.payment_details.group.trader
         quote = apply_dual_fx_to_order(
             self,
@@ -1114,12 +1131,16 @@ class InOrder(models.Model):
         )
         new_usd_amount = quote.merchant_usd
         new_merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=new_amount, usd_amount=new_usd_amount
+            solution=self.solution,
+            amount=new_amount,
+            usd_amount=new_usd_amount,
+            cross_border_currency=order_cross_border(self),
         )
-        team_rate = TraderTeamRates.objects.filter(
-            team=trader.team,
-            payment_system=self.solution.payment_system,
-        ).first()
+        team_rate = payin_team_rate_or_none(
+            trader.team,
+            self.solution.payment_system,
+            self.payment_details.group.payment_system,
+        )
         if team_rate is not None:
             new_trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
         else:
@@ -1824,7 +1845,7 @@ class Transaction(models.Model):
 
     @classmethod
     def create(cls, _from: Balance, _to: Balance, value: Decimal, _transaction_type=None, _linked_in_order=None,
-               _linked_out_order=None, _comment="-"):
+               _linked_out_order=None, _comment="-", *, allow_negative=False):
 
         from_balance = Balance.objects.select_for_update().get(id=_from.id)
         to_balance = Balance.objects.select_for_update().get(id=_to.id)
@@ -1832,7 +1853,12 @@ class Transaction(models.Model):
         # from_balance = Balance.objects.get(id=_from.id)
         # to_balance = Balance.objects.get(id=_to.id)
 
-        if from_balance.type != 3 and from_balance.amount < value and _comment != "Crypto deposit":
+        if (
+            not allow_negative
+            and from_balance.type != 3
+            and from_balance.amount < value
+            and _comment != "Crypto deposit"
+        ):
             from merchant.kzt_settlement import balance_allows_negative_ledger, psp_available_allows_debit
 
             if not balance_allows_negative_ledger(from_balance) and not psp_available_allows_debit(from_balance, value):
