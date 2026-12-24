@@ -2,10 +2,13 @@
 import hashlib
 import hmac
 import json
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
 
-from django.test import SimpleTestCase, override_settings
+from django.contrib.auth.models import User
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
 from payments.fynzah_client import (
     fynzah_map_requisite,
@@ -75,15 +78,29 @@ class FynzahWebhookTests(SimpleTestCase):
 
 
 class FynzahDepositFieldTests(SimpleTestCase):
-    def test_deposit_returns_external_link(self):
+    def test_deposit_redirects_to_fynzah_link(self):
         pay_in = SimpleNamespace(id="11111111-1111-1111-1111-111111111111", payment_system=SimpleNamespace(name="NSPKQR"))
-        with patch("payments.integrations.melbet.services.generate_link", return_value="https://pay.avapay.net/11111111-1111-1111-1111-111111111111"), patch(
+        page = "https://pay.avapay.net/11111111-1111-1111-1111-111111111111"
+        provider = "https://payment-secure.com/pay/p9a1123d7-3345-49c3-aa62-1f2c25660325a"
+        with patch("payments.integrations.melbet.services.generate_link", return_value=page), patch(
             "payments.psp_payin.requisite_for_payin",
-            return_value={"payment_form_url": NSPK},
+            return_value={"payment_form_url": provider},
         ):
             body = deposit_response(pay_in)
-        self.assertEqual(body["redirect_url"], "https://pay.avapay.net/11111111-1111-1111-1111-111111111111")
-        self.assertEqual(body["destination_account_number"], NSPK)
+        self.assertEqual(body["redirect_url"], provider)
+        self.assertEqual(body["destination_account_number"], provider)
+        self.assertNotIn("pay.avapay.net", body["redirect_url"])
+
+    def test_nspk_deposit_without_provider_link_fails(self):
+        from payments.integrations.melbet.services import MelbetServiceError
+
+        pay_in = SimpleNamespace(id="11111111-1111-1111-1111-111111111111", payment_system=SimpleNamespace(name="NSPKQR"))
+        with patch("payments.integrations.melbet.services.generate_link", return_value="https://pay.avapay.net/x"), patch(
+            "payments.psp_payin.requisite_for_payin",
+            return_value={},
+        ):
+            with self.assertRaises(MelbetServiceError):
+                deposit_response(pay_in)
 
     def test_deposit_skips_link_that_is_our_page(self):
         page = "https://pay.avapay.net/22222222-2222-2222-2222-222222222222"
@@ -94,6 +111,49 @@ class FynzahDepositFieldTests(SimpleTestCase):
         ):
             body = deposit_response(pay_in)
         self.assertNotIn("destination_account_number", body)
+
+
+class FynzahPaymentPageRedirectTests(TestCase):
+    def test_nspk_pay_page_redirects_to_fynzah_link(self):
+        from basics.models import Balance, Currency, PaymentSystem
+        from merchant.models import Merchant
+        from payments.models import FynzahPayInSession, PayIn, PayInStatus
+        from payments.payment_page import payment_page
+
+        rub = Currency.objects.create(name="Ruble", symbol="RUB")
+        ps = PaymentSystem.objects.create(
+            name="NSPKQR",
+            currency=rub,
+            required_fields={"qr_payload": {}},
+            usdt_exchange_rate=Decimal("90"),
+        )
+        user = User.objects.create_user(username="1xbet", password="x")
+        merchant = Merchant.objects.create(
+            user=user,
+            balance=Balance.objects.create(type=0, amount=Decimal("0")),
+            frozen_balance=Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+        status = PayInStatus.objects.create(name="In Progress")
+        pay_in = PayIn.objects.create(
+            id=uuid4(),
+            amount=Decimal("3050"),
+            currency=rub,
+            payment_system=ps,
+            merchant_order_id="nspk-redirect",
+            callback_url="https://merchant.example/cb",
+            status=status,
+            merchant=merchant,
+        )
+        provider = "https://payment-secure.com/pay/p9a1123d7-3345-49c3-aa62-1f2c25660325a"
+        FynzahPayInSession.objects.create(
+            pay_in=pay_in,
+            external_id=str(pay_in.id),
+            provider_payment_id="p9",
+            create_response={"status": True, "result": {"address": provider}},
+        )
+        response = payment_page(RequestFactory().get(f"/{pay_in.id}/"), pay_in.id)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], provider)
 
 
 class FynzahCreateBodyTests(SimpleTestCase):

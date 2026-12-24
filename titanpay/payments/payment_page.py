@@ -558,6 +558,14 @@ def payment_page(request, pay_in_id):
     if is_deferred_pending(pay_in):
         pay_in = materialize_deferred_payin(pay_in)
 
+    from payments.integrations.melbet.services import nspk_provider_link
+
+    nspk_link = nspk_provider_link(pay_in)
+    if nspk_link:
+        return HttpResponseRedirect(nspk_link)
+    if (getattr(pay_in.payment_system, "name", "") or "").strip().upper() == "NSPKQR":
+        raise Http404("Payment link not found")
+
     query_tpl = (request.GET.get("tpl") or request.GET.get("mode") or "").strip().lower()
     force_psb = query_tpl in {"psb", "psbpay", "psb-mobcom", "v3-dark"}
     if force_psb:
