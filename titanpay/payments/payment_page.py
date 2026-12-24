@@ -212,9 +212,9 @@ def preview_payload(design: str | None = None) -> dict:
                 "bankName": "Vietcombank" if vietnam else "Octobank",
                 "recipient": "NGUYEN VAN A" if vietnam else "IVAN IVANOV",
                 "amount": "1500.00",
-                "method": "m2onvnd" if vietnam else "m2onuzs",
+                "method": "m2ovnd" if vietnam else "m2onuzs",
             },
-            method="m2onvnd" if vietnam else "m2onuzs",
+            method="m2ovnd" if vietnam else "m2onuzs",
             amount="1500",
             cross_border_currency="VND" if vietnam else "",
         ) or {}

@@ -185,7 +185,7 @@ def create_payin(merchant: Merchant) -> None:
         pay_in.status.name not in {"Declined", "Failed"}
         and trader == pipay_trader_username()
         and session is not None
-        and session.method_code == "m2onvnd"
+        and session.method_code == "m2ovnd"
         and bool(details.get("phone") or details.get("card_number"))
         and requisite_country == "VN"
     )

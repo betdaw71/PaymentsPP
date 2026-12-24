@@ -477,7 +477,7 @@ def _sender_for_method(method_code: str, kind: str) -> str:
     code = (method_code or "").strip().lower()
     if "tbank" in code or "tinkoff" in code:
         return "tbank"
-    if "ozon" in code or code.startswith("m2on") or code in {"ozonsbp", "ozon_sbp"}:
+    if "ozon" in code or code.startswith("m2on") or code in {"ozonsbp", "ozon_sbp", "m2ovnd"}:
         return "ozon"
     return "tbank" if kind == "card" else "ozon"
 

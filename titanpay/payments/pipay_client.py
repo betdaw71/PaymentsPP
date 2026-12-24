@@ -30,7 +30,7 @@ BANK_BY_PS = {
 }
 # Shop method code for a bank and a destination. senderBank is the bank slug.
 # Brazil QR codes in the shop catalog: m2cbrl and m2vbrl.
-# Ozon: TJS m2ontjs, Uzbekistan m2onuzs, Vietnam m2onvnd.
+# Ozon: TJS m2ontjs, Uzbekistan m2onuzs, Vietnam m2ovnd.
 # ozonsbp is local Ozon SBP. A live Ozon+VND create with ozonsbp returned Tajikistan.
 GEO_METHOD = {
     ("mts", "BRL"): "m2cbrl",
@@ -39,7 +39,7 @@ GEO_METHOD = {
     ("tbank", "UZS"): "m2tbank",
     ("ozon", "TJS"): "m2ontjs",
     ("ozon", "UZS"): "m2onuzs",
-    ("ozon", "VND"): "m2onvnd",
+    ("ozon", "VND"): "m2ovnd",
 }
 TRADER_MDR = {
     "MTS": Decimal("11.2"),

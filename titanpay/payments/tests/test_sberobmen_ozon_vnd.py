@@ -35,7 +35,7 @@ PIPAY_VND_RESPONSE = {
         "address": "+84901234567",
         "recipient": "NGUYEN VAN A",
         "bankName": "Vietcombank",
-        "method": "m2onvnd",
+        "method": "m2ovnd",
     },
     "url": "https://pipay.su/pay/ozon-vnd-1",
 }
@@ -151,7 +151,7 @@ class SberObmenOzonVietnamPayinTests(TestCase):
         self.merchant_user = merchant_user
 
     def test_ozon_vnd_maps_to_pipay_shop_method(self):
-        self.assertEqual(pipay_method_for("Ozon", "VND"), ("m2onvnd", "ozon"))
+        self.assertEqual(pipay_method_for("Ozon", "VND"), ("m2ovnd", "ozon"))
 
     def test_h2h_asks_pipay_and_returns_vietnam_requisites(self):
         captured = {}
@@ -177,11 +177,11 @@ class SberObmenOzonVietnamPayinTests(TestCase):
 
         pay_in.refresh_from_db()
         self.assertEqual(captured.get("geo"), "VND")
-        self.assertEqual(captured.get("method"), "m2onvnd")
+        self.assertEqual(captured.get("method"), "m2ovnd")
         self.assertNotEqual(pay_in.status.name, "Declined")
         self.assertEqual(pay_in.order.payment_details.group.trader.user.username, "pipay")
         session = PipayPayInSession.objects.get(pay_in=pay_in)
-        self.assertEqual(session.method_code, "m2onvnd")
+        self.assertEqual(session.method_code, "m2ovnd")
         self.assertEqual(session.cross_border_currency, "VND")
         details = serializer.data.get("payment_details") or {}
         self.assertEqual(details.get("phone"), "+84901234567")
@@ -202,7 +202,7 @@ class SberObmenOzonVietnamPayinTests(TestCase):
                     "method": "ozonsbp",
                 },
                 "url": "https://pipay.su/pay/ozon-vnd-tj",
-                "_method": "m2onvnd",
+                "_method": "m2ovnd",
             }
 
         with patch("payments.pipay_client.pipay_create_payment", side_effect=fake_create):
@@ -248,10 +248,10 @@ class SberObmenOzonVietnamPayinTests(TestCase):
 
         pay_in.refresh_from_db()
         self.assertEqual(captured.get("geo"), "VND")
-        self.assertEqual(captured.get("method"), "m2onvnd")
+        self.assertEqual(captured.get("method"), "m2ovnd")
         self.assertNotEqual(pay_in.status.name, "Declined")
         session = PipayPayInSession.objects.get(pay_in=pay_in)
-        self.assertEqual(session.method_code, "m2onvnd")
+        self.assertEqual(session.method_code, "m2ovnd")
         self.assertEqual(session.create_response["result"]["address"], "+84901234567")
 
     def test_h2h_accepts_local_vietnam_phone(self):
@@ -264,10 +264,10 @@ class SberObmenOzonVietnamPayinTests(TestCase):
                     "address": "0901234567",
                     "recipient": "NGUYEN VAN A",
                     "bankName": "Local Bank",
-                    "method": "m2onvnd",
+                    "method": "m2ovnd",
                 },
                 "url": "https://pipay.su/pay/ozon-vnd-local",
-                "_method": "m2onvnd",
+                "_method": "m2ovnd",
             }
 
         with patch("payments.pipay_client.pipay_create_payment", side_effect=fake_create):
@@ -303,12 +303,12 @@ class SberObmenOzonVietnamShellTest(TransactionTestCase):
 
         def fake_create(pay_in):
             body = dict(PIPAY_VND_RESPONSE)
-            body["_method"] = "m2onvnd"
+            body["_method"] = "m2ovnd"
             return True, body
 
         with patch("payments.pipay_client.pipay_create_payment", side_effect=fake_create):
             create_payin(self.merchant)
 
         session = PipayPayInSession.objects.get(pay_in__merchant=self.merchant)
-        self.assertEqual(session.method_code, "m2onvnd")
+        self.assertEqual(session.method_code, "m2ovnd")
         self.assertEqual(session.create_response["result"]["address"], "+84901234567")

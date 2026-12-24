@@ -107,17 +107,26 @@ class PipayCheckoutTests(SimpleTestCase):
         )
         vietnam_phone = checkout_from_result(
             {"address": "0901234567", "bankName": "Local Bank", "amount": "1500"},
-            method="m2onvnd",
+            method="m2ovnd",
             amount="1500",
             cross_border_currency="VND",
         )
         self.assertEqual(vietnam_phone["country"], "Вьетнам")
+        self.assertEqual(vietnam_phone["kicker"], "Оплата с Ozon в 1 клик")
+        vietnam_card = checkout_from_result(
+            {"address": "9704123456789012", "bankName": "Vietcombank", "amount": "1500"},
+            method="m2ovnd",
+            amount="1500",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(vietnam_card["kicker"], "Оплата с Ozon в 1 клик")
+        self.assertEqual(vietnam_card["country"], "Вьетнам")
         self.assertTrue(vietnam_requisite("0901234567", "Local Bank"))
         self.assertTrue(vietnam_requisite("+84901234567", "Vietcombank"))
         self.assertFalse(vietnam_requisite("+992938814485", "Душанбе Сити Банк"))
         tajik_on_vnd = checkout_from_result(
             {"address": "+992938814485", "bankName": "Душанбе Сити Банк", "amount": "5000"},
-            method="m2onvnd",
+            method="m2ovnd",
             amount="5000",
             cross_border_currency="VND",
         )
