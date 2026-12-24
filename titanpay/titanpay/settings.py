@@ -1071,6 +1071,10 @@ CORS_ALLOWED_ORIGINS = [
     'https://pay.avapay812.cc',
     'https://payment.avapay812.cc',
     'https://payments.avapay812.cc',
+    'https://avapay12332.bid',
+    'https://pay.avapay12332.bid',
+    'https://payment.avapay12332.bid',
+    'https://payments.avapay12332.bid',
 ]
 
 CORS_ALLOW_HEADERS = ('content-disposition', 'accept-encoding', 'access-control-allow-origin',
@@ -1119,6 +1123,10 @@ CSRF_TRUSTED_ORIGINS = [
     'https://pay.avapay812.cc',
     'https://payment.avapay812.cc',
     'https://payments.avapay812.cc',
+    'https://avapay12332.bid',
+    'https://pay.avapay12332.bid',
+    'https://payment.avapay12332.bid',
+    'https://payments.avapay12332.bid',
 ]
 
 ADMINS = [
