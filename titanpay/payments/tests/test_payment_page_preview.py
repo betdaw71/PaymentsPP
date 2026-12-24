@@ -75,7 +75,31 @@ class PaymentPagePreviewTests(SimpleTestCase):
 
         psb = self._get("psb")
         self.assertEqual(psb.status_code, 200)
-        self.assertIn("992900123456", psb.content.decode("utf-8"))
+        psb_body = psb.content.decode("utf-8")
+        self.assertIn("992900123456", psb_body)
+        self.assertNotIn("<span class=\"one\">1</span>win", psb_body)
+        self.assertNotIn(">1win<", psb_body.lower())
+
+    def test_psb_pages_drop_reference_branding(self):
+        from pathlib import Path
+
+        from payments.payment_page import _payment_page_brand
+
+        root = Path(__file__).resolve().parents[2]
+        sources = [
+            root / "templates" / "payment_page" / "pay_psb_mobcom.html",
+            root / "payments" / "static" / "psb_mobcom" / "demo.html",
+            root / "payments" / "preview_catalog.py",
+        ]
+        for path in sources:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("<span class=\"one\">1</span>win", text)
+            self.assertNotIn("1win — оплата", text)
+            self.assertNotIn("1wpay-style", text)
+        with self.settings(PAYMENT_PAGE_BRAND="1win"):
+            self.assertEqual(_payment_page_brand(), "Оплата")
+        with self.settings(PAYMENT_PAGE_BRAND="AvaPay"):
+            self.assertEqual(_payment_page_brand(), "AvaPay")
 
     def test_auto_preview_uses_classic_sample(self):
         res = self._get("auto")

@@ -52,7 +52,6 @@
       letter-spacing: .02em;
       font-size: 1.35rem;
     }
-    .brand .one { color: #3b82f6; }
     .close {
       width: 36px; height: 36px; border-radius: 999px;
       border: 0; background: transparent; color: var(--muted);
@@ -419,13 +418,10 @@
       amountRaw = String(data.amount ?? "");
       phoneRaw = pd.phone || (checkout && checkout.phone) || "";
 
-      const brand = (data.appearance && data.appearance.brand) || BRAND || "Оплата";
+      const rawBrand = (data.appearance && data.appearance.brand) || BRAND || "Оплата";
+      const brand = /1win|1wpay/i.test(rawBrand) ? "Оплата" : rawBrand;
       const brandEl = document.getElementById("brand-line");
-      if (/1win/i.test(brand)) {
-        brandEl.innerHTML = `<span class="one">1</span>win`;
-      } else {
-        brandEl.textContent = brand;
-      }
+      brandEl.textContent = brand;
 
       document.getElementById("amount-line").textContent = formatAmount(data.amount, data.currency || "₽");
       document.getElementById("banner-text").innerHTML =
