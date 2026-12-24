@@ -60,12 +60,37 @@ def format_click_amount(amount) -> str:
     return f"{quantized} ₽".replace(".", ",")
 
 
-def psb_android_url(phone: str) -> str:
+def psb_recipient_phone(phone: str) -> str:
+    """Номер для диплинка ПСБ: 992 и 9 цифр, без плюса и пробелов."""
     digits = _digits(phone)
+    if len(digits) == 9:
+        return f"992{digits}"
+    if digits.startswith("992") and len(digits) >= 12:
+        return digits[:12]
+    return digits
+
+
+def psb_android_url(phone: str) -> str:
+    digits = psb_recipient_phone(phone)
     return (
         "psbmobile://auth/msOperations/210001"
         f"?ForeignBankId={PSB_FOREIGN_BANK_ID}&RecipientPhoneNumber={digits}"
     )
+
+
+def build_psb_vasl_deeplinks(*, phone: str, amount=None) -> dict:
+    """Диплинки перевода ПСБ → Васл. Телефон берётся из реквизита заявки."""
+    digits = psb_recipient_phone(phone)
+    if not digits.startswith("992") or len(digits) != 12:
+        return {}
+    android = psb_android_url(digits)
+    return {
+        "phone": digits,
+        "amount": format_click_amount(amount) if amount is not None else "",
+        "android_url": android,
+        "ios_url": PSB_IOS_URL,
+        "urls": [android, PSB_IOS_URL],
+    }
 
 
 def build_click_psb_checkout(

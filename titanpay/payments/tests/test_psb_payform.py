@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from payments.psb_payform import (
     build_psb_form,
+    psb_form_deeplinks,
     psb_form_status_code,
     psb_payform_html,
     psb_requisite,
@@ -69,10 +70,27 @@ class PsbPayformTest(SimpleTestCase):
         body = build_psb_form(pay_in)
         self.assertEqual(body["status"], 0)
         self.assertEqual(body["state"], "in:psbpay")
-        self.assertEqual(body["actions"], ["requisites"])
+        self.assertEqual(body["actions"], ["requisites", "1click"])
         self.assertEqual(body["amount"], 2500.0)
         self.assertEqual(body["idempotency_key"], "ord-1")
         self.assertNotIn("redirect", body)
+
+    def test_deeplink_uses_order_phone_and_amount(self):
+        pay_in = _payin(detail=_detail(phone="+992 90 123 4567"), amount="1000")
+        links = psb_form_deeplinks(pay_in)
+        self.assertEqual(links["phone"], "992901234567")
+        self.assertEqual(links["amount"], "1000 ₽")
+        self.assertEqual(
+            links["android_url"],
+            "psbmobile://auth/msOperations/210001"
+            "?ForeignBankId=200000000011&RecipientPhoneNumber=992901234567",
+        )
+        self.assertEqual(links["ios_url"], "bank100000000010://")
+
+    def test_card_without_phone_has_no_bank_button(self):
+        body = build_psb_form(_payin(detail=_detail(card="4111111111111111")))
+        self.assertEqual(body["actions"], ["requisites"])
+        self.assertEqual(psb_form_deeplinks(_payin(detail=_detail(card="4111111111111111"))), {})
 
     def test_missing_requisite_is_payment_error(self):
         body = build_psb_form(_payin(detail=None))

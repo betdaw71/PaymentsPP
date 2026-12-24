@@ -2,7 +2,9 @@
 
 Страница — собранная форма: телефон или карта, сумма в рублях и инструкция
 из семи шагов, когда получатель Васл. Форма сама ходит на
-POST /api/v2/external/payments/payins/forms/<id> с action show | confirm.
+POST /api/v2/external/payments/payins/forms/<id> с action show | confirm | 1click.
+На 1click сервер собирает диплинк из телефона и суммы заявки и отдаёт
+HTTPS-страницу, которая открывает приложение ПСБ.
 """
 from __future__ import annotations
 
@@ -11,11 +13,13 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from payments.click_checkout import build_psb_vasl_deeplinks
 from payments.models import PayIn
 from payments.preview_catalog import PSB_FORM_PREVIEW_BY_UUID
 
@@ -183,6 +187,11 @@ def build_psb_form(pay_in) -> dict:
     if code == 0 and not requisite:
         code = 7
     amount = getattr(pay_in, "amount", None)
+    actions = []
+    if requisite:
+        actions.append("requisites")
+        if code == 0 and psb_form_deeplinks(pay_in):
+            actions.append("1click")
     body = {
         "id": str(pay_in.id),
         "status": code,
@@ -192,7 +201,7 @@ def build_psb_form(pay_in) -> dict:
         "created_at": _iso(getattr(pay_in, "created_at", None) or timezone.now()),
         "expired_at": _iso(_expires_at(pay_in)),
         "requisite": requisite,
-        "actions": ["requisites"] if requisite else [],
+        "actions": actions,
     }
     redirect = ""
     if code == 5:
@@ -225,6 +234,27 @@ def psb_payform_html() -> str:
     return _SHELL
 
 
+def psb_form_deeplinks(pay_in) -> dict:
+    """Диплинк живой формы: телефон и сумма из заявки."""
+    order = getattr(pay_in, "order", None)
+    detail = getattr(order, "payment_details", None) if order is not None else None
+    phone = (getattr(detail, "phone", None) or "").strip() if detail is not None else ""
+    return build_psb_vasl_deeplinks(phone=phone, amount=getattr(pay_in, "amount", None))
+
+
+def psb_preview_deeplinks() -> dict:
+    preview = build_psb_form_preview()
+    requisite = preview.get("requisite") or {}
+    return build_psb_vasl_deeplinks(
+        phone=str(requisite.get("requisite") or ""),
+        amount=preview.get("amount"),
+    )
+
+
+def psb_click_launch_path(pay_in_id) -> str:
+    return f"/paymentRequest/{pay_in_id}/psb-app/"
+
+
 def build_psb_form_preview(state: str = "in:psbpay") -> dict:
     """Демо-payload формы без заявки в БД (для /preview/ и фиксированных UUID)."""
     now = timezone.now()
@@ -252,6 +282,55 @@ def psb_payform_shell(request, pay_in_id=None):
     return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
 
+def _psb_launch_context(pay_in_id, links: dict, back_url: str) -> dict:
+    return {
+        "pay_in_id": str(pay_in_id),
+        "phone": links.get("phone") or "",
+        "amount": links.get("amount") or "",
+        "android_url": links.get("android_url") or "",
+        "ios_url": links.get("ios_url") or "",
+        "urls_json": json.dumps(links.get("urls") or [], ensure_ascii=False),
+        "back_url": back_url,
+    }
+
+
+@xframe_options_exempt
+def psb_payform_app_launch(request, pay_in_id):
+    """HTTPS-страница, которую форма открывает после 1click. Диплинк собирается здесь."""
+    preview_state = PSB_FORM_PREVIEW_BY_UUID.get(pay_in_id)
+    if preview_state is not None:
+        if preview_state != "in:psbpay":
+            raise Http404("PSB deeplink unavailable")
+        links = psb_preview_deeplinks()
+        if not links:
+            raise Http404("PSB deeplink unavailable")
+        return render(
+            request,
+            "payment_page/psb_vasl_launch.html",
+            _psb_launch_context(pay_in_id, links, f"/paymentRequest/{pay_in_id}/"),
+        )
+
+    try:
+        pay_in = PayIn.objects.select_related(
+            "status",
+            "payment_system",
+            "order__status",
+            "order__payment_details__group__payment_system",
+        ).get(id=pay_in_id)
+    except PayIn.DoesNotExist as exc:
+        raise Http404("Payment not found") from exc
+    if not uses_psb_transgran_page(pay_in) or psb_form_status_code(pay_in) != 0:
+        raise Http404("PSB deeplink unavailable")
+    links = psb_form_deeplinks(pay_in)
+    if not links:
+        raise Http404("PSB deeplink unavailable")
+    return render(
+        request,
+        "payment_page/psb_vasl_launch.html",
+        _psb_launch_context(pay_in_id, links, f"/{pay_in_id}/"),
+    )
+
+
 def serve_psb_static(request, bucket: str, filename: str):
     types = _BUCKET_TYPES.get(bucket)
     safe = Path(filename).name
@@ -269,11 +348,14 @@ def serve_psb_static(request, bucket: str, filename: str):
 @csrf_exempt
 @require_POST
 def psb_payform_api(request, pay_in_id):
+    action, click_step = _form_action(request)
     preview_state = PSB_FORM_PREVIEW_BY_UUID.get(pay_in_id)
     if preview_state is not None:
         body = build_psb_form_preview(preview_state)
         body["id"] = str(pay_in_id)
         body["idempotency_key"] = str(pay_in_id)
+        if action == "1click" and preview_state == "in:psbpay" and psb_preview_deeplinks():
+            body["redirect"] = request.build_absolute_uri(psb_click_launch_path(pay_in_id))
         return JsonResponse({"response": body})
 
     try:
@@ -287,16 +369,30 @@ def psb_payform_api(request, pay_in_id):
         return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
     if not uses_psb_transgran_page(pay_in):
         return JsonResponse({"error": {"code": 404, "message": "Платёж не найден"}}, status=404)
-    action = ""
-    try:
-        payload = json.loads((request.body or b"{}").decode("utf-8") or "{}")
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        payload = {}
-    if isinstance(payload, dict):
-        action = str(payload.get("action") or "")
     if action == "confirm":
         mark_psb_money_sent(pay_in)
         pay_in.refresh_from_db()
         if getattr(pay_in, "order_id", None):
             pay_in.order.refresh_from_db()
-    return JsonResponse({"response": build_psb_form(pay_in)})
+    body = build_psb_form(pay_in)
+    if action == "1click" and "1click" in body.get("actions", []) and body.get("status") == 0:
+        body["redirect"] = request.build_absolute_uri(psb_click_launch_path(pay_in.id))
+        body["click_step"] = click_step
+    return JsonResponse({"response": body})
+
+
+def _form_action(request) -> tuple[str, int]:
+    try:
+        payload = json.loads((request.body or b"{}").decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = {}
+    if not isinstance(payload, dict):
+        return "", 1
+    action = str(payload.get("action") or "")
+    try:
+        click_step = int(payload.get("click_step") or 1)
+    except (TypeError, ValueError):
+        click_step = 1
+    if click_step < 1:
+        click_step = 1
+    return action, click_step

@@ -257,6 +257,32 @@ class PaymentPagePreviewTests(SimpleTestCase):
         payload = res.content.decode("utf-8")
         self.assertIn("in:psbpay", payload)
         self.assertIn("992988562395", payload)
+        self.assertIn("1click", payload)
+
+        click = self.factory.post(
+            f"/api/v2/external/payments/payins/forms/{PSB_FORM_PREVIEW_UUID}",
+            data=b'{"action":"1click","click_step":1}',
+            content_type="application/json",
+        )
+        clicked = psb_payform_api(click, PSB_FORM_PREVIEW_UUID)
+        self.assertEqual(clicked.status_code, 200)
+        clicked_payload = json.loads(clicked.content.decode("utf-8"))
+        self.assertTrue(
+            clicked_payload["response"]["redirect"].endswith(
+                f"/paymentRequest/{PSB_FORM_PREVIEW_UUID}/psb-app/"
+            )
+        )
+
+        from payments.psb_payform import psb_payform_app_launch
+
+        launch = psb_payform_app_launch(
+            self.factory.get(f"/paymentRequest/{PSB_FORM_PREVIEW_UUID}/psb-app/"),
+            PSB_FORM_PREVIEW_UUID,
+        )
+        launch_body = launch.content.decode("utf-8")
+        self.assertIn("RecipientPhoneNumber=992988562395", launch_body)
+        self.assertIn("bank100000000010://", launch_body)
+        self.assertIn("500", launch_body)
 
         gazprom_req = self.factory.post(
             f"/api/v2/external/payments/payins/forms/{PSB_FORM_GAZPROM_PREVIEW_UUID}",

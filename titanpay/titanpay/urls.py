@@ -50,7 +50,7 @@ from payments.payment_page import (
     payment_page_redirect,
 )
 from payments.payment_page_assets import serve_payment_page_asset
-from payments.psb_payform import psb_payform_api, psb_payform_shell, serve_psb_static
+from payments.psb_payform import psb_payform_api, psb_payform_app_launch, psb_payform_shell, serve_psb_static
 from basics.security_txt import security_txt
 
 admin.site.site_header = admin.site.site_title = 'AvaPay'
@@ -141,6 +141,7 @@ urlpatterns = [
     path('assets/<str:filename>', serve_psb_static, {'bucket': 'assets'}, name='psb-payform-asset'),
     path('fonts/<str:filename>', serve_psb_static, {'bucket': 'fonts'}, name='psb-payform-font'),
     path('instructions/<str:filename>', serve_psb_static, {'bucket': 'instructions'}, name='psb-payform-instruction'),
+    path('paymentRequest/<uuid:pay_in_id>/psb-app/', psb_payform_app_launch, name='psb-payform-app'),
     path('paymentRequest/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-request'),
     path('paymentProcessing/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-processing'),
     path('paymentConfirmed/<uuid:pay_in_id>/', psb_payform_shell, name='psb-payform-confirmed'),
