@@ -217,12 +217,13 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             )
 
         api_key = merchant.api_keys.filter(active=True).order_by("-created_at").first()
+        token = Token.objects.filter(user=user).first()
+        if not user_created and (api_key is None or token is None):
+            raise SystemExit("ERROR: SberObmen token or private key missing, keys were not created")
         if api_key is None:
             api_key = APIKeys.create(merchant=merchant)
-            Token.objects.filter(user=user).delete()
+        if token is None:
             token = Token.objects.create(user=user)
-        else:
-            token, _ = Token.objects.get_or_create(user=user)
 
     print("\n" + "=" * 60)
     print("ГОТОВО — SberObmen")
