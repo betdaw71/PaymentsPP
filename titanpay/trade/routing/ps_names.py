@@ -104,6 +104,9 @@ def routing_payment_systems(payment_system: PaymentSystem) -> list[PaymentSystem
         names |= kzt_c2c_bank_ps_names()
     if payment_system.name in psb_sender_ps_names():
         names |= psb_bank_ps_names()
+    # Ozon и TBank тоже могут прийти на группу Vasl Bank, если банк разрешён на группе.
+    if payment_system.name in {"Ozon", "TBank"}:
+        names.add("Vasl Bank")
     qs = PaymentSystem.objects.filter(name__in=names)
     if payment_system.currency_id:
         qs = qs.filter(currency_id=payment_system.currency_id)

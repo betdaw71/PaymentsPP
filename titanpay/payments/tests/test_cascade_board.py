@@ -6,6 +6,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 
 from basics.models import Balance, Currency, PaymentDetailsGroup, PaymentSystem, Trader
+from merchant.models import Merchant
 from payments.cascade_board import keep_c2ckzt_astrum, order_groups_by_positions
 from payments.models import RoutingCascade, RoutingCascadeSlot
 from payments.psp_payin import sort_groups_for_routing
@@ -109,6 +110,24 @@ class SavedC2ckztCascadeKeepsAstrumTest(TestCase):
             )
         )
         ordered = sort_groups_for_routing(groups, payment_system=self.ps)
+        self.assertEqual(
+            [group.trader.user.username for group in ordered],
+            ["gipay1", "astrum_kzt"],
+        )
+
+    def test_pandapay_override_without_astrum_still_routes_to_astrum(self):
+        user = User.objects.create_user("pandapay", "x")
+        merchant = Merchant.objects.create(user=user)
+        cascade = RoutingCascade.objects.create(payment_system=self.ps, merchant=merchant)
+        RoutingCascadeSlot.objects.create(cascade=cascade, trader=self.gipay, position=1)
+        groups = list(
+            PaymentDetailsGroup.objects.filter(payment_system=self.ps).select_related(
+                "trader", "trader__user", "trader__team"
+            )
+        )
+        ordered = sort_groups_for_routing(
+            groups, merchant=merchant, payment_system=self.ps
+        )
         self.assertEqual(
             [group.trader.user.username for group in ordered],
             ["gipay1", "astrum_kzt"],

@@ -117,6 +117,32 @@ class MerchantSolution(models.Model):
     payment_page_design = models.CharField(max_length=32, blank=True, default="")
 
 
+class MerchantGeoMdr(models.Model):
+    """Pay-in MDR for one merchant method and one cross-border destination."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    merchant = models.ForeignKey(to=Merchant, on_delete=models.CASCADE, related_name="geo_mdr")
+    payment_system = models.ForeignKey(to=PaymentSystem, on_delete=models.CASCADE)
+    cross_border_currency = models.CharField(max_length=8)
+    mdr_in = models.DecimalField(
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        max_digits=32,
+        decimal_places=2,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["merchant", "payment_system", "cross_border_currency"],
+                name="uniq_merchant_geo_mdr",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.merchant_id} {self.payment_system_id} {self.cross_border_currency} {self.mdr_in}"
+
+
 class SubMerchant(models.Model):
     id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     user = models.OneToOneField(to=User, on_delete=models.CASCADE)

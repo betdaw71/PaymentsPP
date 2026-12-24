@@ -179,6 +179,62 @@ def _recall_wallet(address: str) -> Decimal | None:
     return None
 
 
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def tron_address_payload(address: str) -> bytes:
+    """Base58Check Tron address → 21 bytes, first byte 0x41."""
+    import hashlib
+
+    raw_addr = (address or "").strip()
+    if not raw_addr:
+        raise ValueError("empty tron address")
+    n = 0
+    for ch in raw_addr:
+        n = n * 58 + _B58.index(ch)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    pad = 0
+    for ch in raw_addr:
+        if ch == "1":
+            pad += 1
+        else:
+            break
+    decoded = b"\x00" * pad + raw
+    if len(decoded) < 5:
+        raise ValueError("short tron address")
+    payload, checksum = decoded[:-4], decoded[-4:]
+    calc = hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+    if checksum != calc or len(payload) != 21 or payload[0] != 0x41:
+        raise ValueError("bad tron address")
+    return payload
+
+
+def fetch_trc20_balance_of(wallet: str, contract: str, headers: dict | None = None) -> Decimal:
+    """USDT balanceOf. Нужен, когда /v1/accounts отдаёт пустой data у неактивированного адреса."""
+    import requests
+
+    payload = tron_address_payload(wallet)
+    parameter = payload[1:].hex().rjust(64, "0")
+    response = requests.post(
+        "https://api.trongrid.io/wallet/triggerconstantcontract",
+        headers=headers or {},
+        json={
+            "owner_address": wallet,
+            "contract_address": contract,
+            "function_selector": "balanceOf(address)",
+            "parameter": parameter,
+            "visible": True,
+        },
+        timeout=12,
+    )
+    response.raise_for_status()
+    body = response.json() or {}
+    raw = ((body.get("constant_result") or [None])[0]) or ""
+    if not raw:
+        raise ValueError("empty balanceOf result")
+    return money(Decimal(int(str(raw), 16)) / Decimal("1000000"))
+
+
 def fetch_platform_wallet_usdt(address=None) -> tuple[Decimal, str]:
     """USDT TRC-20 через TronGrid. 429 → last-known-good / manual pin, не обнуляем."""
     import time
@@ -236,8 +292,11 @@ def fetch_platform_wallet_usdt(address=None) -> tuple[Decimal, str]:
                     amount = money(Decimal(str(raw)) / Decimal("1000000"))
                     _remember_wallet(wallet, amount)
                     return amount, wallet
-                _remember_wallet(wallet, ZERO)
-                return ZERO, wallet
+                # Пустой data бывает у адреса, который получил только USDT и ещё не активирован TRX.
+                # /v1/accounts тогда не показывает 722 USDT, а balanceOf показывает.
+                amount = fetch_trc20_balance_of(wallet, contract, headers)
+                _remember_wallet(wallet, amount)
+                return amount, wallet
             except Exception as exc:
                 last_exc = exc
                 time.sleep(0.8 * (attempt + 1))
@@ -308,13 +367,83 @@ def iter_cash_wallet_targets(trader_team_ids=None) -> list[tuple[str, str]]:
     return out
 
 
-def fetch_cash_wallets_usdt(trader_team_ids=None) -> tuple[Decimal, list[dict]]:
+def _split_addresses(raw: str) -> list[str]:
+    out = []
+    seen = set()
+    for part in (raw or "").split(","):
+        addr = part.strip()
+        if addr and addr not in seen:
+            seen.add(addr)
+            out.append(addr)
+    return out
+
+
+def partner_wallet_addresses() -> list[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_WALLETS", None) or "TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV").strip()
+    return _split_addresses(raw)
+
+
+def partner2_wallet_addresses() -> list[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER2_WALLETS", None) or "TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP").strip()
+    return _split_addresses(raw)
+
+
+def first_partner_usernames() -> set[str]:
+    from django.conf import settings
+
+    raw = (getattr(settings, "CASH_REGISTER_PARTNER_USERNAMES", None) or "smart,smart_admin").strip()
+    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def partner_cash_is_second(username: str | None) -> bool:
+    """Второй кабинет: не smart/smart_admin. Пустой логин оставляет прежнюю кассу Smart."""
+    name = (username or "").strip().lower()
+    if not name or name in first_partner_usernames():
+        return False
+    from django.conf import settings
+
+    pinned = (getattr(settings, "CASH_REGISTER_PARTNER2_USERNAME", None) or "").strip().lower()
+    if pinned:
+        return name == pinned
+    return True
+
+
+def partner_cash_wallet_addresses(username: str | None = None) -> list[str]:
+    if partner_cash_is_second(username):
+        blocked = set(partner_wallet_addresses())
+        return [addr for addr in partner2_wallet_addresses() if addr not in blocked]
+    return partner_wallet_addresses()
+
+
+def fetch_cash_wallets_usdt(
+    trader_team_ids=None,
+    *,
+    include_partner_wallets=False,
+    partner_wallets=None,
+    exclude_wallets=None,
+) -> tuple[Decimal, list[dict]]:
     """Сумма USDT TRC-20: платформа + кошельки трейдеров (как ты считаешь в TronLink)."""
     import time
 
     rows: list[dict] = []
     total = ZERO
-    targets = iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
+    blocked = {addr for addr in (exclude_wallets or []) if addr}
+    targets = [
+        (address, label)
+        for address, label in iter_cash_wallet_targets(trader_team_ids=trader_team_ids)
+        if address not in blocked
+    ]
+    if include_partner_wallets:
+        seen = {address for address, _label in targets}
+        addresses = partner_wallet_addresses() if partner_wallets is None else list(partner_wallets)
+        for address in addresses:
+            if address and address not in seen and address not in blocked:
+                seen.add(address)
+                targets.append((address, "partner_wallet"))
     for i, (address, label) in enumerate(targets):
         if i:
             # TronGrid free tier легко ловит 429 на втором адресе
@@ -614,9 +743,244 @@ def _period_pnl(start: datetime, end: datetime, merchant_ids=None, team_ids=None
     }
 
 
-def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None) -> dict:
+def partner_investment_rows(raw: str | None = None) -> list[dict]:
+    """Начальные вложения партнёров. Вычитаются из итоговой кассы."""
+    from django.conf import settings
+
+    if raw is None:
+        raw = (getattr(settings, "CASH_REGISTER_PARTNER_INVESTMENTS", None) or "partner55:1000,partner77:500").strip()
+    else:
+        raw = (raw or "").strip()
+    rows = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, _, amount = part.partition(":")
+        name = name.strip()
+        if not name:
+            continue
+        amount = amount.strip()
+        shown = ""
+        if amount:
+            try:
+                shown = money_str(amount)
+            except Exception:
+                shown = amount
+        rows.append({
+            "username": name,
+            "available": shown,
+            "included_in_cash": True,
+            "note": "initial_investment",
+        })
+    return rows
+
+
+def _partner_merchant_net(merchant, *, kzt_rate) -> Decimal:
+    net = money(_bal(merchant, "balance") + _bal(merchant, "frozen_balance"))
+    kzt = money(_bal(merchant, "balance_kzt") + _bal(merchant, "frozen_balance_kzt"))
+    if kzt:
+        net = money(net + kzt_to_usd(kzt, rate=kzt_rate))
+    kgs = money(_bal(merchant, "balance_kgs") + _bal(merchant, "frozen_balance_kgs"))
+    if kgs:
+        from basics.models import PaymentSystem
+
+        ps = PaymentSystem.objects.filter(name="PHONEKGS").only("usdt_exchange_rate").first()
+        rate = money(getattr(ps, "usdt_exchange_rate", 0) if ps is not None else 0)
+        if rate > 0:
+            net = money(net + kgs / rate)
+    return net
+
+
+def partner_snapshot(now=None, team_ids=None, merchant_ids=None, partner_username=None) -> dict:
+    """Касса партнёр-админа.
+
+    Активы: кошельки пула, плюс трейдеры/провайдеры с отрицательным балансом,
+    плюс мерчанты с отрицательным балансом (сумма со знаком плюс).
+    Долги: мерчанты с положительным балансом и трейдеры/провайдеры с положительным.
+    У мерчанта net = баланс − rolling reserve. Отрицательный net — мерчант нам должен, это актив.
+    Касса = активы − долги − вложения этого кабинета.
+    smart / smart_admin читают свой кошелёк и свои вложения.
+    Второй кабинет читает TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP и отдельные вложения.
+    """
+    from basics.models import Trader
+    from merchant.models import Merchant
+
+    current, day_start, month_start = moscow_bounds(now)
+    kzt_rate = c2ckzt_usdt_rate()
+    team_ids = list(team_ids or [])
+    merchant_ids = list(merchant_ids or [])
+
+    second_cabinet = partner_cash_is_second(partner_username)
+    wallet_usdt, wallet_rows = fetch_cash_wallets_usdt(
+        trader_team_ids=team_ids,
+        include_partner_wallets=True,
+        partner_wallets=partner_cash_wallet_addresses(partner_username),
+        exclude_wallets=partner_wallet_addresses() if second_cabinet else None,
+    )
+    if second_cabinet:
+        from django.conf import settings
+
+        investments = partner_investment_rows(getattr(settings, "CASH_REGISTER_PARTNER2_INVESTMENTS", "") or "")
+    else:
+        investments = partner_investment_rows()
+
+    trader_asset_rows = []
+    trader_debt_rows = []
+    trader_asset_total = ZERO
+    trader_debt_total = ZERO
+    traders = Trader.objects.select_related("user", "balance_usdt", "frozen_balance_usdt", "team")
+    if team_ids:
+        traders = traders.filter(team_id__in=team_ids)
+    else:
+        traders = traders.none()
+    for trader in traders:
+        available = _bal(trader, "balance_usdt")
+        frozen = _bal(trader, "frozen_balance_usdt")
+        net = money(available + frozen)
+        if net == 0:
+            continue
+        username = trader.user.username if trader.user_id else ""
+        row = {
+            "username": username,
+            "available": money_str(available),
+            "frozen": money_str(frozen),
+            "net": money_str(abs(net)),
+            "team": trader.team.name if trader.team_id else "",
+        }
+        if net < 0:
+            owed = money(-net)
+            trader_asset_total += owed
+            row["net"] = money_str(owed)
+            row["note"] = "trader_owes_us"
+            trader_asset_rows.append(row)
+        else:
+            trader_debt_total += net
+            row["net"] = money_str(net)
+            trader_debt_rows.append(row)
+
+    merchant_asset_rows = []
+    merchant_debt_rows = []
+    merchant_asset_total = ZERO
+    merchant_debt_total = ZERO
+    merchants = Merchant.objects.select_related(
+        "user",
+        "balance",
+        "frozen_balance",
+        "balance_kzt",
+        "frozen_balance_kzt",
+        "balance_kgs",
+        "frozen_balance_kgs",
+    )
+    if merchant_ids:
+        merchants = merchants.filter(id__in=merchant_ids)
+    else:
+        merchants = merchants.none()
+    for merchant in merchants:
+        balance = _partner_merchant_net(merchant, kzt_rate=kzt_rate)
+        rolling = money(merchant.rolling_reserve)
+        net = money(balance - rolling)
+        if net == 0:
+            continue
+        username = merchant.user.username if merchant.user_id else ""
+        shown = money(abs(net))
+        row = {
+            "username": username,
+            "available": money_str(_bal(merchant, "balance")),
+            "frozen": money_str(_bal(merchant, "frozen_balance")),
+            "rolling_reserve": money_str(rolling),
+            "net": money_str(shown),
+            "merchant_available": money_str(balance),
+            "kind": "partner_merchant",
+        }
+        if net < 0:
+            merchant_asset_total += shown
+            row["available"] = money_str(shown)
+            row["note"] = "merchant_owes_us"
+            merchant_asset_rows.append(row)
+        else:
+            merchant_debt_total += shown
+            row["net"] = money_str(net)
+            merchant_debt_rows.append(row)
+
+    investments_total = ZERO
+    for row in investments:
+        if row.get("available"):
+            investments_total += money(row["available"])
+    investments_total = money(investments_total)
+
+    assets_total = money(wallet_usdt + trader_asset_total + merchant_asset_total)
+    liabilities_total = money(merchant_debt_total + trader_debt_total)
+    cash = money(assets_total - liabilities_total - investments_total)
+    return {
+        "as_of": current.isoformat(),
+        "timezone": "Europe/Moscow",
+        "partner_cash": True,
+        "cash": money_str(cash),
+        "equity": money_str(cash),
+        "accounting_margin": "0.00",
+        "kzt_usdt_rate": money_str(kzt_rate),
+        "assets": {
+            "total": money_str(assets_total),
+            "psp_total": "0.00",
+            "traders_total": money_str(trader_asset_total),
+            "receivables_total": money_str(merchant_asset_total),
+            "wallet_total": money_str(wallet_usdt),
+            "investments_total": money_str(investments_total),
+            "psp": [],
+            "traders": sorted(trader_asset_rows, key=lambda row: row["username"]),
+            "receivables": sorted(merchant_asset_rows, key=lambda row: row["username"]),
+            "wallets": wallet_rows,
+            "investments": investments,
+        },
+        "liabilities": {
+            "total": money_str(liabilities_total),
+            "merchants_total": money_str(merchant_debt_total),
+            "agents_total": "0.00",
+            "teamleads_total": "0.00",
+            "psp_deposits_total": "0.00",
+            "traders_owed_total": money_str(trader_debt_total),
+            "insurance_deposits_total": "0.00",
+            "merchants": sorted(merchant_debt_rows, key=lambda row: row["username"]),
+            "agents": [],
+            "teamleads": [],
+            "psp_deposits": [],
+            "traders_owed": sorted(trader_debt_rows, key=lambda row: row["username"]),
+        },
+        "memo": {
+            "rolling_reserve": "0.00",
+            "working_deposit": "0.00",
+            "platform_aggregator": "0.00",
+            "investments_excluded": False,
+            "note": (
+                "Касса партнёра = кошельки + трейдеры с минусом + мерчанты с минусом после rolling "
+                "− мерчанты с плюсом − трейдеры с плюсом − вложения"
+                + (
+                    " " + ", ".join(row["username"] for row in investments)
+                    if investments
+                    else ""
+                )
+                + "."
+            ),
+        },
+        "pnl": {
+            "day": _period_pnl(day_start, current, merchant_ids=merchant_ids, team_ids=team_ids),
+            "month": _period_pnl(month_start, current, merchant_ids=merchant_ids, team_ids=team_ids),
+        },
+    }
+
+
+def snapshot(now=None, team_ids=None, merchant_ids=None, agent_ids=None, teamlead_ids=None, partner_username=None) -> dict:
     from basics.models import TeamLead, Trader
     from merchant.models import Agent, Merchant
+
+    if team_ids is not None or merchant_ids is not None:
+        return partner_snapshot(
+            now=now,
+            team_ids=team_ids,
+            merchant_ids=merchant_ids,
+            partner_username=partner_username,
+        )
 
     current, day_start, month_start = moscow_bounds(now)
     prepaid_psp = prepaid_to_psp_names()

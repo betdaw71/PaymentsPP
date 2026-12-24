@@ -9,8 +9,9 @@ DESIGN_MELBET = "melbet"
 DESIGN_PIPAY = "pipay"
 DESIGN_PSB = "psb"
 DESIGN_GAZPROM = "gazprom"
+DESIGN_ALFA = "alfa"
 
-DESIGN_CODES = (DESIGN_AUTO, DESIGN_CLASSIC, DESIGN_MELBET, DESIGN_PIPAY, DESIGN_PSB, DESIGN_GAZPROM)
+DESIGN_CODES = (DESIGN_AUTO, DESIGN_CLASSIC, DESIGN_MELBET, DESIGN_PIPAY, DESIGN_PSB, DESIGN_GAZPROM, DESIGN_ALFA)
 
 DESIGN_TEMPLATES = {
     DESIGN_CLASSIC: "payment_page/pay.html",
@@ -18,6 +19,7 @@ DESIGN_TEMPLATES = {
     DESIGN_PIPAY: "payment_page/pay_pipay.html",
     DESIGN_PSB: "payment_page/pay_psb_mobcom.html",
     DESIGN_GAZPROM: "payment_page/pay_gazprom.html",
+    DESIGN_ALFA: "payment_page/pay_alfa.html",
 }
 
 DESIGN_LABELS = {
@@ -27,6 +29,7 @@ DESIGN_LABELS = {
     DESIGN_PIPAY: "PiPay / Ozon",
     DESIGN_PSB: "PSB dark",
     DESIGN_GAZPROM: "Газпромбанк",
+    DESIGN_ALFA: "Альфа-Банк",
 }
 
 
@@ -113,7 +116,7 @@ def resolve_design_code(merchant, query_tpl: str | None = None, pay_in=None) -> 
 def preview_design_code(design: str | None) -> str:
     """Код шаблона для предпросмотра. auto/пусто → classic."""
     chosen = _normalize(design)
-    if chosen in (DESIGN_CLASSIC, DESIGN_MELBET, DESIGN_PIPAY, DESIGN_PSB, DESIGN_GAZPROM):
+    if chosen in (DESIGN_CLASSIC, DESIGN_MELBET, DESIGN_PIPAY, DESIGN_PSB, DESIGN_GAZPROM, DESIGN_ALFA):
         return chosen
     return DESIGN_CLASSIC
 
@@ -140,6 +143,10 @@ def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
     ps = getattr(pay_in, "payment_system", None)
     if is_gazprom_payment_system(getattr(ps, "name", None)):
         return DESIGN_TEMPLATES[DESIGN_GAZPROM]
+    from payments.alfa_checkout import is_alfa_payment_system
+
+    if is_alfa_payment_system(getattr(ps, "name", None)):
+        return DESIGN_TEMPLATES[DESIGN_ALFA]
     try:
         if getattr(pay_in, "pipay_session", None) is not None:
             return DESIGN_TEMPLATES[DESIGN_PIPAY]
@@ -152,12 +159,12 @@ def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
 
 
 def uses_psb_form_shell(pay_in, query_tpl: str | None = None) -> bool:
-    """Vasl/Dushanbe SPA only when design is auto (method-specific, not a theme)."""
+    """PSB → Таджикистан открывает SPA-форму Васл всем мерчантам, включая Melbet и 1xbet."""
     from payments.psb_deeplinks import uses_psb_mobcom_page
     from payments.psb_payform import uses_psb_transgran_page
 
-    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl, pay_in=pay_in)
-    if design != DESIGN_AUTO:
+    override = (query_tpl or "").strip().lower()
+    if override:
         return False
     if uses_psb_mobcom_page(pay_in):
         return False

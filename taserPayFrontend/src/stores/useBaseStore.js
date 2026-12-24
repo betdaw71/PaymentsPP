@@ -507,6 +507,20 @@ export const useBaseStore = defineStore ({
         error: response.data,
       }
     },
+    async updatePaymentDetailSenderBanksById (params, id) {
+      const response = await instance.post (`/base/details/${id}/sender-banks/`, params)
+      if (response.status === 200) {
+        return {
+          data: response.data,
+          error: null,
+        }
+      }
+
+      return {
+        data: [],
+        error: response.data,
+      }
+    },
     async changePaymentDetailsDirectionStatusById (params, id) {
       const response = await instance.post (`/base/details/${id}/in-out/`, params)
       if (response.status === 200) {

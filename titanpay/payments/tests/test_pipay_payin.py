@@ -4,9 +4,13 @@ import json
 
 from django.test import SimpleTestCase, override_settings
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from payments.pipay_client import (
     pipay_map_requisite,
     pipay_method_for,
+    pipay_requisite_for_payin,
     pipay_sign,
     pipay_signature_ok,
     pipay_webhook_outcome,
@@ -21,7 +25,7 @@ class PipayMappingTests(SimpleTestCase):
         self.assertEqual(pipay_method_for("TBank", "UZS"), ("m2tbank", "tbank"))
         self.assertEqual(pipay_method_for("Ozon", "TJS"), ("m2ontjs", "ozon"))
         self.assertEqual(pipay_method_for("Ozon", "UZS"), ("m2onuzs", "ozon"))
-        self.assertEqual(pipay_method_for("Ozon", "VND"), ("ozonsbp", "ozon"))
+        self.assertEqual(pipay_method_for("Ozon", "VND"), ("m2ovnd", "ozon"))
         self.assertIsNone(pipay_method_for("TBank", "TJS"))
         self.assertIsNone(pipay_method_for("SberBank", "UZS"))
 
@@ -62,3 +66,32 @@ class PipayMappingTests(SimpleTestCase):
         self.assertEqual(sign, pipay_sign(body, "shop-secret"))
         self.assertTrue(pipay_signature_ok(body.encode(), sign))
         self.assertFalse(pipay_signature_ok(body.encode(), "nope"))
+
+    @override_settings(PAYMENT_PAGE_URL="avapay.net")
+    def test_merchant_requisite_uses_our_page(self):
+        pay_in = SimpleNamespace(
+            pk="11111111-1111-1111-1111-111111111111",
+            id="11111111-1111-1111-1111-111111111111",
+            payment_system=SimpleNamespace(name="TBank"),
+        )
+        session = SimpleNamespace(
+            create_response={
+                "status": True,
+                "url": "https://fast-payments.org/p/d57779c2-afa3-486c-8a4c-2698827a34fd",
+                "result": {
+                    "address": "9860140311629939",
+                    "recipient": "HOLDER",
+                    "bankName": "Garant Bank",
+                    "url": "https://fast-payments.org/p/d57779c2-afa3-486c-8a4c-2698827a34fd",
+                },
+            }
+        )
+        with patch("payments.models.PipayPayInSession.objects") as objects:
+            objects.filter.return_value.first.return_value = session
+            req = pipay_requisite_for_payin(pay_in)
+        self.assertEqual(req["card_number"], "9860140311629939")
+        self.assertEqual(
+            req["payment_form_url"],
+            "https://pay.avapay.net/11111111-1111-1111-1111-111111111111",
+        )
+        self.assertNotIn("fast-payments.org", req["payment_form_url"])

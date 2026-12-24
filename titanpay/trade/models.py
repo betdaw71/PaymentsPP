@@ -156,7 +156,12 @@ class InOrder(models.Model):
         )
         usd_amount = quote.merchant_usd
 
-        merchant_fee = merchant_payin_fee(solution=solution, amount=amount, usd_amount=usd_amount)
+        merchant_fee = merchant_payin_fee(
+            solution=solution,
+            amount=amount,
+            usd_amount=usd_amount,
+            cross_border_currency=cross_border_currency,
+        )
         team_rate = payin_team_rate(
             chosen_detail.group.trader.team,
             payment_system_obj,
@@ -521,12 +526,15 @@ class InOrder(models.Model):
             self.solution.payment_system,
             self.payment_details.group.payment_system,
         )
-        from merchant.tiered_mdr import merchant_payin_fee
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
 
         self.amount = paid_amount
         self.usd_amount = new_usd
         self.merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=paid_amount, usd_amount=new_usd
+            solution=self.solution,
+            amount=paid_amount,
+            usd_amount=new_usd,
+            cross_border_currency=order_cross_border(self),
         )
         self.trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
         from merchant.agent_fee import compute_in_order_agent_fee
@@ -713,10 +721,13 @@ class InOrder(models.Model):
             self.solution.payment_system,
             self.payment_details.group.payment_system,
         )
-        from merchant.tiered_mdr import merchant_payin_fee
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
 
         new_merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=paid_amount, usd_amount=new_usd
+            solution=self.solution,
+            amount=paid_amount,
+            usd_amount=new_usd,
+            cross_border_currency=order_cross_border(self),
         )
         new_trader_fee = team_rate.mdr_in * quote.psp_usd / Decimal(100)
 
@@ -1110,7 +1121,7 @@ class InOrder(models.Model):
         # Тот же dual FX, что при создании. Деление на голый курс PS оставляло
         # psp_usd от старой суммы, и касса показывала курсовую прибыль из разрыва.
         from payments.dual_fx import apply_dual_fx_to_order
-        from merchant.tiered_mdr import merchant_payin_fee
+        from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
         trader = self.payment_details.group.trader
         quote = apply_dual_fx_to_order(
             self,
@@ -1120,7 +1131,10 @@ class InOrder(models.Model):
         )
         new_usd_amount = quote.merchant_usd
         new_merchant_fee = merchant_payin_fee(
-            solution=self.solution, amount=new_amount, usd_amount=new_usd_amount
+            solution=self.solution,
+            amount=new_amount,
+            usd_amount=new_usd_amount,
+            cross_border_currency=order_cross_border(self),
         )
         team_rate = payin_team_rate_or_none(
             trader.team,
@@ -1831,7 +1845,7 @@ class Transaction(models.Model):
 
     @classmethod
     def create(cls, _from: Balance, _to: Balance, value: Decimal, _transaction_type=None, _linked_in_order=None,
-               _linked_out_order=None, _comment="-"):
+               _linked_out_order=None, _comment="-", *, allow_negative=False):
 
         from_balance = Balance.objects.select_for_update().get(id=_from.id)
         to_balance = Balance.objects.select_for_update().get(id=_to.id)
@@ -1839,7 +1853,12 @@ class Transaction(models.Model):
         # from_balance = Balance.objects.get(id=_from.id)
         # to_balance = Balance.objects.get(id=_to.id)
 
-        if from_balance.type != 3 and from_balance.amount < value and _comment != "Crypto deposit":
+        if (
+            not allow_negative
+            and from_balance.type != 3
+            and from_balance.amount < value
+            and _comment != "Crypto deposit"
+        ):
             from merchant.kzt_settlement import balance_allows_negative_ledger, psp_available_allows_debit
 
             if not balance_allows_negative_ledger(from_balance) and not psp_available_allows_debit(from_balance, value):

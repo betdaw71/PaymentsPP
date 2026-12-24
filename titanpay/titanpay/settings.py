@@ -417,11 +417,35 @@ CASH_REGISTER_TRC20_WALLET = os.getenv(
 # 1 = в активы кассы также суммировать WatchedDepositWallet трейдеров (как в TronLink).
 CASH_REGISTER_INCLUDE_TRADER_WALLETS = os.getenv('CASH_REGISTER_INCLUDE_TRADER_WALLETS', '1')
 # Дополнительные свои TRC-20 кошельки в активах кассы (не автозачисление трейдеру).
-# TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d — кошелёк пополнения cryptohub, не платформенный.
+# TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d — бывший кошелёк cryptohub; остаётся в активах кассы.
 CASH_REGISTER_EXTRA_WALLETS = os.getenv(
     'CASH_REGISTER_EXTRA_WALLETS',
-    '',
+    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d',
 )
+# Кошелёк пула Smart / smart_admin: баланс входит только в кассу этого партнёр-админа.
+CASH_REGISTER_PARTNER_WALLETS = os.getenv(
+    'CASH_REGISTER_PARTNER_WALLETS',
+    'TTUdWbvNYUzYxZKa6WPBobxsMBZCG9QgRV',
+)
+# Логины первого партнёрского кабинета. Их кошельки и вложения не читает второй кабинет.
+CASH_REGISTER_PARTNER_USERNAMES = os.getenv(
+    'CASH_REGISTER_PARTNER_USERNAMES',
+    'smart,smart_admin',
+)
+# Второй партнёрский кабинет. Пустой логин — любой партнёр-админ кроме первого кабинета.
+CASH_REGISTER_PARTNER2_USERNAME = os.getenv('CASH_REGISTER_PARTNER2_USERNAME', '')
+CASH_REGISTER_PARTNER2_WALLETS = os.getenv(
+    'CASH_REGISTER_PARTNER2_WALLETS',
+    'TPFkg7Vbjhj9mwCJJ2D6pEUwma21F4TxmP',
+)
+# Касса партнёр-админа: начальные вложения. Показываются под кошельками и вычитаются из cash.
+# Формат name:amount,name:amount. Пустая сумма — строка видна, сумма ещё не задана.
+CASH_REGISTER_PARTNER_INVESTMENTS = os.getenv(
+    'CASH_REGISTER_PARTNER_INVESTMENTS',
+    'partner55:1000,partner77:500',
+)
+# Вложения второго кабинета. Пусто — строки partner55/partner77 туда не попадают.
+CASH_REGISTER_PARTNER2_INVESTMENTS = os.getenv('CASH_REGISTER_PARTNER2_INVESTMENTS', '')
 # Ручной pin on-chain USDT при TronGrid 429: addr:amount,addr2:amount
 CASH_REGISTER_WALLET_BALANCES = os.getenv('CASH_REGISTER_WALLET_BALANCES', '')
 # Кому заливаем наперёд → актив. Кто дал депозит нам → пассив (остаток трафика).
@@ -468,7 +492,7 @@ TEAM_CRYPTO_DEPOSIT_WALLETS = os.getenv(
     'TEAM_CRYPTO_DEPOSIT_WALLETS',
     'TTr5G2wrtchVEF4DfMRbNZZeZppHxyyWyL:resdfe,'
     'TJtxY4nnixqBGMf1PMqFokH8HirHxH7eXC:resdfe1,'
-    'TS5uJhkh8VoSw1gWCWy2o7s6a3bKapK97d:cryptohub,'
+    'TMYS4wiNKHf8UKzXT3zxXWzDJbubbsYFxZ:cryptohub,'
     'THEAF4gYJupTEP8qe4y6bUrmesiD2qt3kL:mnotka',
 )
 
@@ -905,6 +929,13 @@ FYNZAH_SECRET = os.getenv('FYNZAH_SECRET', '')
 FYNZAH_MERCHANT_ID = os.getenv('FYNZAH_MERCHANT_ID', '')
 FYNZAH_TRADER_USERNAME = os.getenv('FYNZAH_TRADER_USERNAME', 'fynzah')
 FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
+# Triada supplies NSPK QR (paymentOption SBP_QR) for the 1xbet method nspkmt.
+TRIADA_API_BASE = os.getenv('TRIADA_API_BASE', 'https://api.triada.cloud').rstrip('/')
+TRIADA_API_KEY = os.getenv('TRIADA_API_KEY', '')
+TRIADA_SECRET = os.getenv('TRIADA_SECRET', '')
+TRIADA_NOTIFICATION_TOKEN = os.getenv('TRIADA_NOTIFICATION_TOKEN', '')
+TRIADA_TRADER_USERNAME = os.getenv('TRIADA_TRADER_USERNAME', 'triada')
+TRIADA_PAYMENT_OPTION = os.getenv('TRIADA_PAYMENT_OPTION', 'SBP_QR')
 
 # Melbet KZT ledger: usernames with C2CKZT settlement (prod + melbet_test sandbox)
 MELBET_KZT_USERNAMES = os.getenv('MELBET_KZT_USERNAMES', 'melbet,melbet_test')
@@ -919,6 +950,9 @@ MELBET_KZT_TEST_TRADER_USERNAME = os.getenv('MELBET_KZT_TEST_TRADER_USERNAME', '
 # Локальный KGS: тестовые реквизиты только для melbet/melbet_test, после отказа PSP.
 # Пустая строка выключает. Трейдера создаёт shell_setup_melbet_kgs_test_requisites.py.
 MELBET_KGS_TEST_TRADER_USERNAME = os.getenv('MELBET_KGS_TEST_TRADER_USERNAME', 'melbet_kgs_test')
+# Тестовые реквизиты PSB / Uralsib / Gazprombank только для moonx.
+# Пустая строка выключает. Трейдера создаёт shell_setup_moonx_test_requisites.py.
+MOONX_TEST_TRADER_USERNAME = os.getenv('MOONX_TEST_TRADER_USERNAME', 'moonx_test')
 # Melbet redirect: probe nearby amounts when routing/PSP cascade fails (KZT step e.g. ±20)
 MELBET_AMOUNT_PROBE_ENABLED = os.getenv('MELBET_AMOUNT_PROBE_ENABLED', 'false').lower() in ('1', 'true', 'yes')
 MELBET_AMOUNT_PROBE_DELTAS = os.getenv('MELBET_AMOUNT_PROBE_DELTAS', '20,-20,50,-50,100,-100')
@@ -1040,6 +1074,10 @@ CORS_ALLOWED_ORIGINS = [
     'https://pay.avapay812.cc',
     'https://payment.avapay812.cc',
     'https://payments.avapay812.cc',
+    'https://avapay12332.bid',
+    'https://pay.avapay12332.bid',
+    'https://payment.avapay12332.bid',
+    'https://payments.avapay12332.bid',
 ]
 
 CORS_ALLOW_HEADERS = ('content-disposition', 'accept-encoding', 'access-control-allow-origin',
@@ -1057,6 +1095,8 @@ CORS_ALLOW_METHODS = [
 CSRF_TRUSTED_ORIGINS = [
     'http://localhost:8000',
     'http://localhost:8080',
+    'https://expla1231.bid',
+    'https://www.expla1231.bid',
     'https://api.mippay.xyz',
     'https://api.lumopay.io',
     'https://go.lumopay.io',
@@ -1086,6 +1126,10 @@ CSRF_TRUSTED_ORIGINS = [
     'https://pay.avapay812.cc',
     'https://payment.avapay812.cc',
     'https://payments.avapay812.cc',
+    'https://avapay12332.bid',
+    'https://pay.avapay12332.bid',
+    'https://payment.avapay12332.bid',
+    'https://payments.avapay12332.bid',
 ]
 
 ADMINS = [

@@ -67,6 +67,7 @@ def is_psp_trader(trader) -> bool:
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
     from payments import fynzah_client as fzc
+    from payments import triada_client as trc
 
     return (
         fc.is_fairpay_trader(trader)
@@ -89,6 +90,7 @@ def is_psp_trader(trader) -> bool:
         or grxc.is_grx_trader(trader)
         or pipc.is_pipay_trader(trader)
         or fzc.is_fynzah_trader(trader)
+        or trc.is_triada_trader(trader)
     )
 
 
@@ -742,6 +744,9 @@ def sort_groups_for_routing(
             logger.exception("saved cascade lookup failed")
             saved = None
     if saved is not None:
+        from payments.cascade_board import keep_c2ckzt_astrum
+
+        saved = keep_c2ckzt_astrum(saved, groups, payment_system)
         return without_gipay_on_local_kgs(saved, payment_system)
     psp = [g for g in groups if is_psp_trader(g.trader) or is_preferred_payin_psp(g.trader)]
     rest = [g for g in groups if g not in psp]
@@ -808,9 +813,10 @@ def sort_groups_for_routing(
             )
         except Exception:
             pass
-        if psp_first:
-            return psp_sorted + rest_sorted
-        return rest_sorted + psp_sorted
+        from payments.cascade_board import keep_c2ckzt_astrum
+
+        ordered = psp_sorted + rest_sorted if psp_first else rest_sorted + psp_sorted
+        return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
     shares = get_routing_share_map()
     weighted = [
@@ -839,7 +845,9 @@ def sort_groups_for_routing(
         return apply_preferred_psp_order(
             ordered, merchant=merchant, payment_system=payment_system
         )
-    return ordered
+    from payments.cascade_board import keep_c2ckzt_astrum
+
+    return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
 
 def psp_routing_amount_ok(trader, amount) -> bool:
@@ -993,6 +1001,7 @@ def psp_trader_usernames() -> frozenset[str]:
     from payments import prisma_client as pric
     from payments import pipay_client as pipc
     from payments import fynzah_client as fzc
+    from payments import triada_client as trc
 
     names = {
         fc.fairpay_trader_username(),
@@ -1019,6 +1028,7 @@ def psp_trader_usernames() -> frozenset[str]:
         pric.prisma_trader_username(),
         pipc.pipay_trader_username(),
         fzc.fynzah_trader_username(),
+        trc.triada_trader_username(),
         "payplat1",
         "gipay1",
         "layerone1",
@@ -1084,6 +1094,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
     from payments import fynzah_client as fzc
+    from payments import triada_client as trc
 
     for getter in (
         fc.fairpay_requisite_for_payin,
@@ -1106,6 +1117,7 @@ def requisite_for_payin(pay_in: Any) -> dict | None:
         grxc.grx_requisite_for_payin,
         pipc.pipay_requisite_for_payin,
         fzc.fynzah_requisite_for_payin,
+        trc.triada_requisite_for_payin,
     ):
         req = getter(pay_in)
         if requisite_payload_has_fields(req):
@@ -1134,6 +1146,7 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
     from payments import fynzah_client as fzc
+    from payments import triada_client as trc
 
     representation = fc.enrich_payin_payment_details(representation, pay_in)
     representation = ec.enrich_payin_payment_details(representation, pay_in)
@@ -1172,7 +1185,8 @@ def enrich_payin_payment_details(representation: dict, pay_in: Any) -> dict:
     ),
         pay_in,
     )
-    return fzc.enrich_payin_payment_details(representation, pay_in)
+    representation = fzc.enrich_payin_payment_details(representation, pay_in)
+    return trc.enrich_payin_payment_details(representation, pay_in)
 
 def payin_routed_group(pay_in: Any):
     """PaymentDetailsGroup, подобранная роутингом для pay-in."""
@@ -1254,6 +1268,7 @@ def _psp_provider_for_trader(trader):
     from payments import grx_client as grxc
     from payments import pipay_client as pipc
     from payments import fynzah_client as fzc
+    from payments import triada_client as trc
 
     if pc.is_protocol_trader(trader):
         return "protocol", pc.try_attach_protocol_session
@@ -1287,6 +1302,8 @@ def _psp_provider_for_trader(trader):
         return "pipay", pipc.try_attach_pipay_session
     if fzc.is_fynzah_trader(trader):
         return "fynzah", fzc.try_attach_fynzah_session
+    if trc.is_triada_trader(trader):
+        return "triada", trc.try_attach_triada_session
     if syc.is_syndicate_trader(trader):
         return "syndicate", syc.try_attach_syndicate_session
     if fc.is_fairpay_trader(trader):
@@ -1361,6 +1378,9 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
         )
         .select_related("trader", "trader__user", "trader__team", "trader__balance_usdt")
     )
+    from payments.cascade_board import include_c2ckzt_astrum_groups
+
+    groups = include_c2ckzt_astrum_groups(groups, ps)
     seen_trader_ids: set[int] = set()
     merchant = None
     if order is not None:
@@ -1394,7 +1414,11 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
             continue
         if ps is not None:
             margin_ok, _skip = margin_ok_for_group(
-                group, amount=amount, payment_system=ps, merchant=merchant
+                group,
+                amount=amount,
+                payment_system=ps,
+                merchant=merchant,
+                cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
             )
             if not margin_ok:
                 continue
@@ -1631,12 +1655,21 @@ def try_human_trader_fallback(pay_in: Any, *, failed_provider: str, force: bool 
         if is_melbet_kgs_test_trader_username(uname) and not kgs_test:
             skipped.append({"trader": uname, "skip": "melbet_kgs_test_other_merchant"})
             continue
+        from payments.moonx_test_requisites import moonx_test_detail_allowed
+
+        if not moonx_test_detail_allowed(uname, merchant, ps):
+            skipped.append({"trader": uname, "skip": "moonx_test_other_merchant"})
+            continue
         spacing_skip = group_skip_reason_for_deal_spacing(group, amount)
         if spacing_skip:
             skipped.append({"trader": uname, "skip": spacing_skip})
             continue
         margin_ok, margin_skip = margin_ok_for_group(
-            group, amount=amount, payment_system=ps, merchant=merchant
+            group,
+            amount=amount,
+            payment_system=ps,
+            merchant=merchant,
+            cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
         )
         if not margin_ok:
             skipped.append({"trader": uname, "skip": margin_skip or "margin_low"})
@@ -1854,6 +1887,7 @@ def cancel_psp_if_linked(pay_in: Any) -> None:
     from payments import nexus_client as nxc
     from payments import prisma_client as pric
     from payments import grx_client as grxc
+    from payments import triada_client as trc
 
     fc.fairpay_cancel_if_linked(pay_in)
     ec.expayone_cancel_if_linked(pay_in)
@@ -1873,6 +1907,7 @@ def cancel_psp_if_linked(pay_in: Any) -> None:
     nxc.nexus_cancel_if_linked(pay_in)
     pric.prisma_cancel_if_linked(pay_in)
     grxc.grx_cancel_if_linked(pay_in)
+    trc.triada_cancel_if_linked(pay_in)
 
 
 def _norm_webhook_status(raw) -> str:
@@ -2366,6 +2401,8 @@ _PSP_SESSION_PROVIDER_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("payments.models.BitzonePayInSession", "bitzone", "provider_transaction_id"),
     ("payments.models.PlutusPayInSession", "plutus", "provider_trade_uuid"),
     ("payments.models.AstrumPayInSession", "astrum", "provider_deal_id"),
+    ("payments.models.TriadaPayInSession", "triada", "provider_invoice_id"),
+    ("payments.models.FynzahPayInSession", "fynzah", "provider_payment_id"),
     ("payments.models.SyndicatePayInSession", "syndicate", "provider_order_id"),
     ("payments.models.BotonpayPayInSession", "botonpay", "provider_deal_uuid"),
 )

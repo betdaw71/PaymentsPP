@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
-  <title>Предпросмотр платёжных страниц · AvaPay</title>
+  <title>{{ catalog_title }}</title>
   <style>
     :root {
       --bg: #0b1220;
@@ -70,9 +70,9 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>Предпросмотр платёжных страниц</h1>
+    <h1>{{ catalog_title }}</h1>
     <p class="lead">
-      Все hosted-страницы AvaPay без живой заявки. Откройте карточку — внутри демо-реквизиты.
+      {{ catalog_lead }}
     </p>
     <div class="grid">
       {% for page in pages %}
@@ -84,7 +84,7 @@
       {% endfor %}
     </div>
     <p class="note">
-      Формы ПСБ и Газпромбанка открываются на этом же сайте с демо-реквизитами.
+      {{ catalog_note }}
     </p>
   </div>
 </body>

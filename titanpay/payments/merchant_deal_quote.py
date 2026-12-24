@@ -58,7 +58,15 @@ def deal_quote_fields(pay_in) -> dict:
 
     if is_aggrepay_merchant(pay_in):
         solution = getattr(order, "solution", None)
-        fee_percent = effective_mdr_in(solution, order.amount) if solution is not None else None
+        fee_percent = (
+            effective_mdr_in(
+                solution,
+                order.amount,
+                cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
+            )
+            if solution is not None
+            else None
+        )
         quote = {
             "rate": _as_float(_deal_rate(pay_in)),
             "fee": _as_float(getattr(order, "merchant_fee", None)),

@@ -1,6 +1,15 @@
+from pathlib import Path
+
 from django.test import SimpleTestCase, override_settings
 
-from payments.pipay_checkout import checkout_from_result, our_payment_url, ozon_https, ozon_links, tbank_links
+from payments.pipay_checkout import (
+    checkout_from_result,
+    our_payment_url,
+    ozon_https,
+    ozon_links,
+    tbank_links,
+    vietnam_requisite,
+)
 
 
 class PipayCheckoutTests(SimpleTestCase):
@@ -22,6 +31,13 @@ class PipayCheckoutTests(SimpleTestCase):
             "tbank://Main/Pay/C2C?amount=5000&targetCardNumber=9860140311629939",
         )
         self.assertIn("package=com.idamob.tinkoff.android", links["android_url"])
+        self.assertTrue(any(url.startswith("bank100000000004://Main/") for url in links["ios_urls"]))
+
+    def test_tbank_phone_link_uses_vasl_member(self):
+        links = tbank_links("+992900123456", "1500.50", "НБКО Васл")
+        self.assertIn("PayByMobileNumber?numberPhone=%2B992900123456", links["ios_url"])
+        self.assertIn("amount=1500.50", links["ios_url"])
+        self.assertIn("bankMemberId=10094", links["ios_url"])
 
     def test_checkout_uses_provider_requisites(self):
         ozon = checkout_from_result(
@@ -61,6 +77,74 @@ class PipayCheckoutTests(SimpleTestCase):
         self.assertEqual(card["fields"][1]["value"], "HAVOJON")
         self.assertEqual(card["fields"][2]["value"], "ABDUGANIEVA")
         self.assertIn("targetCardNumber=9860146686070716", card["ios_url"])
+        self.assertTrue(card["ios_url"].startswith("tbank://Main/Pay/C2C?"))
+        self.assertIn("package=com.idamob.tinkoff.android", card["android_url"])
+        self.assertIn("package=ru.tinkoff.mb.payments", "".join(card["android_urls"]))
+
+        ozon_card = checkout_from_result(
+            {
+                "address": "9860146686070716",
+                "bankName": "Uzcard",
+                "recipient": "ABDUGANIEVA HAVOJON",
+                "amount": "5000.00",
+            },
+            method="m2onuzs",
+            amount="5000",
+        )
+        self.assertEqual(ozon_card["kicker"], "Оплата с Ozon в 1 клик")
+        self.assertIn("/foreign-by-card?", ozon_card["browser_url"])
+        self.assertIn("cardNumber=9860146686070716", ozon_card["browser_url"])
+        self.assertNotIn("tbank://", ozon_card["ios_url"])
+
+        vietnam = checkout_from_result(
+            {"address": "9704123456789012", "bankName": "Vietcombank", "amount": "1500"},
+            method="ozonsbp",
+            amount="1500",
+        )
+        self.assertEqual(
+            vietnam["browser_url"],
+            "https://finance.ozon.ru/m/lk/payments/internal-transfers",
+        )
+        vietnam_phone = checkout_from_result(
+            {"address": "0901234567", "bankName": "Local Bank", "amount": "1500"},
+            method="m2ovnd",
+            amount="1500",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(vietnam_phone["country"], "Вьетнам")
+        self.assertEqual(vietnam_phone["kicker"], "Оплата с Ozon в 1 клик")
+        vietnam_card = checkout_from_result(
+            {"address": "9704123456789012", "bankName": "Vietcombank", "amount": "1500"},
+            method="m2ovnd",
+            amount="1500",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(vietnam_card["kicker"], "Оплата с Ozon в 1 клик")
+        self.assertEqual(vietnam_card["country"], "Вьетнам")
+        self.assertTrue(vietnam_requisite("0901234567", "Local Bank"))
+        self.assertTrue(vietnam_requisite("+84901234567", "Vietcombank"))
+        self.assertFalse(vietnam_requisite("+992938814485", "Душанбе Сити Банк"))
+        tajik_on_vnd = checkout_from_result(
+            {"address": "+992938814485", "bankName": "Душанбе Сити Банк", "amount": "5000"},
+            method="m2ovnd",
+            amount="5000",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(tajik_on_vnd["country"], "Таджикистан")
+        self.assertIn("phone=84901234567", vietnam_phone["browser_url"])
+        self.assertNotIn("countryId=019c6fc7-e0a6-7a9b-bedb-dc64eb761e14", vietnam_phone["browser_url"])
+        self.assertEqual(vietnam_phone["steps"][2]["title"], "Вьетнам")
+        self.assertEqual(vietnam_phone["steps"][2]["image"], "")
+        self.assertIn("click-ozon-03.png", ozon_card["steps"][2]["image"])
+
+    def test_payment_page_flag_follows_checkout_country(self):
+        template = Path(__file__).resolve().parents[2] / "templates" / "payment_page" / "pay_pipay.html"
+        body = template.read_text(encoding="utf-8")
+        self.assertIn("function flag(country)", body)
+        self.assertIn("flag(checkout.country)", body)
+        self.assertIn('name === "Вьетнам"', body)
+        self.assertIn("#da251d", body)
+        self.assertNotIn("country.innerHTML = flag();", body)
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):

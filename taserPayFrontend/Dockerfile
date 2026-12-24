@@ -27,8 +27,8 @@ RUN mkdir -p src/@iconify && \
     echo '#!/usr/bin/env node\nconsole.log("Icons build skipped");\nprocess.exit(0);' > src/@iconify/build-icons.js && \
     chmod +x src/@iconify/build-icons.js
 
-# Запускаем сборку
-RUN npm run build --legacy-peer-deps || npm run build
+# One build. The old fallback could start a second full vite build after a failure.
+RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html

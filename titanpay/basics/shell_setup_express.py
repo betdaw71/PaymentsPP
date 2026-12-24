@@ -14,6 +14,8 @@ Express ходит на https://api.avapay.net :
 Вебхук к ним: тело как Python json.dumps, заголовок SIGN.
 
 Методы Ozon / TBank идут на PiPay (payment_system Ozon|TBank + cross_border_currency).
+PSB / Uralsib / Gazprombank — трансгран TJS.
+KZT: kzt-c2c и kzt-c2ckzt отдают карту, kzt-phonekzt — телефон.
 Сначала поднимите шоп: shell_setup_pipay.py с APPLY=1.
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_express.py
@@ -42,7 +44,28 @@ SIGN_SECRET = os.environ.get("EXPRESS_WEBHOOK_SECRET", "93af69d585508456d51e3fef
 EXPRESS_MDR = {
     "TBank": Decimal("11.5"),
     "Ozon": Decimal("13"),
-    "PSB": Decimal("11"),
+    "PSB": Decimal("9"),
+    "Uralsib": Decimal("9"),
+    "Gazprombank": Decimal("9"),
+}
+EXPRESS_KZT_LOCAL_MDR = Decimal("14")
+EXPRESS_KZT_TRANSGRAN_MDR = Decimal("12")
+KZT_LOCAL_LIMITS = {
+    "min_limit_in": Decimal("20000"),
+    "max_limit_in": Decimal("500000"),
+    "min_limit_out": Decimal("20000"),
+    "max_limit_out": Decimal("500000"),
+}
+KZT_TRANSGRAN_LIMITS = {
+    "min_limit_in": Decimal("3000"),
+    "max_limit_in": Decimal("500000"),
+    "min_limit_out": Decimal("3000"),
+    "max_limit_out": Decimal("500000"),
+}
+KZT_SOLUTION = {
+    "C2C": (EXPRESS_KZT_LOCAL_MDR, KZT_LOCAL_LIMITS),
+    "PHONEKZT": (EXPRESS_KZT_LOCAL_MDR, KZT_LOCAL_LIMITS),
+    "C2CKZT": (EXPRESS_KZT_TRANSGRAN_MDR, KZT_TRANSGRAN_LIMITS),
 }
 
 METHODS = (
@@ -102,14 +125,65 @@ METHODS = (
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": "PSB",
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_MDR["PSB"],
+    },
+    {
+        "code": "rub-uralsib",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Uralsib",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("100"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["Uralsib"],
+    },
+    {
+        "code": "rub-gazprom",
+        "currency": "RUB",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "Gazprombank",
+        "cross_border_currency": "TJS",
+        "min_amount": Decimal("100"),
+        "max_amount": Decimal("150000"),
+        "total_fee": EXPRESS_MDR["Gazprombank"],
+    },
+    {
+        "code": "kzt-c2c",
+        "currency": "KZT",
+        "kind": ExpressMethod.KIND_CARD,
+        "payment_system_name": "C2C",
+        "cross_border_currency": "",
+        "min_amount": Decimal("20000"),
+        "max_amount": Decimal("500000"),
+        "total_fee": EXPRESS_KZT_LOCAL_MDR,
+    },
+    {
+        "code": "kzt-c2ckzt",
+        "currency": "KZT",
+        "kind": ExpressMethod.KIND_TRANSGRAN,
+        "payment_system_name": "C2CKZT",
+        "cross_border_currency": "",
+        "min_amount": Decimal("3000"),
+        "max_amount": Decimal("500000"),
+        "total_fee": EXPRESS_KZT_TRANSGRAN_MDR,
+    },
+    {
+        "code": "kzt-phonekzt",
+        "currency": "KZT",
+        "kind": ExpressMethod.KIND_SBP,
+        "payment_system_name": "PHONEKZT",
+        "cross_border_currency": "",
+        "min_amount": Decimal("20000"),
+        "max_amount": Decimal("500000"),
+        "total_fee": EXPRESS_KZT_LOCAL_MDR,
     },
 )
 
 PIPAY_PS_NAMES = ("Ozon", "TBank")
-HUMAN_PS_NAMES = ("PSB",)
+HUMAN_PS_NAMES = ("PSB", "Uralsib", "Gazprombank")
+KZT_PS_NAMES = ("C2C", "C2CKZT", "PHONEKZT")
 PS_FIELDS = {
     "phone": {"regex": r"^.+$", "pattern": "phone"},
     "card_number": {"regex": r"^\d{13,19}$", "pattern": "card"},
@@ -151,26 +225,66 @@ def _ensure_ps(currency: Currency, name: str) -> PaymentSystem:
         print(f"  + PaymentSystem {name}")
         return ps
     ps.in_on = True
-    ps.required_fields = PS_FIELDS
-    ps.save(update_fields=["in_on", "required_fields"])
+    fields = ["in_on"]
+    # Uralsib and Gazprombank are shared with other merchants. Keep their fields.
+    if name not in {"Uralsib", "Gazprombank"} or not ps.required_fields:
+        ps.required_fields = PS_FIELDS
+        fields.append("required_fields")
+    ps.save(update_fields=fields)
     print(f"  ~ PaymentSystem {name}")
     return ps
 
 
+def _kzt_rate(ps_name: str) -> Decimal:
+    currency = Currency.objects.filter(symbol="KZT").first()
+    ps = PaymentSystem.objects.filter(name=ps_name, currency=currency).first() if currency else None
+    rate = getattr(ps, "usdt_exchange_rate", None) if ps is not None else None
+    if rate is not None and rate > 0:
+        return Decimal(rate)
+    return Decimal("500")
+
+
+def _ensure_kzt_ps(currency: Currency, name: str) -> PaymentSystem:
+    ps = PaymentSystem.objects.filter(name=name, currency=currency).first()
+    if ps is None:
+        rate = _kzt_rate("C2CKZT")
+        fields = PS_FIELDS
+        if name == "PHONEKZT":
+            fields = {"phone": {"regex": r"^\+?\d{10,15}$", "pattern": "phone"}}
+        elif name in {"C2C", "C2CKZT"}:
+            fields = {"card_number": {"regex": r"^\d{13,19}$", "pattern": "card"}}
+        ps = PaymentSystem.objects.create(
+            name=name,
+            currency=currency,
+            usdt_exchange_rate=rate,
+            expired_time_in=datetime.timedelta(minutes=15),
+            arbitrage_time_in=datetime.timedelta(minutes=30),
+            auto_close_amount=Decimal("-1"),
+            expired_time_out=datetime.timedelta(minutes=15),
+            confirm_time_out=datetime.timedelta(minutes=15),
+            constrain_time_out=datetime.timedelta(hours=4),
+            in_on=True,
+            out_on=False,
+            sbp_compatible=name == "PHONEKZT",
+            required_fields=fields,
+        )
+        print(f"  + PaymentSystem {name} KZT")
+        return ps
+    if not ps.in_on:
+        ps.in_on = True
+        ps.save(update_fields=["in_on"])
+    print(f"  ~ PaymentSystem {name} KZT")
+    return ps
+
+
 def _wire_solutions(merchant: Merchant) -> None:
-    """Ozon/TBank → PiPay; PSB → human trader mnotka (shell_setup_mnotka_psb.py)."""
+    """Ozon/TBank → PiPay; PSB/Uralsib/Gazprombank → TJS traders; KZT → C2C/C2CKZT/PHONEKZT."""
     from payments.pipay_client import pipay_trader_username
 
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     currency, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
-    default_limits = {
-        "min_limit_in": Decimal("1000"),
-        "max_limit_in": Decimal("150000"),
-        "min_limit_out": Decimal("1000"),
-        "max_limit_out": Decimal("150000"),
-    }
-    # Ozon / TBank: Express min 100 RUB.
-    pipay_limits = {
+    # Ozon / TBank / PSB / Uralsib / Gazprombank: Express min 100 RUB.
+    bank_limits = {
         "min_limit_in": Decimal("100"),
         "max_limit_in": Decimal("150000"),
         "min_limit_out": Decimal("100"),
@@ -179,7 +293,7 @@ def _wire_solutions(merchant: Merchant) -> None:
     for name in (*PIPAY_PS_NAMES, *HUMAN_PS_NAMES):
         ps = _ensure_ps(currency, name)
         rate = EXPRESS_MDR[name]
-        limits = pipay_limits if name in PIPAY_PS_NAMES else default_limits
+        limits = bank_limits
         ensure_merchant_solution(
             merchant,
             ps,
@@ -202,6 +316,22 @@ def _wire_solutions(merchant: Merchant) -> None:
         print("  ~ trader mnotka present — PSB cascade is human-only")
     else:
         print("  ! trader mnotka missing — run shell_setup_mnotka_psb.py with APPLY=1")
+
+    kzt, _ = Currency.objects.get_or_create(symbol="KZT", defaults={"name": "Kazakhstani Tenge"})
+    for name in KZT_PS_NAMES:
+        ps = _ensure_kzt_ps(kzt, name)
+        rate, limits = KZT_SOLUTION[name]
+        ensure_merchant_solution(
+            merchant,
+            ps,
+            traffic,
+            overwrite_limits=True,
+            overwrite_mdr=True,
+            limits=limits,
+            mdr_in=rate,
+            mdr_out=rate,
+        )
+        print(f"  ~ Express MDR {name} KZT {rate}% min_in={limits['min_limit_in']}")
 
 
 @transaction.atomic
@@ -256,25 +386,33 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
 
     _wire_solutions(merchant)
 
-    # Live USDT/RUB (Rapira → ABCEX) for commission / net_usdt; fallback 100.
+    # Комиссия Express: RUB — ABCEX, KZT — Bybit Kaspi 20 000. Не торговый курс PS.
     usdt_rate = Decimal("100")
+    kzt_rate = Decimal("500")
     try:
-        from payments.grx_client import fetch_rapira_usdt_rub
+        from payments.integrations.express.services import fetch_express_kzt_rate, fetch_express_rub_rate
 
-        live = fetch_rapira_usdt_rub()
+        live = fetch_express_rub_rate()
         if live is not None and live > 0:
             usdt_rate = live
-            print(f"  ~ USDT/RUB red top {usdt_rate}")
+            print(f"  ~ USDT/RUB ABCEX {usdt_rate}")
         else:
             print("  ! USDT/RUB unavailable — ExpressMethod.usdt_rate=100")
+        live_kzt = fetch_express_kzt_rate()
+        if live_kzt is not None and live_kzt > 0:
+            kzt_rate = live_kzt
+            print(f"  ~ USDT/KZT Bybit Kaspi {kzt_rate}")
+        else:
+            print("  ! USDT/KZT unavailable — ExpressMethod.usdt_rate=500")
     except Exception as exc:
-        print(f"  ! USDT/RUB fetch failed ({exc}) — usdt_rate=100")
+        print(f"  ! Express rate fetch failed ({exc})")
 
     for row in METHODS:
+        rate = kzt_rate if row["currency"] == "KZT" else usdt_rate
         method, made = ExpressMethod.objects.update_or_create(
             config=config,
             code=row["code"],
-            defaults={**row, "usdt_rate": usdt_rate, "receipt_required": False, "active": True},
+            defaults={**row, "usdt_rate": rate, "receipt_required": False, "active": True},
         )
         geo = method.cross_border_currency or "-"
         print(
@@ -292,7 +430,9 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print("Подпись вебхука: Заголовок SIGN")
     print(
         "Methods: rub-ozon (Ozon/UZS 13%), rub-tbank (TBank/UZS 11.5%), "
-        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 11% → mnotka)"
+        "rub-transgran-tjs (Ozon/TJS 13%), rub-psb (PSB/TJS 9% from 100), "
+        "rub-uralsib (Uralsib/TJS 9% from 100), rub-gazprom (Gazprombank/TJS 9% from 100), "
+        "kzt-c2c / kzt-phonekzt (14% from 20000), kzt-c2ckzt (12% from 3000)"
     )
     print(f"Логин кабинета: {MERCHANT_USERNAME}")
     print(f"Пароль кабинета: {password}")

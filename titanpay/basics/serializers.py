@@ -319,6 +319,11 @@ class PaymentDetailsGroupFullSerializer(serializers.ModelSerializer):
         representation["currency"] = getattr(currency, "symbol", None) or ""
         representation["payment_system"] = getattr(payment_system, "id", None)
         representation["volume_in"] = instance.limit_per_period
+        from trade.routing.vasl_sender import effective_sender_banks, is_vasl_group_ps, vasl_sender_banks
+
+        if is_vasl_group_ps(ps_name):
+            representation["allowed_sender_banks"] = effective_sender_banks(instance)
+            representation["sender_bank_options"] = vasl_sender_banks()
 
         from trade.routing.ps_names import card_like_ps_names, transgran_ps_names
         from trade.routing.transgran_requisite import transgran_requisite_ps_names
@@ -361,6 +366,11 @@ class PaymentDetailsSerializer(serializers.ModelSerializer):
 
 class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
     details = PaymentDetailsSerializer(many=True, required=False)
+    allowed_sender_banks = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        allow_empty=True,
+    )
 
     class Meta:
         model = PaymentDetailsGroup
@@ -371,18 +381,26 @@ class PaymentDetailsGroupCreateSerializer(serializers.ModelSerializer):
             'in_active', 'out_active', 'allowed_traffic', 'details',
             'deposit_number_on', 'bic', 'work_type',
             'transgran', 'transgran_geo', 'bank_name',
+            'allowed_sender_banks',
         )
         extra_kwargs = {
             'transgran': {'required': False},
             'transgran_geo': {'required': False, 'allow_blank': True, 'allow_null': True},
             'bank_name': {'required': False, 'allow_blank': True, 'allow_null': True},
+            'allowed_sender_banks': {'required': False},
         }
 
     def validate(self, attrs):
         from trade.routing.transgran_requisite import apply_group_transgran_fields
+        from trade.routing.vasl_sender import apply_group_sender_banks
 
         ps = attrs.get('payment_system')
-        apply_group_transgran_fields(attrs, ps.name if ps is not None else '')
+        ps_name = ps.name if ps is not None else ''
+        apply_group_transgran_fields(attrs, ps_name)
+        try:
+            apply_group_sender_banks(attrs, ps_name)
+        except ValueError as exc:
+            raise serializers.ValidationError({'allowed_sender_banks': str(exc)})
         return attrs
 
     def create(self, validated_data):

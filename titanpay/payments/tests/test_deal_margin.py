@@ -157,3 +157,47 @@ class DealMarginQuoteTest(SimpleTestCase):
         )
         self.assertTrue(ok)
         mock_q.assert_not_called()
+
+    @override_settings(PIPAY_TRADER_USERNAME="pipay")
+    @patch("payments.deal_margin.quote_deal_margin")
+    def test_sberobmen_ozon_vnd_skips_margin_for_pipay(self, mock_q):
+        mock_q.return_value = DealMarginQuote(
+            amount=Decimal("5000"),
+            merchant_usd=Decimal("50"),
+            psp_usd=Decimal("50"),
+            merchant_rate=Decimal("100"),
+            psp_rate=Decimal("100"),
+            merchant_mdr=Decimal("10"),
+            trader_mdr=Decimal("11.2"),
+            merchant_fee=Decimal("5"),
+            trader_fee=Decimal("5.60"),
+            agent_fee=Decimal("0"),
+            teamlead_pct=Decimal("0"),
+            teamlead_share=Decimal("0"),
+            fx_spread=Decimal("0"),
+            platform_pnl=Decimal("-0.60"),
+            platform_pct=Decimal("-1.2000"),
+            min_pct=Decimal("0.2"),
+            ok=False,
+        )
+        ok, _ = trader_margin_ok_for_payin(
+            amount=Decimal("5000"),
+            payment_system=_ps(name="Ozon", symbol="RUB"),
+            trader=_trader(username="pipay", mdr=Decimal("11.2")),
+            merchant=_merchant("SberObmen", agent_pct=Decimal("0")),
+            solution=_solution(mdr=Decimal("10")),
+            cross_border_currency="VND",
+        )
+        self.assertTrue(ok)
+        mock_q.assert_not_called()
+
+        ok, quote = trader_margin_ok_for_payin(
+            amount=Decimal("5000"),
+            payment_system=_ps(name="Ozon", symbol="RUB"),
+            trader=_trader(username="pipay", mdr=Decimal("11.2")),
+            merchant=_merchant("whitelist", agent_pct=Decimal("0")),
+            solution=_solution(mdr=Decimal("9.5")),
+            cross_border_currency="VND",
+        )
+        self.assertFalse(ok)
+        self.assertFalse(quote.ok)

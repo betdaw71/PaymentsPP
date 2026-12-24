@@ -3,7 +3,7 @@ Django shell: PiPay methods and merchants galaxycoin, gram, express.
 
   MTS, VTB, SberBank  -> Brazil (BRL), shop 11.2%
   TBank               -> Uzbekistan (UZS), shop 9%
-  Ozon                -> TJS m2ontjs, UZS m2onuzs, Vietnam ozonsbp, shop 11.2%
+  Ozon                -> TJS m2ontjs, UZS m2onuzs, Vietnam m2ovnd, shop 11.2%
   merchants           -> 14% on every method
   express             -> also wired via shell_setup_express (Ozon/TBank API codes)
 

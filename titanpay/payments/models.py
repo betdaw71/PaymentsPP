@@ -93,51 +93,9 @@ class PayIn(models.Model):
     def send_callback(self, data):
         if self.callback_url is None or self.callback_url == "":
             return
-        from payments.integrations.melbet.callbacks import try_send_melbet_payin_callback
-        from payments.merchant_deal_quote import callback_extra_fields
+        from payments.merchant_callback import schedule_payin_callback
 
-        status_name = data.get("status") if isinstance(data, dict) else None
-        if try_send_melbet_payin_callback(self, status_name=status_name):
-            return
-        from payments.integrations.express.callbacks import try_send_express_payin_callback
-
-        if try_send_express_payin_callback(self, status_name=status_name):
-            return
-        data["id"] = str(self.id)
-        data["order_id"] = self.merchant_order_id
-        data["amount"] = float(self.amount)
-        data["currency"] = self.currency.symbol
-        data["payment_system"] = self.payment_system.name
-        data["recalculated"] = self.order.recalculated
-        data["timestamp"] = int(timezone.now().timestamp())
-        data.update(callback_extra_fields(self))
-        signature = self.merchant.api_keys.get(active=True).sign_data(data)
-
-        headers = {"Signature": signature, "Content-Type": "application/json"}
-
-        status_code = 500
-        response_text = ""
-        try:
-            r = requests.post(self.callback_url, json=data, headers=headers)
-            status_code = r.status_code
-            response_text = (r.text or "")[:2000]
-        except Exception as exc:
-            logging.error(f"Callback to {self.callback_url} failed: {exc}")
-            response_text = str(exc)
-
-        from payments.payin_trace import Direction, trace_log
-
-        trace_log(
-            pay_in=self,
-            direction=Direction.MERCHANT_CALLBACK,
-            body={"request": data, "response_preview": response_text},
-            http_method="POST",
-            url=self.callback_url,
-            status_code=status_code,
-            note=f"status={data.get('status')}",
-        )
-
-        return status_code
+        return schedule_payin_callback(self, data)
 
     def change_status(self, status_name, *, send_callback: bool = True):
         new_status = PayInStatus.objects.get(name=status_name)
@@ -292,6 +250,22 @@ class PipayPayInSession(models.Model):
     provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
     method_code = models.CharField(max_length=32, blank=True, default="")
     cross_border_currency = models.CharField(max_length=8, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class TriadaPayInSession(models.Model):
+    """Связка PayIn ↔ инвойс Triada (POST /api/merchant/invoices, paymentOption SBP_QR)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="triada_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    notification_token = models.CharField(max_length=128, blank=True, default="")
     create_response = models.JSONField(default=dict, blank=True)
     last_webhook_payload = models.JSONField(default=dict, blank=True)
     last_notified_state = models.CharField(max_length=64, blank=True, default="")
@@ -592,49 +566,9 @@ class PayOut(models.Model):
     def send_callback(self, data):
         if self.callback_url is None or self.callback_url == "":
             return
+        from payments.merchant_callback import schedule_payout_callback
 
-        from payments.integrations.melbet.callbacks import try_send_melbet_payout_callback
-
-        status_name = data.get("status") if isinstance(data, dict) else None
-        if try_send_melbet_payout_callback(self, status_name=status_name):
-            return
-
-        data["id"] = str(self.id)
-        data["order_id"] = self.merchant_order_id
-        data["amount"] = float(self.amount)
-        data["currency"] = self.currency.symbol
-        data["payment_system"] = self.payment_system.name
-        data["recalculated"] = self.order.recalculated
-        data["timestamp"] = int(timezone.now().timestamp())
-        signature = self.merchant.api_keys.get(active=True).sign_data(data)
-
-        headers = {"Signature": signature, "Content-Type": "application/json"}
-
-        status_code = 500
-        response_text = ""
-        try:
-            r = requests.post(self.callback_url, json=data, headers=headers)
-            status_code = r.status_code
-            response_text = (r.text or "")[:2000]
-        except Exception as exc:
-            logging.error(f"Callback to {self.callback_url} failed: {exc}")
-            response_text = str(exc)
-
-        from payments.payin_trace import Direction, trace_log
-
-        trace_log(
-            pay_in=None,
-            merchant=self.merchant,
-            merchant_order_id=self.merchant_order_id or "",
-            direction=Direction.MERCHANT_CALLBACK,
-            body={"request": data, "response_preview": response_text, "pay_out_id": str(self.id)},
-            http_method="POST",
-            url=self.callback_url,
-            status_code=status_code,
-            note=f"payout status={data.get('status')}",
-        )
-
-        return status_code
+        return schedule_payout_callback(self, data)
 
     def change_status(self, status_name):
         new_status = PayOutStatus.objects.get(name=status_name)
@@ -737,3 +671,29 @@ class RoutingCascadeSlot(models.Model):
                 name="routing_cascade_slot_trader_xor_team",
             ),
         ]
+
+
+class MerchantCallbackRetry(models.Model):
+    """Повтор merchant callback, если ответ не 2xx."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(
+        to="PayIn",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="callback_retry",
+    )
+    pay_out = models.OneToOneField(
+        to="PayOut",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="callback_retry",
+    )
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(db_index=True)
+    last_status_code = models.IntegerField(null=True, blank=True)
+    done = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

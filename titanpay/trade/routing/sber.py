@@ -54,6 +54,9 @@ class SberRouting:
         ).filter(Q(total_value__lte=F("limit_per_period")) | psp_q).filter(
             in_order_amount_q(amount, psp_q=psp_q)
         )
+        from trade.routing.vasl_sender import filter_groups_for_vasl_sender
+
+        filtered_options = filter_groups_for_vasl_sender(filtered_options, payment_system.name)
         try:
             from payments.payin_trace import record_in_queryset
 
@@ -129,165 +132,184 @@ class SberRouting:
 
         from payments.astrum_client import astrum_trader_allowed_for_merchant
 
-        for idx, group in enumerate(chosen_group):
-            uname = group.trader.user.username if group.trader and group.trader.user else "?"
-            # Тестовые реквизиты KGS не перебивают prisma/payplat/patriot.
-            # Их отдаёт human fallback, когда провайдеры не выдали реквизит.
-            if is_melbet_kgs_test_trader_username(uname):
-                skipped.append({
-                    "trader": uname,
-                    "group_id": str(group.id),
-                    "skip": "melbet_kgs_test_after_psp",
-                })
-                continue
-            if not astrum_trader_allowed_for_merchant(
-                group.trader, merchant, payment_system=payment_system
-            ):
-                skipped.append({
-                    "trader": uname,
-                    "group_id": str(group.id),
-                    "skip": "astrum_local_other_merchant",
-                })
-                continue
-            is_human = not is_psp_trader(group.trader) and not is_preferred_payin_psp(group.trader)
-            if is_human:
-                spacing_skip = group_skip_reason_for_deal_spacing(group, amount)
-                if spacing_skip:
+        def _walk(*, apply_fair_share: bool):
+            skipped = []
+            for idx, group in enumerate(chosen_group):
+                uname = group.trader.user.username if group.trader and group.trader.user else "?"
+                # Тестовые реквизиты KGS не перебивают prisma/payplat/patriot.
+                # Их отдаёт human fallback, когда провайдеры не выдали реквизит.
+                if is_melbet_kgs_test_trader_username(uname):
                     skipped.append({
                         "trader": uname,
                         "group_id": str(group.id),
-                        "skip": spacing_skip,
+                        "skip": "melbet_kgs_test_after_psp",
                     })
                     continue
-                if fair_routing_enabled() and human_load:
-                    remaining_humans = [
-                        g for g in chosen_group[idx + 1:]
-                        if not is_psp_trader(g.trader) and not is_preferred_payin_psp(g.trader)
-                    ]
-                    fair_skip = should_skip_fair_share(
-                        group,
-                        peer_groups=human_groups,
-                        load_stats=human_load,
-                        remaining_peers=remaining_humans,
-                    )
-                    if fair_skip:
+                from payments.moonx_test_requisites import moonx_test_detail_allowed
+
+                if not moonx_test_detail_allowed(uname, merchant, payment_system):
+                    skipped.append({
+                        "trader": uname,
+                        "group_id": str(group.id),
+                        "skip": "moonx_test_other_merchant",
+                    })
+                    continue
+                if not astrum_trader_allowed_for_merchant(
+                    group.trader, merchant, payment_system=payment_system
+                ):
+                    skipped.append({
+                        "trader": uname,
+                        "group_id": str(group.id),
+                        "skip": "astrum_local_other_merchant",
+                    })
+                    continue
+                is_human = not is_psp_trader(group.trader) and not is_preferred_payin_psp(group.trader)
+                if is_human:
+                    spacing_skip = group_skip_reason_for_deal_spacing(group, amount)
+                    if spacing_skip:
                         skipped.append({
                             "trader": uname,
                             "group_id": str(group.id),
-                            "skip": fair_skip,
+                            "skip": spacing_skip,
                         })
                         continue
-            if margin_ps is not None:
-                margin_ok, margin_skip = margin_ok_for_group(
-                    group,
-                    amount=amount,
-                    payment_system=margin_ps,
-                    merchant=merchant,
+                    if apply_fair_share and fair_routing_enabled() and human_load:
+                        # Другие группы того же трейдера не считаются «другим» получателем:
+                        # если в каскаде больше никого нет, заявку не откладываем.
+                        remaining_humans = [
+                            g for g in chosen_group[idx + 1:]
+                            if (
+                                not is_psp_trader(g.trader)
+                                and not is_preferred_payin_psp(g.trader)
+                                and g.trader_id != group.trader_id
+                            )
+                        ]
+                        fair_skip = should_skip_fair_share(
+                            group,
+                            peer_groups=human_groups,
+                            load_stats=human_load,
+                            remaining_peers=remaining_humans,
+                        )
+                        if fair_skip:
+                            skipped.append({
+                                "trader": uname,
+                                "group_id": str(group.id),
+                                "skip": fair_skip,
+                            })
+                            continue
+                if margin_ps is not None:
+                    margin_ok, margin_skip = margin_ok_for_group(
+                        group,
+                        amount=amount,
+                        payment_system=margin_ps,
+                        merchant=merchant,
+                        cross_border_currency=cross_border_currency,
+                    )
+                    if not margin_ok:
+                        skipped.append({
+                            "trader": uname,
+                            "group_id": str(group.id),
+                            "skip": margin_skip or "margin_low",
+                        })
+                        continue
+                ps_name = (
+                    (group.payment_system.name if group.payment_system_id else "")
+                    or (margin_ps.name if margin_ps is not None else "")
+                    or ""
+                ).upper()
+                details_base = PaymentDetails.objects.filter(
+                    group=group,
+                    status=1,
+                    sberpay_enabled=False,
+                    sbp_enabled=False,
                 )
-                if not margin_ok:
-                    skipped.append({
-                        "trader": uname,
-                        "group_id": str(group.id),
-                        "skip": margin_skip or "margin_low",
-                    })
+                if ps_name in {"PHONEKGS", "PHONEKZT"}:
+                    available_details = details_base.exclude(phone__isnull=True).exclude(phone="")
+                elif ps_name == "NSPKQR":
+                    available_details = details_base.filter(
+                        Q(qr_payload__isnull=False) & ~Q(qr_payload="")
+                    )
+                elif ps_name in {"QRKGS", "QRKZTIP"}:
+                    # Живые ELQR: qr_payload и/или телефон; PSP — карта-заглушка.
+                    available_details = details_base.filter(
+                        Q(qr_payload__isnull=False) & ~Q(qr_payload="")
+                        | Q(phone__isnull=False) & ~Q(phone="")
+                        | Q(card_number__isnull=False) & ~Q(card_number="")
+                    )
+                elif (
+                    ps_name in {n.upper() for n in psb_sender_ps_names()}
+                    or ps_name in {n.upper() for n in psb_bank_ps_names()}
+                    or ps_name in {"OZON", "TBANK"}
+                ):
+                    # Трансгран ПСБ / Уралсиб / Газпромбанк / Ozon / Vasl / Dushanbe: карта и/или телефон.
+                    available_details = details_base.filter(
+                        Q(phone__isnull=False) & ~Q(phone="")
+                        | Q(card_number__isnull=False) & ~Q(card_number="")
+                    )
+                else:
+                    available_details = details_base.exclude(
+                        card_number__isnull=True
+                    ).exclude(card_number="")
+                # PSP / payplat / gipay: виртуальная карта не блокируется активной заявкой на ту же сумму.
+                if is_human:
+                    available_details = available_details.exclude(id__in=active_details)
+                    from trade.routing.transgran_requisite import filter_details_for_order_geo
+
+                    sender_name = (
+                        payment_system.name if payment_system is not None else ""
+                    ) or ps_name
+                    available_details = filter_details_for_order_geo(
+                        available_details,
+                        cross_border_currency,
+                        sender_name,
+                    )
+                    if fair_routing_enabled():
+                        available_details = exclude_overloaded_details(available_details)
+                    from payments.georgian_banks import exclude_georgian_human_details
+
+                    available_details, georgian_blocked = exclude_georgian_human_details(
+                        available_details, merchant
+                    )
+                    if georgian_blocked and not available_details.exists():
+                        skipped.append({
+                            "trader": uname,
+                            "group_id": str(group.id),
+                            "skip": "georgian_bank",
+                        })
+                        continue
+                if not available_details.exists():
+                    skipped.append({"trader": uname, "group_id": str(group.id), "skip": "no_free_card"})
                     continue
-            ps_name = (
-                (group.payment_system.name if group.payment_system_id else "")
-                or (margin_ps.name if margin_ps is not None else "")
-                or ""
-            ).upper()
-            details_base = PaymentDetails.objects.filter(
-                group=group,
-                status=1,
-                sberpay_enabled=False,
-                sbp_enabled=False,
-            )
-            if ps_name in {"PHONEKGS", "PHONEKZT"}:
-                available_details = details_base.exclude(phone__isnull=True).exclude(phone="")
-            elif ps_name == "NSPKQR":
-                available_details = details_base.filter(
-                    Q(qr_payload__isnull=False) & ~Q(qr_payload="")
-                )
-            elif ps_name in {"QRKGS", "QRKZTIP"}:
-                # Живые ELQR: qr_payload и/или телефон; PSP — карта-заглушка.
-                available_details = details_base.filter(
-                    Q(qr_payload__isnull=False) & ~Q(qr_payload="")
-                    | Q(phone__isnull=False) & ~Q(phone="")
-                    | Q(card_number__isnull=False) & ~Q(card_number="")
-                )
-            elif (
-                ps_name in {n.upper() for n in psb_sender_ps_names()}
-                or ps_name in {n.upper() for n in psb_bank_ps_names()}
-                or ps_name == "OZON"
-            ):
-                # Трансгран ПСБ / Уралсиб / Газпромбанк / Ozon / Vasl / Dushanbe: карта и/или телефон.
-                available_details = details_base.filter(
-                    Q(phone__isnull=False) & ~Q(phone="")
-                    | Q(card_number__isnull=False) & ~Q(card_number="")
-                )
-            else:
-                available_details = details_base.exclude(
-                    card_number__isnull=True
-                ).exclude(card_number="")
-            # PSP / payplat / gipay: виртуальная карта не блокируется активной заявкой на ту же сумму.
-            if is_human:
-                available_details = available_details.exclude(id__in=active_details)
-                from trade.routing.transgran_requisite import filter_details_for_order_geo
+                group_ps = group.payment_system
+                group_rate = group_ps.get_rate() if group_ps else None
+                if group_rate:
+                    usd_needed = amount / group_rate
+                    from payments.psp_payin import trader_covers_inflow
 
-                sender_name = (
-                    payment_system.name if payment_system is not None else ""
-                ) or ps_name
-                available_details = filter_details_for_order_geo(
-                    available_details,
-                    cross_border_currency,
-                    sender_name,
-                )
-                if fair_routing_enabled():
-                    available_details = exclude_overloaded_details(available_details)
-                from payments.georgian_banks import exclude_georgian_human_details
+                    if not trader_covers_inflow(group.trader, usd_needed):
+                        skipped.append({"trader": uname, "group_id": str(group.id), "skip": "usd_for_group_ps"})
+                        continue
+                from trade.routing.fair_pick import pick_least_loaded_detail
 
-                available_details, georgian_blocked = exclude_georgian_human_details(
-                    available_details, merchant
-                )
-                if georgian_blocked and not available_details.exists():
-                    skipped.append({
-                        "trader": uname,
-                        "group_id": str(group.id),
-                        "skip": "georgian_bank",
-                    })
-                    continue
-            if not available_details.exists():
-                skipped.append({"trader": uname, "group_id": str(group.id), "skip": "no_free_card"})
-                continue
-            group_ps = group.payment_system
-            group_rate = group_ps.get_rate() if group_ps else None
-            if group_rate:
-                usd_needed = amount / group_rate
-                from payments.psp_payin import trader_covers_inflow
+                return pick_least_loaded_detail(available_details), skipped
+            return None, skipped
 
-                if not trader_covers_inflow(group.trader, usd_needed):
-                    skipped.append({"trader": uname, "group_id": str(group.id), "skip": "usd_for_group_ps"})
-                    continue
-            from trade.routing.fair_pick import pick_least_loaded_detail
-
-            chosen_detail = pick_least_loaded_detail(available_details)
-            try:
-                record_in_sort_and_pick(
-                    sorted_groups=chosen_group,
-                    skipped=skipped,
-                    chosen_detail=chosen_detail,
-                )
-            except Exception:
-                import logging
-                logging.getLogger("payin.trace").exception("routing pick snapshot failed")
-            return chosen_detail
+        chosen_detail, skipped = _walk(apply_fair_share=True)
+        # fair_share откладывает трейдера только пока другой ещё может взять заявку.
+        # Если каскад никого не выдал, повторяем проход и отдаём ему свободную карту.
+        if chosen_detail is None and any(row.get("skip") == "fair_share" for row in skipped):
+            chosen_detail, skipped = _walk(apply_fair_share=False)
 
         try:
-            record_in_sort_and_pick(sorted_groups=chosen_group, skipped=skipped, chosen_detail=None)
+            record_in_sort_and_pick(
+                sorted_groups=chosen_group,
+                skipped=skipped,
+                chosen_detail=chosen_detail,
+            )
         except Exception:
             import logging
             logging.getLogger("payin.trace").exception("routing pick snapshot failed")
-        return None
+        return chosen_detail
 
     def check_cluster(self, risk_cluster, payment_system, amount, active_orders, traffic_type, usd_amount):
         options = self.get_possible_options_in(risk_cluster, payment_system, amount, traffic_type, usd_amount)
@@ -315,6 +337,16 @@ class SberRouting:
             extra_ids = list(local_kzt_provider_groups(payment_system).values_list("id", flat=True))
             merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
             possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
+        else:
+            from payments.cascade_board import c2ckzt_astrum_provider_groups
+
+            extra_ids = list(
+                c2ckzt_astrum_provider_groups(payment_system).values_list("id", flat=True)
+            )
+            if extra_ids:
+                base_ids = list(possible_options.values_list("id", flat=True))
+                merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
+                possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
 
         chosen_detail = self.get_details(
             possible_options,

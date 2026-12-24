@@ -60,7 +60,7 @@ TRADER_PASSWORD = os.environ.get("MNOTKA_PASSWORD", "").strip()
 TEAM_NAME = os.environ.get("MNOTKA_TEAM_NAME", "mnotka").strip() or "mnotka"
 TRADER_MDR = Decimal(os.environ.get("MNOTKA_MDR", "9.5") or "9.5")
 # Express / MerchantSolution fee on PSB (above trader MDR).
-EXPRESS_PSB_MDR = Decimal(os.environ.get("EXPRESS_PSB_MDR", "11") or "11")
+EXPRESS_PSB_MDR = Decimal(os.environ.get("EXPRESS_PSB_MDR", "9") or "9")
 EXPRESS_USERNAME = os.environ.get("EXPRESS_MERCHANT_USERNAME", "express").strip() or "express"
 
 PSB_NAME = "PSB"
@@ -342,9 +342,9 @@ def _wire_express(ps: PaymentSystem) -> None:
         return
     traffic, _ = TrafficType.objects.get_or_create(name="Standard", defaults={"risk_level": 0})
     limits = {
-        "min_limit_in": Decimal("1000"),
+        "min_limit_in": Decimal("100"),
         "max_limit_in": Decimal("150000"),
-        "min_limit_out": Decimal("1000"),
+        "min_limit_out": Decimal("100"),
         "max_limit_out": Decimal("150000"),
     }
     if APPLY and getattr(ps, "pk", None):
@@ -380,7 +380,7 @@ def _wire_express(ps: PaymentSystem) -> None:
         "kind": ExpressMethod.KIND_TRANSGRAN,
         "payment_system_name": PSB_NAME,
         "cross_border_currency": "TJS",
-        "min_amount": Decimal("1000"),
+        "min_amount": Decimal("100"),
         "max_amount": Decimal("150000"),
         "total_fee": EXPRESS_PSB_MDR,
         "usdt_rate": usdt_rate,

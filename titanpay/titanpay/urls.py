@@ -39,10 +39,12 @@ from payments.payplat_views import PayplatWebhookView
 from payments.grx_views import GrxWebhookView
 from payments.pipay_views import PipayWebhookView
 from payments.fynzah_views import FynzahWebhookView
+from payments.triada_views import TriadaWebhookView
 from payments.payment_page import (
     payment_page,
     payment_page_preview,
     payment_page_preview_index,
+    public_payment_catalog,
     payment_page_psb_open,
     payment_page_gazprom_open,
     payment_page_redirect,
@@ -108,8 +110,11 @@ urlpatterns = [
     path('api/v1/webhooks/psp/pipay/', PipayWebhookView.as_view(), name='webhook-pipay'),
     path('api/v1/webhooks/psp/fynzah', FynzahWebhookView.as_view(), name='webhook-fynzah-no-slash'),
     path('api/v1/webhooks/psp/fynzah/', FynzahWebhookView.as_view(), name='webhook-fynzah'),
+    path('api/v1/webhooks/psp/triada', TriadaWebhookView.as_view(), name='webhook-triada-no-slash'),
+    path('api/v1/webhooks/psp/triada/', TriadaWebhookView.as_view(), name='webhook-triada'),
     # Express paths are checked after every other /api/v1/ route, so those handlers stay in place.
     path('api/v1/', include('payments.integrations.express.urls', 'express')),
+    path('', include('payments.integrations.bitwire.urls', 'bitwire')),
     path('prometheus-X60iSjSJB4PA2mdqDnA1mRBZbmGpapdMpwZ6L29c', include('django_prometheus.urls')),
     path(
         "payment-page-assets/<str:filename>",
@@ -121,6 +126,7 @@ urlpatterns = [
         payment_page_preview_index,
         name='payment-page-preview-index',
     ),
+    path('', public_payment_catalog, name='public-payment-catalog'),
     path(
         'preview/payment-page/<str:design>/',
         payment_page_preview,

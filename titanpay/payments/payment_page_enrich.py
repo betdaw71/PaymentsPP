@@ -194,5 +194,36 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
                         "primary_url": psb["primary_url"],
                     }
                 ]
+        from payments.alfa_checkout import build_alfa_checkout, uses_alfa_page
+        from payments.payment_page_assets import payment_page_public_base
+
+        if uses_alfa_page(pay_in):
+            data["alfa_checkout"] = build_alfa_checkout(
+                amount=xfer_amt_text or pay_in.amount,
+                currency=xfer_cur or currency or "RUB",
+                phone=pd.get("phone") or "",
+                owner=pd.get("owner") or "",
+                bank=pd.get("bank") or "",
+                page_url=f"{payment_page_public_base()}/{pay_in.id}/",
+                invoice_id=str(pay_in.id),
+            )
+        from payments.click_checkout import click_psb_checkout_for_payin
+
+        click = click_psb_checkout_for_payin(
+            pay_in,
+            pd,
+            xfer_amt_text or pay_in.amount,
+        )
+        if click:
+            data["click_checkout"] = click
+        from payments.uralsib_checkout import build_uralsib_bank_action, is_uralsib_payment_system
+
+        ps = getattr(pay_in, "payment_system", None)
+        if is_uralsib_payment_system(getattr(ps, "name", None)):
+            action = build_uralsib_bank_action(locale=locale)
+            data["bank_actions"] = [action]
+            data["qr_image_url"] = action["qr_image"]
+            data["qr_payload"] = action["qr_payload"]
+            data["show_qr"] = True
 
     return data

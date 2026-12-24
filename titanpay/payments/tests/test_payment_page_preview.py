@@ -1,3 +1,6 @@
+import json
+import re
+
 from django.http import Http404
 from django.test import RequestFactory, SimpleTestCase
 
@@ -69,6 +72,35 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("pipay_checkout", pipay_body)
         self.assertIn("click-ozon.svg", pipay_body)
         self.assertIn("PREVIEW_PAYLOAD", pipay_body)
+        self.assertIn("finance.ozon.ru/m/lk/lk-pay/foreign-by-phone", pipay_body)
+        self.assertIn("ozonbank://web?url=", pipay_body)
+        self.assertIn("phone=998901234567", pipay_body)
+        self.assertIn("flag(checkout.country)", pipay_body)
+        pipay_payload = json.loads(
+            re.search(
+                r'<script id="preview-payload" type="application/json">(.*?)</script>',
+                pipay_body,
+                re.S,
+            ).group(1)
+        )
+        self.assertEqual(pipay_payload["pipay_checkout"]["country"], "Узбекистан")
+
+        vietnam = self._get("pipay-vnd")
+        self.assertEqual(vietnam.status_code, 200)
+        vietnam_body = vietnam.content.decode("utf-8")
+        self.assertIn("pipay_checkout", vietnam_body)
+        self.assertIn("Vietcombank", vietnam_body)
+        self.assertIn("84901234567", vietnam_body)
+        self.assertIn("flag(checkout.country)", vietnam_body)
+        self.assertIn("#da251d", vietnam_body)
+        vietnam_payload = json.loads(
+            re.search(
+                r'<script id="preview-payload" type="application/json">(.*?)</script>',
+                vietnam_body,
+                re.S,
+            ).group(1)
+        )
+        self.assertEqual(vietnam_payload["pipay_checkout"]["country"], "Вьетнам")
 
         psb = self._get("psb")
         self.assertEqual(psb.status_code, 200)
@@ -90,6 +122,61 @@ class PaymentPagePreviewTests(SimpleTestCase):
             payment_page_preview_base(req),
             "https://avapay.cc/preview/payment-page",
         )
+
+    def test_public_catalog_host_hides_platform_names(self):
+        request = self.factory.get("/", HTTP_HOST="expla1231.bid")
+        from payments.payment_page import public_payment_catalog
+
+        res = public_payment_catalog(request)
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("Платёжные страницы", body)
+        self.assertIn("Пополнение счёта", body)
+        self.assertNotIn("AvaPay", body)
+        self.assertNotIn("Melbet", body)
+        self.assertNotIn("MELBET", body)
+        self.assertNotIn("PiPay", body)
+
+        preview = self.factory.get("/preview/payment-page/melbet/", HTTP_HOST="expla1231.bid")
+        page = payment_page_preview(preview, design="melbet")
+        html = page.content.decode("utf-8")
+        self.assertIn("Оплата", html)
+        self.assertNotIn("melbet-logo.svg", html)
+        self.assertNotIn("MELBET", html)
+        self.assertNotIn("api.avapay.net", html)
+        self.assertIn('const API_BASE = "";', html)
+
+        psb = payment_page_preview(
+            self.factory.get("/preview/payment-page/psb/", HTTP_HOST="expla1231.bid"),
+            design="psb",
+        )
+        psb_html = psb.content.decode("utf-8")
+        self.assertNotIn("AvaPay", psb_html)
+        self.assertIn("\\u041e\\u043f\\u043b\\u0430\\u0442\\u0430", psb_html)
+        self.assertIn('const BRAND = "Оплата";', psb_html)
+
+        click = payment_page_preview(
+            self.factory.get("/preview/payment-page/click-psb/", HTTP_HOST="expla1231.bid"),
+            design="click-psb",
+        )
+        click_html = click.content.decode("utf-8")
+        self.assertNotIn("avapay.cc", click_html)
+        self.assertIn("/preview/payment-page/click-psb/", click_html)
+
+        launch = payment_page_preview(
+            self.factory.get("/preview/payment-page/psb-launch/", HTTP_HOST="www.expla1231.bid"),
+            design="psb-launch",
+        )
+        self.assertIn('href="/preview/payment-page/"', launch.content.decode("utf-8"))
+
+        branded = payment_page_preview_index(self.factory.get("/preview/payment-page/", HTTP_HOST="avapay.cc"))
+        branded_body = branded.content.decode("utf-8")
+        self.assertIn("AvaPay", branded_body)
+        self.assertIn("Melbet", branded_body)
+
+        other = self.factory.get("/", HTTP_HOST="avapay.cc")
+        with self.assertRaises(Http404):
+            public_payment_catalog(other)
 
     def test_preview_index_lists_all_pages(self):
         request = self.factory.get("/preview/payment-page/")
@@ -199,11 +286,16 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertIn("Kakharov Mirzo", body)
         self.assertIn("gazprom-vasl-step-5.jpg", body)
         self.assertIn("/preview/payment-page/gazprom-open/", body)
+        self.assertIn('id="btn-pay" href="#" target="_blank"', body)
+        self.assertIn('window.open(checkout.open_url, "gazprom-open")', body)
+        self.assertIn('id="btn-paid"', body)
 
         launch = self._get("gazprom-open")
         self.assertEqual(launch.status_code, 200)
         launch_body = launch.content.decode("utf-8")
         self.assertIn("bank100000000001", launch_body)
+        self.assertIn('id="back-pay"', launch_body)
+        self.assertIn("window.opener", launch_body)
         self.assertIn("ru.gazprombank.android.mobilebank.app", launch_body)
         self.assertIn("gazprom-logo.svg", launch_body)
 
@@ -217,6 +309,25 @@ class PaymentPagePreviewTests(SimpleTestCase):
             "gazprom-step-1.jpg",
         )
         self.assertEqual(step.status_code, 200)
+
+    def test_alfa_preview_renders_checkout_and_deeplinks(self):
+        res = self._get("alfa")
+        self.assertEqual(res.status_code, 200)
+        body = res.content.decode("utf-8")
+        self.assertIn("Оплата счёта", body)
+        self.assertIn("alfa_checkout", body)
+        self.assertIn("alfabank://external_phone_transfer?recipientPhoneNumber=992900123456", body)
+        self.assertIn("bank100000000008://external_phone_transfer?recipientPhoneNumber=992900123456", body)
+        self.assertIn("intent://alfabank/external_phone_transfer", body)
+        self.assertIn("IVAN IVANOV", body)
+        self.assertIn("alfa-mark.svg", body)
+        self.assertEqual(res["Content-Security-Policy"], "frame-ancestors *")
+
+        mark = serve_payment_page_asset(
+            self.factory.get("/payment-page-assets/alfa-mark.svg"),
+            "alfa-mark.svg",
+        )
+        self.assertEqual(mark.status_code, 200)
 
     def test_melbet_logo_asset_is_served(self):
         request = self.factory.get("/payment-page-assets/melbet-logo.svg")

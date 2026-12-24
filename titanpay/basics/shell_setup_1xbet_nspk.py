@@ -127,16 +127,18 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
             defaults={
                 "status": 1,
                 "traffic": traffic,
-                "mdr_in": Decimal("3"),
-                "mdr_out": Decimal("3"),
+                "mdr_in": Decimal("16"),
+                "mdr_out": Decimal("16"),
                 "autoclose_arbitrage": False,
                 **LIMITS,
             },
         )
-        if not sol_created and sol.status != 1:
+        if not sol_created:
             sol.status = 1
-            sol.save(update_fields=["status"])
-        print(f"  {'+' if sol_created else '~'} MerchantSolution ftd={ftd}")
+            sol.mdr_in = Decimal("16")
+            sol.mdr_out = Decimal("16")
+            sol.save(update_fields=["status", "mdr_in", "mdr_out"])
+        print(f"  {'+' if sol_created else '~'} MerchantSolution ftd={ftd} mdr_in={sol.mdr_in}")
 
     config = MelbetIntegrationConfig.objects.filter(merchant=merchant).first()
     fresh_keys = None
