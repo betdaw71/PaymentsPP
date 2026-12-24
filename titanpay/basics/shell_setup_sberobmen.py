@@ -67,6 +67,51 @@ def _deposit_address(username: str) -> str:
     return f"sberobmen_{username}_{uuid.uuid4().hex[:16]}"
 
 
+def _ensure_pipay_ozon_group(trader, currency: Currency, ps: PaymentSystem, traffic: TrafficType) -> None:
+    from django.utils import timezone
+
+    from basics.models import PaymentDetails, PaymentDetailsGroup
+
+    if not getattr(trader, "manual_mode", False):
+        trader.manual_mode = True
+        trader.save(update_fields=["manual_mode"])
+    group = PaymentDetailsGroup.objects.filter(trader=trader, payment_system=ps, currency=currency).first()
+    if group is None:
+        group = PaymentDetailsGroup.objects.create(
+            owner=f"PiPay {ps.name}",
+            trader=trader,
+            currency=currency,
+            payment_system=ps,
+            status=1,
+            amount=Decimal("999999999"),
+            in_active=True,
+            out_active=False,
+            work_type="by_card",
+            limit_per_period=Decimal("999999999"),
+            auto_live=timezone.now(),
+        )
+        print(f"  + PiPay group {ps.name}")
+    else:
+        group.status = 1
+        group.in_active = True
+        group.auto_live = timezone.now()
+        group.save(update_fields=["status", "in_active", "auto_live"])
+        print(f"  ~ PiPay group {ps.name}")
+    if not group.allowed_traffic.filter(pk=traffic.pk).exists():
+        group.allowed_traffic.add(traffic)
+    if not PaymentDetails.objects.filter(group=group, status=1).exists():
+        PaymentDetails.objects.create(
+            group=group,
+            status=1,
+            amount=Decimal("999999999"),
+            card_number="4111111111111111",
+            deposit_number="1" * 20,
+            bank_name=ps.name,
+            sberpay_enabled=False,
+            sbp_enabled=False,
+        )
+
+
 def _ensure_ps(currency: Currency) -> PaymentSystem:
     ps = PaymentSystem.objects.filter(name=PS_NAME, currency=currency).first()
     defaults = {
@@ -133,10 +178,17 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
                 bank_ps.save(update_fields=["in_on"])
             print(f"  ~ PaymentSystem {bank_ps.name}")
         trader_name = pipay_trader_username()
-        if User.objects.filter(username__iexact=trader_name).exists():
+        pipay_user = User.objects.filter(username__iexact=trader_name).select_related("trader").first()
+        if pipay_user is not None and hasattr(pipay_user, "trader"):
             print(f"  ~ PiPay trader {trader_name} present")
+            _ensure_pipay_ozon_group(pipay_user.trader, currency, ps, traffic)
         else:
             print(f"  ! PiPay trader {trader_name} missing — run shell_setup_pipay.py with APPLY=1")
+        if MDR < shop_mdr:
+            print(
+                f"  ~ Ozon {GEO} {MDR}% is below PiPay shop {shop_mdr}%; "
+                "margin filter still routes this corridor to PiPay"
+            )
 
         email = f"{MERCHANT_USERNAME}@merchant.local"
         user = User.objects.filter(username__iexact=MERCHANT_USERNAME).first()

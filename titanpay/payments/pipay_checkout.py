@@ -96,9 +96,22 @@ def country_for_requisite(raw: str, bank: str = "") -> str:
     return "TJ"
 
 
-def _ozon_phone(requisite: str) -> str:
+def country_for_destination(cross_border_currency: str) -> str:
+    geo = (cross_border_currency or "").strip().upper()
+    return {"VND": "VN", "UZS": "UZ", "TJS": "TJ", "KGS": "KG"}.get(geo, "")
+
+
+def _ozon_phone(requisite: str, country: str = "") -> str:
     digits = _digits(requisite)
     if not digits or _is_card(digits) or digits.startswith("992"):
+        return digits
+    if country == "VN":
+        if digits.startswith("84"):
+            return digits
+        if digits.startswith("0") and len(digits) == 10:
+            return f"84{digits[1:]}"
+        if len(digits) == 9:
+            return f"84{digits}"
         return digits
     if len(digits) == 9:
         return f"992{digits}"
@@ -110,12 +123,18 @@ def ozon_https(requisite: str, country: str | None = None, bank: str = "") -> st
     geo = country or country_for_requisite(digits, bank)
     if geo == "VN" and _is_card(digits):
         return "https://finance.ozon.ru/m/lk/payments/internal-transfers"
-    country_id = OZON_COUNTRY_ID.get(geo, OZON_COUNTRY_ID["TJ"])
+    country_id = OZON_COUNTRY_ID.get(geo)
+    if not country_id and geo == "VN":
+        # Vietnam has no published Ozon countryId. Keep the phone and do not open Tajikistan.
+        phone = _ozon_phone(digits, geo)
+        query = urlencode({"deeplink": "true", "phone": phone})
+        return f"https://finance.ozon.ru/m/lk/lk-pay/foreign-by-phone?{query}"
+    country_id = country_id or OZON_COUNTRY_ID["TJ"]
     if _is_card(digits):
         path = "/m/lk/lk-pay/foreign-by-card"
         query = urlencode({"countryId": country_id, "deeplink": "true", "cardNumber": digits})
     else:
-        phone = _ozon_phone(digits)
+        phone = _ozon_phone(digits, geo)
         path = "/m/lk/lk-pay/foreign-by-phone"
         query = urlencode({"countryId": country_id, "deeplink": "true", "phone": phone})
     return f"https://finance.ozon.ru{path}?{query}"
@@ -324,7 +343,13 @@ def _result(data: dict) -> dict:
     return result if isinstance(result, dict) else {}
 
 
-def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | None:
+def checkout_from_result(
+    result: dict,
+    *,
+    method: str,
+    amount: Any,
+    cross_border_currency: str = "",
+) -> dict | None:
     address = str(result.get("address") or "").strip()
     digits = _digits(address)
     if not digits:
@@ -335,7 +360,7 @@ def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | No
     recipient = " ".join(str(result.get("recipient") or "").split())
     amount_text = _amount_text(result.get("amount") or amount)
     sender = _sender_for_method(method_code, kind)
-    country = country_for_requisite(digits, bank)
+    country = country_for_destination(cross_border_currency) or country_for_requisite(digits, bank)
     if sender == "tbank":
         links = tbank_links(digits, amount_text, bank)
         kicker = "Оплата с Т‑Банка в 1 клик"
@@ -358,8 +383,8 @@ def checkout_from_result(result: dict, *, method: str, amount: Any) -> dict | No
         fields = [{
             "id": "phone",
             "label": "Телефон получателя",
-            "value": _format_phone(_ozon_phone(digits) or digits),
-            "copy": _ozon_phone(digits) or digits,
+            "value": _format_phone(_ozon_phone(digits, country) or digits),
+            "copy": _ozon_phone(digits, country) or digits,
         }]
     fields.extend(_name_fields(recipient, latin=sender == "ozon"))
     return {
@@ -419,7 +444,12 @@ def checkout_for_payin(pay_in: Any) -> dict | None:
     if session is None:
         return None
     result = _result(session.create_response or {})
-    built = checkout_from_result(result, method=session.method_code or "", amount=pay_in.amount)
+    built = checkout_from_result(
+        result,
+        method=session.method_code or "",
+        amount=pay_in.amount,
+        cross_border_currency=getattr(pay_in, "cross_border_currency", "") or "",
+    )
     if built is None:
         return None
     built["payment_url"] = our_payment_url(pay_in)

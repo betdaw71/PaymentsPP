@@ -203,11 +203,40 @@ def quote_deal_margin(
     )
 
 
-def skip_deal_margin_for(merchant, payment_system) -> bool:
+def _merchant_username(merchant) -> str:
+    user = getattr(merchant, "user", None) if merchant is not None else None
+    return (getattr(user, "username", None) or "").strip().lower()
+
+
+def sberobmen_ozon_vnd_pipay(merchant, payment_system, trader=None, cross_border_currency="") -> bool:
+    """SberObmen Ozon Vietnam is contracted at 10%, below the PiPay shop 11.2%.
+
+    The margin filter would otherwise skip PiPay and issue no Vietnam requisites.
+    """
+    from payments.pipay_client import is_pipay_trader
+
+    if _merchant_username(merchant) != "sberobmen":
+        return False
+    ps_name = (getattr(payment_system, "name", None) or "").strip().lower()
+    if ps_name != "ozon":
+        return False
+    if (cross_border_currency or "").strip().upper() != "VND":
+        return False
+    return trader is not None and is_pipay_trader(trader)
+
+
+def skip_deal_margin_for(merchant, payment_system, trader=None, cross_border_currency="") -> bool:
     """pipaym C2CKZT работает в 0% — не режем Asterisk по марже площадки."""
     from payments.psp_payin import pipaym_c2ckzt_asterisk_only
 
-    return pipaym_c2ckzt_asterisk_only(merchant, payment_system)
+    if pipaym_c2ckzt_asterisk_only(merchant, payment_system):
+        return True
+    return sberobmen_ozon_vnd_pipay(
+        merchant,
+        payment_system,
+        trader=trader,
+        cross_border_currency=cross_border_currency,
+    )
 
 
 def trader_margin_ok_for_payin(
@@ -224,7 +253,12 @@ def trader_margin_ok_for_payin(
     """True = можно выдавать. Фильтр выключен / нет данных → True."""
     if not deal_margin_filter_enabled():
         return True, None
-    if skip_deal_margin_for(merchant, payment_system):
+    if skip_deal_margin_for(
+        merchant,
+        payment_system,
+        trader=trader,
+        cross_border_currency=cross_border_currency,
+    ):
         return True, None
     quote = quote_deal_margin(
         amount=amount,

@@ -4,7 +4,15 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from basics.models import Currency, PaymentSystem
+from basics.models import (
+    Balance,
+    Currency,
+    Language,
+    PaymentDetailsGroup,
+    PaymentSystem,
+    Trader,
+    TraderTeam,
+)
 from basics.shell_setup_sberobmen import BANK_MDR, BANK_PS_NAMES, GEO, MDR, MERCHANT_USERNAME, PS_NAME, run
 from merchant.models import Merchant, MerchantGeoMdr, MerchantSolution
 from payments.pipay_client import pipay_method_for
@@ -81,3 +89,38 @@ class SberObmenSetupTests(TestCase):
         self.assertEqual(again["token"], out["token"])
         self.assertEqual(again["private_key"], out["private_key"])
         self.assertEqual(again["password"], "")
+
+    def test_apply_opens_pipay_ozon_group_for_vietnam(self):
+        rub, _ = Currency.objects.get_or_create(symbol="RUB", defaults={"name": "Russian Ruble"})
+        language, _ = Language.objects.get_or_create(name="English")
+        for name in BANK_PS_NAMES:
+            PaymentSystem.objects.get_or_create(
+                name=name,
+                currency=rub,
+                defaults={
+                    "usdt_exchange_rate": Decimal("100"),
+                    "in_on": True,
+                    "required_fields": {},
+                },
+            )
+        team = TraderTeam.objects.create(name="PiPay", rate_in=Decimal("11.2"))
+        trader_user = User.objects.create_user("pipay", "x")
+        trader = Trader.objects.create(
+            user=trader_user,
+            team=team,
+            language=language,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("50000")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+            blocked=False,
+        )
+        os.environ["APPLY"] = "1"
+        try:
+            run()
+        finally:
+            os.environ.pop("APPLY", None)
+        group = PaymentDetailsGroup.objects.get(trader=trader, payment_system__name="Ozon")
+        self.assertEqual(group.status, 1)
+        self.assertTrue(group.in_active)
+        self.assertTrue(group.allowed_traffic.filter(name="Standard").exists())
+        trader.refresh_from_db()
+        self.assertTrue(trader.manual_mode)
