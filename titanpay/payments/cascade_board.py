@@ -132,12 +132,102 @@ def order_groups_by_positions(groups, trader_positions, team_positions=None) -> 
     return [item[3] for item in ranked]
 
 
+def _is_c2ckzt_payment_system(payment_system) -> bool:
+    from django.conf import settings
+
+    name = (getattr(payment_system, "name", None) or "").strip().upper()
+    expected = (getattr(settings, "C2CKZT_NAME", None) or "C2CKZT").strip().upper()
+    return bool(name) and name == expected
+
+
+def _astrum_transgran_username() -> str:
+    from payments.astrum_client import astrum_trader_username
+
+    return (astrum_trader_username() or "astrum_kzt").strip().lower() or "astrum_kzt"
+
+
+def _group_username(group) -> str:
+    trader = getattr(group, "trader", None)
+    user = getattr(trader, "user", None) if trader is not None else None
+    return (getattr(user, "username", None) or "").strip().lower()
+
+
+def keep_c2ckzt_astrum(ordered, groups, payment_system):
+    """C2CKZT always polls astrum_kzt when that group is still a candidate.
+
+    A saved cascade drops every provider that is not in its slots, so the
+    Astrum pay-in request never goes out. Keep the saved order and append
+    astrum_kzt at the end. Other methods still route only the listed slots.
+    """
+    if not _is_c2ckzt_payment_system(payment_system):
+        return list(ordered)
+    want = _astrum_transgran_username()
+    seen = {id(group) for group in ordered}
+    extra = []
+    for group in groups:
+        if id(group) in seen:
+            continue
+        if _group_username(group) != want:
+            continue
+        extra.append(group)
+        seen.add(id(group))
+    if not extra:
+        return list(ordered)
+    return list(ordered) + extra
+
+
+def c2ckzt_astrum_provider_groups(payment_system):
+    """Active astrum_kzt groups on this C2CKZT payment system."""
+    from basics.models import PaymentDetailsGroup
+
+    if not _is_c2ckzt_payment_system(payment_system):
+        return PaymentDetailsGroup.objects.none()
+    want = _astrum_transgran_username()
+    qs = PaymentDetailsGroup.objects.filter(
+        trader__user__username__iexact=want,
+        status=1,
+        in_active=True,
+        work_type="by_card",
+        trader__blocked=False,
+    )
+    ps_id = getattr(payment_system, "id", None) or getattr(payment_system, "pk", None)
+    if ps_id:
+        qs = qs.filter(payment_system_id=ps_id)
+    return qs
+
+
+def include_c2ckzt_astrum_groups(groups, payment_system):
+    """Make sure the C2CKZT candidate list still contains astrum_kzt."""
+    groups = list(groups)
+    if not _is_c2ckzt_payment_system(payment_system):
+        return groups
+    have = {
+        getattr(group, "id", None) or getattr(group, "pk", None)
+        for group in groups
+    }
+    extra = c2ckzt_astrum_provider_groups(payment_system).select_related(
+        "trader",
+        "trader__user",
+        "trader__team",
+        "trader__balance_usdt",
+        "payment_system",
+    )
+    for group in extra:
+        gid = getattr(group, "id", None) or getattr(group, "pk", None)
+        if gid in have:
+            continue
+        groups.append(group)
+        have.add(gid)
+    return groups
+
+
 def apply_saved_cascade(groups, merchant, payment_system):
     found = slot_positions(payment_system, merchant)
     if found is None:
         return None
     trader_positions, team_positions = found
-    return order_groups_by_positions(groups, trader_positions, team_positions)
+    ordered = order_groups_by_positions(groups, trader_positions, team_positions)
+    return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
 
 def _pct(success, total) -> str:

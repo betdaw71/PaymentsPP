@@ -744,6 +744,9 @@ def sort_groups_for_routing(
             logger.exception("saved cascade lookup failed")
             saved = None
     if saved is not None:
+        from payments.cascade_board import keep_c2ckzt_astrum
+
+        saved = keep_c2ckzt_astrum(saved, groups, payment_system)
         return without_gipay_on_local_kgs(saved, payment_system)
     psp = [g for g in groups if is_psp_trader(g.trader) or is_preferred_payin_psp(g.trader)]
     rest = [g for g in groups if g not in psp]
@@ -810,9 +813,10 @@ def sort_groups_for_routing(
             )
         except Exception:
             pass
-        if psp_first:
-            return psp_sorted + rest_sorted
-        return rest_sorted + psp_sorted
+        from payments.cascade_board import keep_c2ckzt_astrum
+
+        ordered = psp_sorted + rest_sorted if psp_first else rest_sorted + psp_sorted
+        return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
     shares = get_routing_share_map()
     weighted = [
@@ -841,7 +845,9 @@ def sort_groups_for_routing(
         return apply_preferred_psp_order(
             ordered, merchant=merchant, payment_system=payment_system
         )
-    return ordered
+    from payments.cascade_board import keep_c2ckzt_astrum
+
+    return keep_c2ckzt_astrum(ordered, groups, payment_system)
 
 
 def psp_routing_amount_ok(trader, amount) -> bool:
@@ -1372,6 +1378,9 @@ def _iter_psp_fallback_candidates(pay_in: Any, *, exclude_trader_id: int | None)
         )
         .select_related("trader", "trader__user", "trader__team", "trader__balance_usdt")
     )
+    from payments.cascade_board import include_c2ckzt_astrum_groups
+
+    groups = include_c2ckzt_astrum_groups(groups, ps)
     seen_trader_ids: set[int] = set()
     merchant = None
     if order is not None:

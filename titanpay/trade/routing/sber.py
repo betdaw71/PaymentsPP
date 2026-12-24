@@ -337,6 +337,16 @@ class SberRouting:
             extra_ids = list(local_kzt_provider_groups(payment_system).values_list("id", flat=True))
             merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
             possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
+        else:
+            from payments.cascade_board import c2ckzt_astrum_provider_groups
+
+            extra_ids = list(
+                c2ckzt_astrum_provider_groups(payment_system).values_list("id", flat=True)
+            )
+            if extra_ids:
+                base_ids = list(possible_options.values_list("id", flat=True))
+                merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
+                possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
 
         chosen_detail = self.get_details(
             possible_options,
