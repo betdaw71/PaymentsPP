@@ -159,12 +159,12 @@ def payment_page_template(pay_in, query_tpl: str | None = None) -> str:
 
 
 def uses_psb_form_shell(pay_in, query_tpl: str | None = None) -> bool:
-    """ПСБ → Васл / Душанбе при design=auto. Старая SPA-форма остаётся на ?tpl=psb-form."""
+    """PSB → Таджикистан открывает SPA-форму Васл всем мерчантам, включая Melbet и 1xbet."""
     from payments.psb_deeplinks import uses_psb_mobcom_page
     from payments.psb_payform import uses_psb_transgran_page
 
-    design = resolve_design_code(getattr(pay_in, "merchant", None), query_tpl, pay_in=pay_in)
-    if design != DESIGN_AUTO:
+    override = (query_tpl or "").strip().lower()
+    if override:
         return False
     if uses_psb_mobcom_page(pay_in):
         return False

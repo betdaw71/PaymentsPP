@@ -592,6 +592,14 @@ def payment_page(request, pay_in_id):
     if is_deferred_pending(pay_in):
         pay_in = materialize_deferred_payin(pay_in)
 
+    from payments.integrations.melbet.services import nspk_provider_link
+
+    nspk_link = nspk_provider_link(pay_in)
+    if nspk_link:
+        return HttpResponseRedirect(nspk_link)
+    if (getattr(pay_in.payment_system, "name", "") or "").strip().upper() == "NSPKQR":
+        raise Http404("Payment link not found")
+
     query_tpl = (request.GET.get("tpl") or request.GET.get("mode") or "").strip().lower()
     force_psb = query_tpl in {"psb", "psbpay", "psb-mobcom", "v3-dark"}
     if force_psb:
@@ -613,15 +621,8 @@ def payment_page(request, pay_in_id):
         }
         return render(request, "payment_page/pay_gazprom.html", ctx)
 
-    from payments.click_checkout import uses_melbet_smart_click_psb
-
-    if not query_tpl and uses_melbet_smart_click_psb(pay_in):
-        ctx = {
-            "pay_in_id": str(pay_in_id),
-            "default_locale": resolve_locale(pay_in, request.GET.get("lang")),
-            **_page_config(request),
-        }
-        return render(request, "payment_page/pay_click.html", ctx)
+    if uses_psb_form_shell(pay_in, query_tpl):
+        return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
     ctx = {
         "pay_in_id": str(pay_in_id),
@@ -631,7 +632,7 @@ def payment_page(request, pay_in_id):
     if query_tpl == "psb-form" and uses_psb_form_shell(pay_in, "auto"):
         return HttpResponse(psb_payform_html(), content_type="text/html; charset=utf-8")
 
-    if uses_psb_form_shell(pay_in, query_tpl):
+    if query_tpl == "psb-qr" and uses_psb_form_shell(pay_in, "auto"):
         return render(request, "payment_page/pay_psb_click.html", ctx)
 
     return render(request, payment_page_template(pay_in, query_tpl), ctx)

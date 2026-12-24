@@ -13,6 +13,7 @@ import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
 import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
+import VaslSenderBanks from "@/views/user/VaslSenderBanks.vue"
 
 
 const props = defineProps ({
@@ -106,6 +107,12 @@ const transgranSchema = computed(() => {
   const schemas = options.value.transgran_groups || {}
 
   return schemas[itemData.value.payment_system] || null
+})
+
+const vaslSenderBanks = computed(() => {
+  const schemas = options.value.vasl_sender_banks || {}
+
+  return schemas[itemData.value.payment_system] || []
 })
 
 const workTypes = ref([
@@ -468,6 +475,29 @@ const saveDetail = (index, data) => {
   })
 }
 
+const updateSenderBanks = () => {
+  baseStore.updatePaymentDetailSenderBanksById({
+    allowed_sender_banks: itemData.value.allowed_sender_banks || [],
+  }, itemData.value.id).then (response => {
+    if (response.error) {
+      throw response.error
+    }
+    itemData.value.allowed_sender_banks = response.data.allowed_sender_banks
+    itemData.value.sender_banks_restricted = true
+    snackbar.value = {
+      enabled: true,
+      type: "success",
+      message: "Sender banks updated successfully!",
+    }
+  }).catch (error => {
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: error,
+    }
+  })
+}
+
 const updateLimits = () => {
   const h = Number(itemData.value.deal_interval_hours) || 0
   const m = Number(itemData.value.deal_interval_minutes) || 0
@@ -704,6 +734,24 @@ const switchSelection = (values, name, key) => {
                       requiredValidator
                     ]"
                   />
+                </VCol>
+                <VaslSenderBanks
+                  v-if="vaslSenderBanks.length"
+                  v-model="itemData"
+                  :banks="vaslSenderBanks"
+                  :readonly="!authStore.is_trader()"
+                />
+                <VCol
+                  v-if="vaslSenderBanks.length && authStore.is_trader()"
+                  cols="12"
+                >
+                  <VBtn
+                    class="w-100"
+                    color="primary"
+                    @click="updateSenderBanks"
+                  >
+                    {{ $t('update_sender_banks') }}
+                  </VBtn>
                 </VCol>
                 <TransgranGroupFields
                   v-if="transgranSchema"

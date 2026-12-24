@@ -193,6 +193,9 @@ class PaymentDetailsGroup(models.Model):
     transgran = models.BooleanField(default=False)
     transgran_geo = models.CharField(max_length=8, blank=True, default="")
     bank_name = models.CharField(max_length=128, blank=True, null=True, default=None)
+    # Vasl Bank: банки заявок. Пустой список и restricted=False — все текущие методы.
+    allowed_sender_banks = models.JSONField(default=list, blank=True)
+    sender_banks_restricted = models.BooleanField(default=False)
 
     def update_balance(self):
         self.amount = PaymentDetails.objects.filter(group=self, status=1).aggregate(Sum('amount'))['amount__sum']

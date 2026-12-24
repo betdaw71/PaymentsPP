@@ -14,6 +14,7 @@ import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
 import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
+import VaslSenderBanks from "@/views/user/VaslSenderBanks.vue"
 
 const props = defineProps ({
   isDrawerOpen: {
@@ -75,6 +76,12 @@ const transgranSchema = computed(() => {
   const schemas = options.value.transgran_groups || {}
 
   return schemas[itemData.value.payment_system] || null
+})
+
+const vaslSenderBanks = computed(() => {
+  const schemas = options.value.vasl_sender_banks || {}
+
+  return schemas[itemData.value.payment_system] || []
 })
 
 
@@ -401,6 +408,11 @@ const updateDetail = (index, data) => {
                   ]"
                 />
               </VCol>
+              <VaslSenderBanks
+                v-if="vaslSenderBanks.length"
+                v-model="itemData"
+                :banks="vaslSenderBanks"
+              />
               <TransgranGroupFields
                 v-if="transgranSchema"
                 v-model="itemData"

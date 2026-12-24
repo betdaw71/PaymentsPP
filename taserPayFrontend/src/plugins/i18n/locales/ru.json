@@ -190,7 +190,9 @@
     "sberpay_enabled": "SberPay Включен",
     "sbp_enabled": "SBP Включен",
     "transgran": "Трансгран",
-    "transgran_geo": "Гео трансграна"
+    "transgran_geo": "Гео трансграна",
+    "sender_banks": "Роутинг",
+    "sender_banks_hint": "Группа Vasl Bank выдаёт реквизит только на заявки выбранных банков"
   },
   "fields_setup": "Настройка полей",
   "filter_transactions": {
@@ -591,6 +593,7 @@
   "unblock": "Разблокировать",
   "unblocked": "Разблокировано",
   "update": "Обновить",
+  "update_sender_banks": "Сохранить банки заявок",
   "update_limits": "Обновить лимиты",
   "update_rates": "Обновить комиссии",
   "update_user": "Обновить пользователя",

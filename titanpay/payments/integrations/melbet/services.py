@@ -357,9 +357,32 @@ def create_melbet_withdrawal(
     return pay_out
 
 
+def nspk_provider_link(pay_in: PayIn) -> str:
+    """Ссылка оплаты НСПК от провайдера. Наша hosted-страница для этого метода не используется."""
+    ps_name = ""
+    if getattr(pay_in, "payment_system", None) is not None:
+        ps_name = (pay_in.payment_system.name or "").strip().upper()
+    if ps_name != "NSPKQR":
+        return ""
+    from payments.psp_payin import requisite_for_payin
+
+    req = requisite_for_payin(pay_in) or {}
+    return str(req.get("payment_form_url") or req.get("qr_payload") or "").strip()
+
+
 def deposit_response(pay_in: PayIn) -> dict:
-    # Наша страница остаётся redirect_url. Ссылку НСПК (или другую внешнюю)
-    # отдаём отдельно, чтобы мерчант мог показать QR без лишнего перехода.
+    provider_link = nspk_provider_link(pay_in)
+    if (getattr(getattr(pay_in, "payment_system", None), "name", "") or "").strip().upper() == "NSPKQR":
+        if not provider_link:
+            raise MelbetServiceError("Could not allocate payment requisites", code=400)
+        return {
+            "transaction_id": str(pay_in.id),
+            "redirect_url": provider_link,
+            "destination_account_number": provider_link,
+        }
+
+    # Наша страница остаётся redirect_url. Внешнюю ссылку, если она есть,
+    # отдаём отдельно, чтобы мерчант мог показать её без лишнего перехода.
     redirect_url = generate_link(pay_in.id, pay_in.payment_system.name)
     body = {
         "transaction_id": str(pay_in.id),

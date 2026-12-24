@@ -54,6 +54,9 @@ class SberRouting:
         ).filter(Q(total_value__lte=F("limit_per_period")) | psp_q).filter(
             in_order_amount_q(amount, psp_q=psp_q)
         )
+        from trade.routing.vasl_sender import filter_groups_for_vasl_sender
+
+        filtered_options = filter_groups_for_vasl_sender(filtered_options, payment_system.name)
         try:
             from payments.payin_trace import record_in_queryset
 
@@ -236,7 +239,7 @@ class SberRouting:
                 elif (
                     ps_name in {n.upper() for n in psb_sender_ps_names()}
                     or ps_name in {n.upper() for n in psb_bank_ps_names()}
-                    or ps_name == "OZON"
+                    or ps_name in {"OZON", "TBANK"}
                 ):
                     # Трансгран ПСБ / Уралсиб / Газпромбанк / Ozon / Vasl / Dushanbe: карта и/или телефон.
                     available_details = details_base.filter(

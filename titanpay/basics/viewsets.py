@@ -1028,6 +1028,46 @@ class PaymentDetailsGroupViewSet(viewsets.ModelViewSet):
 
         return Response(status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['POST'], permission_classes=[TraderPermission], url_path='sender-banks')
+    @transaction.atomic
+    def sender_banks(self, request, id=None):
+        from trade.routing.vasl_sender import apply_group_sender_banks, is_vasl_group_ps
+
+        group = PaymentDetailsGroup.objects.select_related('payment_system', 'trader').get(id=id)
+        trader = request.user.trader
+        owner = group.trader
+        if owner is None or not (owner == trader or owner.boss == trader):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        ps_name = group.payment_system.name if group.payment_system_id else ''
+        if not is_vasl_group_ps(ps_name):
+            return Response(
+                status=status.HTTP_400_BAD_REQUEST,
+                data={'error': 'Sender banks can be set only for Vasl Bank groups'},
+            )
+        if 'allowed_sender_banks' not in request.data:
+            return Response(
+                status=status.HTTP_400_BAD_REQUEST,
+                data={'allowed_sender_banks': 'This field is required'},
+            )
+        attrs = {'allowed_sender_banks': request.data.get('allowed_sender_banks')}
+        try:
+            apply_group_sender_banks(attrs, ps_name)
+        except ValueError as exc:
+            return Response(
+                status=status.HTTP_400_BAD_REQUEST,
+                data={'allowed_sender_banks': str(exc)},
+            )
+        group.allowed_sender_banks = attrs['allowed_sender_banks']
+        group.sender_banks_restricted = True
+        group.save(update_fields=['allowed_sender_banks', 'sender_banks_restricted'])
+        return Response(
+            status=status.HTTP_200_OK,
+            data={
+                'allowed_sender_banks': group.allowed_sender_banks,
+                'sender_banks_restricted': True,
+            },
+        )
+
     @action(detail=True, methods=['POST'], permission_classes=[TraderPermission], url_path='dep-mode')
     @transaction.atomic
     def dep_mode(self, request, id=None):

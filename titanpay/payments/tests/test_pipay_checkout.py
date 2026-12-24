@@ -96,6 +96,15 @@ class PipayCheckoutTests(SimpleTestCase):
             vietnam["browser_url"],
             "https://finance.ozon.ru/m/lk/payments/internal-transfers",
         )
+        vietnam_phone = checkout_from_result(
+            {"address": "0901234567", "bankName": "Local Bank", "amount": "1500"},
+            method="ozonsbp",
+            amount="1500",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(vietnam_phone["country"], "Вьетнам")
+        self.assertIn("phone=84901234567", vietnam_phone["browser_url"])
+        self.assertNotIn("countryId=019c6fc7-e0a6-7a9b-bedb-dc64eb761e14", vietnam_phone["browser_url"])
 
     @override_settings(PAYMENT_PAGE_URL="avapay.net")
     def test_merchant_link_is_our_domain(self):

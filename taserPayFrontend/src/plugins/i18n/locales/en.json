@@ -191,7 +191,9 @@
     "sberpay_enabled": "SberPay Enabled",
     "sbp_enabled": "SBP Enabled",
     "transgran": "Transgran",
-    "transgran_geo": "Transgran geo"
+    "transgran_geo": "Transgran geo",
+    "sender_banks": "Routing",
+    "sender_banks_hint": "A Vasl Bank group issues a requisite only for requests from the selected banks"
   },
   "fields_setup": "Fields Setup",
   "filter_transactions": {
@@ -592,6 +594,7 @@
   "unblock": "Unblock",
   "unblocked": "Unblocked",
   "update": "Update",
+  "update_sender_banks": "Save request banks",
   "update_limits": "Update Limits",
   "update_rates": "Update Rates",
   "update_user": "Update User",
