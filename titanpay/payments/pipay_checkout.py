@@ -96,6 +96,50 @@ def country_for_requisite(raw: str, bank: str = "") -> str:
     return "TJ"
 
 
+def explicit_country_for_requisite(raw: str, bank: str = "") -> str:
+    """Country only when the phone, card or bank names it. The TJ fallback is omitted."""
+    text = f"{bank or ''} {raw or ''}".lower()
+    digits = _digits(raw)
+    named = any(
+        token in text
+        for token in (
+            "vietnam",
+            "вьетнам",
+            "vietcombank",
+            "napas",
+            " vnd",
+            "узбек",
+            "humo",
+            "uzcard",
+            "узкарт",
+            "кырг",
+            "киргиз",
+            "elcart",
+            "элкарт",
+            "таджик",
+            "dushanbe",
+            "душанбе",
+            "korti",
+            "корти",
+        )
+    )
+    prefixed = digits.startswith(("9704", "998", "8600", "9860", "996", "9417", "992")) or (
+        digits.startswith("84") and 10 <= len(digits) <= 12
+    )
+    if not named and not prefixed:
+        return ""
+    return country_for_requisite(raw, bank)
+
+
+def vietnam_requisite(raw: str, bank: str = "") -> bool:
+    """True when the requisite is Vietnam: +84, a 9704 card, a local 0-number, or a Vietnam bank."""
+    explicit = explicit_country_for_requisite(raw, bank)
+    if explicit:
+        return explicit == "VN"
+    digits = _digits(raw)
+    return digits.startswith("0") and len(digits) == 10
+
+
 def country_for_destination(cross_border_currency: str) -> str:
     geo = (cross_border_currency or "").strip().upper()
     return {"VND": "VN", "UZS": "UZ", "TJS": "TJ", "KGS": "KG"}.get(geo, "")
@@ -377,7 +421,12 @@ def checkout_from_result(
     recipient = " ".join(str(result.get("recipient") or "").split())
     amount_text = _amount_text(result.get("amount") or amount)
     sender = _sender_for_method(method_code, kind)
-    country = country_for_destination(cross_border_currency) or country_for_requisite(digits, bank)
+    destination = country_for_destination(cross_border_currency)
+    requisite_country = explicit_country_for_requisite(digits, bank)
+    if destination and requisite_country and destination != requisite_country:
+        country = requisite_country
+    else:
+        country = destination or country_for_requisite(digits, bank)
     if sender == "tbank":
         links = tbank_links(digits, amount_text, bank)
         kicker = "Оплата с Т‑Банка в 1 клик"

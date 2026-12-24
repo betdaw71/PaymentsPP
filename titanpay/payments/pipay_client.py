@@ -30,7 +30,8 @@ BANK_BY_PS = {
 }
 # Shop method code for a bank and a destination. senderBank is the bank slug.
 # Brazil QR codes in the shop catalog: m2cbrl and m2vbrl.
-# Ozon: TJS m2ontjs, Uzbekistan m2onuzs, Vietnam ozonsbp.
+# Ozon: TJS m2ontjs, Uzbekistan m2onuzs, Vietnam m2onvnd.
+# ozonsbp is local Ozon SBP. A live Ozon+VND create with ozonsbp returned Tajikistan.
 GEO_METHOD = {
     ("mts", "BRL"): "m2cbrl",
     ("vtb", "BRL"): "m2vbrl",
@@ -38,7 +39,7 @@ GEO_METHOD = {
     ("tbank", "UZS"): "m2tbank",
     ("ozon", "TJS"): "m2ontjs",
     ("ozon", "UZS"): "m2onuzs",
-    ("ozon", "VND"): "ozonsbp",
+    ("ozon", "VND"): "m2onvnd",
 }
 TRADER_MDR = {
     "MTS": Decimal("11.2"),
@@ -161,6 +162,45 @@ def _dump(payload: dict) -> str:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
 
 
+def pipay_list_methods(currency: str = "RUB") -> tuple[bool, dict]:
+    """GET /api/v2/methods. Read-only shop catalog for this merchant."""
+    token = (getattr(settings, "PIPAY_API_TOKEN", None) or "").strip()
+    secret = (getattr(settings, "PIPAY_SECRET", None) or "").strip()
+    if not token or not secret:
+        return False, {"error": "pipay_not_configured"}
+    cur = (currency or "RUB").strip().upper() or "RUB"
+    body = "{}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Signature": pipay_sign(body, secret),
+        "Content-Type": "application/json",
+    }
+    url = f"{pipay_api_base()}/api/v2/methods?currency={cur}"
+    try:
+        response = requests.get(url, headers=headers, timeout=25)
+    except requests.RequestException as exc:
+        logger.warning("pipay methods failed: %s", exc)
+        return False, {"error": "request_failed"}
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"raw": (response.text or "")[:500]}
+    if not isinstance(data, dict):
+        data = {"payload": data}
+    return response.status_code < 400, data
+
+
+def pipay_requisite_matches_geo(pay_in: Any, data: dict) -> bool:
+    geo = (getattr(pay_in, "cross_border_currency", None) or "").strip().upper()
+    if geo != "VND":
+        return True
+    from payments.pipay_checkout import vietnam_requisite
+
+    req = pipay_map_requisite(data)
+    raw = req.get("phone") or req.get("card_number") or ""
+    return vietnam_requisite(raw, req.get("bank") or "")
+
+
 def pipay_create_payment(pay_in: Any) -> tuple[bool, dict]:
     token = (getattr(settings, "PIPAY_API_TOKEN", None) or "").strip()
     secret = (getattr(settings, "PIPAY_SECRET", None) or "").strip()
@@ -249,6 +289,8 @@ def pipay_requisite_for_payin(pay_in: Any) -> dict | None:
     req = pipay_map_requisite(session.create_response or {})
     if not requisite_payload_has_fields(req):
         return None
+    if not pipay_requisite_matches_geo(pay_in, session.create_response or {}):
+        return None
     from payments.pipay_checkout import our_payment_url
 
     # Merchant, Melbet and the trader cabinet get our page. The shop URL stays in the session.
@@ -305,6 +347,13 @@ def try_attach_pipay_session(pay_in: Any) -> bool | None:
             "updated_at",
         ]
     )
+    if ok and not pipay_requisite_matches_geo(pay_in, data):
+        logger.error(
+            "pipay create returned a non-Vietnam requisite PayIn=%s method=%s",
+            pay_in.id,
+            session.method_code,
+        )
+        ok = False
     if not ok:
         logger.error("pipay create gave no page PayIn=%s", pay_in.id)
     return bool(ok)

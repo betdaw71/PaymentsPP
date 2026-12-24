@@ -335,7 +335,7 @@ headers = {
     add_bullet(doc, "SBP, SberPay — phone, owner, bank")
     add_bullet(doc, "SberDep — deposit_number, bic, owner")
     add_bullet(doc, "MTS, VTB, SberBank, TBank, Ozon — трансгран, валюта RUB. Обязательно cross_border_currency: BRL для MTS, VTB и SberBank, UZS для TBank, TJS / UZS / VND для Ozon. В ответе phone или card_number, owner, bank и payment_form_url, если есть страница оплаты.")
-    add_bullet(doc, "Ozon — payment_system=Ozon, cross_border_currency=TJS (m2ontjs), UZS (m2onuzs) или VND (ozonsbp, Вьетнам). Реквизиты от PiPay и payment_form_url на нашу страницу pay.avapay.net/<id>.")
+    add_bullet(doc, "Ozon — payment_system=Ozon, cross_border_currency=TJS (m2ontjs), UZS (m2onuzs) или VND (m2onvnd, Вьетнам). Реквизиты от PiPay и payment_form_url на нашу страницу pay.avapay.net/<id>.")
     add_bullet(doc, "QRKZTIP — qr_payload, owner, bank. Валюта KZT. qr_payload — ссылка на QR для плательщика. Сумма обычно 4000–2000000.")
 
     add_heading(doc, "7.3. Отказ при создании (HTTP 400)", level=2)

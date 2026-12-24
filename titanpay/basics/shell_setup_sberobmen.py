@@ -1,6 +1,6 @@
 """Кабинет SberObmen.
 
-  Ozon + cross_border_currency=VND   10%   PiPay ozonsbp
+  Ozon + cross_border_currency=VND   10%   PiPay m2onvnd
   PSB, Uralsib, Gazprombank          7.5%
   лимиты pay-in от 100 RUB
 
@@ -290,7 +290,7 @@ def run(password: str = DEFAULT_PASSWORD) -> dict:
     print(f"  payment_system:        {PS_NAME} + cross_border_currency={GEO}")
     print(f"  payment_system:        {' | '.join(BANK_PS_NAMES)}")
     print("  currency:              RUB")
-    print(f"  PiPay method:          {(shop or ('ozonsbp', 'ozon'))[0]}")
+    print(f"  PiPay method:          {(shop or ('m2onvnd', 'ozon'))[0]}")
     print(f"  deferred invoice:      yes (create on page open)")
     print(f"  MDR Ozon {GEO}:         {MDR}%")
     print(f"  MDR banks:             {BANK_MDR}%")

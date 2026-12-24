@@ -2,7 +2,14 @@ from pathlib import Path
 
 from django.test import SimpleTestCase, override_settings
 
-from payments.pipay_checkout import checkout_from_result, our_payment_url, ozon_https, ozon_links, tbank_links
+from payments.pipay_checkout import (
+    checkout_from_result,
+    our_payment_url,
+    ozon_https,
+    ozon_links,
+    tbank_links,
+    vietnam_requisite,
+)
 
 
 class PipayCheckoutTests(SimpleTestCase):
@@ -100,11 +107,21 @@ class PipayCheckoutTests(SimpleTestCase):
         )
         vietnam_phone = checkout_from_result(
             {"address": "0901234567", "bankName": "Local Bank", "amount": "1500"},
-            method="ozonsbp",
+            method="m2onvnd",
             amount="1500",
             cross_border_currency="VND",
         )
         self.assertEqual(vietnam_phone["country"], "Вьетнам")
+        self.assertTrue(vietnam_requisite("0901234567", "Local Bank"))
+        self.assertTrue(vietnam_requisite("+84901234567", "Vietcombank"))
+        self.assertFalse(vietnam_requisite("+992938814485", "Душанбе Сити Банк"))
+        tajik_on_vnd = checkout_from_result(
+            {"address": "+992938814485", "bankName": "Душанбе Сити Банк", "amount": "5000"},
+            method="m2onvnd",
+            amount="5000",
+            cross_border_currency="VND",
+        )
+        self.assertEqual(tajik_on_vnd["country"], "Таджикистан")
         self.assertIn("phone=84901234567", vietnam_phone["browser_url"])
         self.assertNotIn("countryId=019c6fc7-e0a6-7a9b-bedb-dc64eb761e14", vietnam_phone["browser_url"])
         self.assertEqual(vietnam_phone["steps"][2]["title"], "Вьетнам")
