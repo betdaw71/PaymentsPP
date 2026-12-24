@@ -38,7 +38,7 @@ from payments.triada_client import triada_callback_url, triada_trader_username
 PS_NAME = os.environ.get("XBET_NSPK_PS_NAME", "NSPKQR")
 TRADER_USER = triada_trader_username()
 TRADER_PASSWORD = os.environ.get("TRIADA_TRADER_PASSWORD", "TriadaShop_2026!")
-SHOP_MDR = Decimal(os.environ.get("TRIADA_SHOP_MDR", "1"))
+SHOP_MDR = Decimal(os.environ.get("TRIADA_SHOP_MDR", "12.5"))
 PLACEHOLDER_LINK = "https://qr.nspk.ru/triada"
 
 
@@ -66,6 +66,11 @@ def ensure_trader(language: Language, currency: Currency) -> Trader:
     if team is None:
         team = TraderTeam.objects.create(name="Triada", rate_in=SHOP_MDR, rate_out=SHOP_MDR)
         print("  + team Triada")
+    else:
+        team.rate_in = SHOP_MDR
+        team.rate_out = SHOP_MDR
+        team.save(update_fields=["rate_in", "rate_out"])
+        print("  ~ team Triada")
     trader = Trader.objects.filter(user=user).first()
     if trader is None:
         trader = Trader.objects.create(
