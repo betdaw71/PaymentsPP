@@ -1,11 +1,15 @@
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
-from django.test import RequestFactory, SimpleTestCase
+from django.contrib.auth.models import User
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from payments.click_checkout import (
     build_click_psb_checkout,
     click_psb_checkout_for_payin,
+    uses_click_psb_page,
     uses_melbet_smart_click_psb,
 )
 from payments.payment_page_assets import serve_payment_page_asset
@@ -34,11 +38,14 @@ def _pay_in(*, username="melbet_smart", ps="PSB"):
 
 
 class MelbetSmartClickPsbTests(SimpleTestCase):
-    def test_only_melbet_smart_psb_uses_click_page(self):
-        self.assertTrue(uses_melbet_smart_click_psb(_pay_in()))
-        self.assertFalse(uses_melbet_smart_click_psb(_pay_in(username="melbet")))
-        self.assertFalse(uses_melbet_smart_click_psb(_pay_in(username="shop")))
-        self.assertFalse(uses_melbet_smart_click_psb(_pay_in(ps="SBP")))
+    def test_melbet_smart_and_1xbet_psb_use_click_page(self):
+        self.assertTrue(uses_click_psb_page(_pay_in()))
+        self.assertTrue(uses_click_psb_page(_pay_in(username="1xbet")))
+        self.assertTrue(uses_melbet_smart_click_psb(_pay_in(username="1xbet")))
+        self.assertFalse(uses_click_psb_page(_pay_in(username="melbet")))
+        self.assertFalse(uses_click_psb_page(_pay_in(username="shop")))
+        self.assertFalse(uses_click_psb_page(_pay_in(ps="SBP")))
+        self.assertFalse(uses_click_psb_page(_pay_in(username="1xbet", ps="NSPKQR")))
 
     def test_checkout_uses_live_requisites_and_psb_deeplink(self):
         checkout = build_click_psb_checkout(
@@ -64,6 +71,10 @@ class MelbetSmartClickPsbTests(SimpleTestCase):
         checkout = click_psb_checkout_for_payin(_pay_in(), details, "1500")
         self.assertEqual(checkout["chip"], "click-psb.svg")
         self.assertEqual(checkout["fields"][0]["copy"], "992901234567")
+        self.assertEqual(
+            click_psb_checkout_for_payin(_pay_in(username="1xbet"), details, "1500")["chip"],
+            "click-psb.svg",
+        )
         self.assertIsNone(click_psb_checkout_for_payin(_pay_in(username="shop"), details, "1500"))
         source = Path(__file__).resolve().parents[1] / "payment_page_enrich.py"
         self.assertIn("click_psb_checkout_for_payin", source.read_text(encoding="utf-8"))
@@ -86,3 +97,74 @@ class MelbetSmartClickPsbTests(SimpleTestCase):
         body = b"".join(response.streaming_content).decode("utf-8")
         self.assertIn("#FF6200", body)
         self.assertIn("#5456E7", body)
+
+
+class ClickPsbPaymentPageRoutingTests(TestCase):
+    def setUp(self):
+        from basics.models import Balance, Currency, PaymentSystem
+        from merchant.models import Merchant
+        from payments.models import PayIn, PayInStatus
+
+        self.factory = RequestFactory()
+        self.rub = Currency.objects.create(name="Ruble", symbol="RUB")
+        self.psb = PaymentSystem.objects.create(
+            name="PSB",
+            currency=self.rub,
+            required_fields={"phone": {}},
+            usdt_exchange_rate=Decimal("90"),
+        )
+        self.nspk = PaymentSystem.objects.create(
+            name="NSPKQR",
+            currency=self.rub,
+            required_fields={"qr_payload": {}},
+            usdt_exchange_rate=Decimal("90"),
+        )
+        self.status = PayInStatus.objects.create(name="In Progress")
+        self.PayIn = PayIn
+        self.Merchant = Merchant
+        self.Balance = Balance
+
+    def _merchant(self, username):
+        user = User.objects.create_user(username=username, password="x")
+        return self.Merchant.objects.create(
+            user=user,
+            balance=self.Balance.objects.create(type=0, amount=Decimal("0")),
+            frozen_balance=self.Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+
+    def _payin(self, merchant, payment_system, order_id):
+        return self.PayIn.objects.create(
+            id=uuid4(),
+            amount=Decimal("500"),
+            currency=self.rub,
+            payment_system=payment_system,
+            merchant_order_id=order_id,
+            callback_url="https://merchant.example/cb",
+            status=self.status,
+            merchant=merchant,
+        )
+
+    def _page(self, pay_in):
+        from payments.payment_page import payment_page
+
+        response = payment_page(self.factory.get(f"/{pay_in.id}/"), pay_in.id)
+        return response.content.decode("utf-8")
+
+    def test_1xbet_psb_opens_click_page(self):
+        pay_in = self._payin(self._merchant("1xbet"), self.psb, "1xbet-psb")
+        body = self._page(pay_in)
+        self.assertIn("checkout = data.click_checkout;", body)
+        self.assertIn(str(pay_in.id), body)
+
+    def test_melbet_smart_psb_still_opens_click_page(self):
+        pay_in = self._payin(self._merchant("melbet_smart"), self.psb, "smart-psb")
+        self.assertIn("checkout = data.click_checkout;", self._page(pay_in))
+
+    def test_other_merchant_psb_keeps_form_shell(self):
+        pay_in = self._payin(self._merchant("shop"), self.psb, "shop-psb")
+        body = self._page(pay_in)
+        self.assertNotIn("checkout = data.click_checkout;", body)
+
+    def test_1xbet_nspk_does_not_open_click_psb(self):
+        pay_in = self._payin(self._merchant("1xbet"), self.nspk, "1xbet-nspk")
+        self.assertNotIn("checkout = data.click_checkout;", self._page(pay_in))

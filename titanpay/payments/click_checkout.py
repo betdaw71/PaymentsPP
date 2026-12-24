@@ -1,9 +1,11 @@
-"""Click-страница ПСБ для мерчанта melbet_smart."""
+"""Click-страница ПСБ для мерчантов melbet_smart и 1xbet."""
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
 MELBET_SMART_USERNAME = "melbet_smart"
+ONEXBET_USERNAME = "1xbet"
+CLICK_PSB_USERNAMES = frozenset({MELBET_SMART_USERNAME, ONEXBET_USERNAME})
 PSB_IOS_URL = "bank100000000010://"
 PSB_FOREIGN_BANK_ID = "200000000011"
 
@@ -14,13 +16,18 @@ def _username(pay_in) -> str:
     return (getattr(user, "username", None) or "").strip()
 
 
-def uses_melbet_smart_click_psb(pay_in) -> bool:
-    """Живая pay-страница melbet_smart по методу PSB открывает click-шаблон."""
-    if _username(pay_in) != MELBET_SMART_USERNAME:
+def uses_click_psb_page(pay_in) -> bool:
+    """Живая pay-страница melbet_smart и 1xbet по методу PSB открывает click-шаблон."""
+    if _username(pay_in) not in CLICK_PSB_USERNAMES:
         return False
     from payments.psb_payform import uses_psb_transgran_page
 
     return uses_psb_transgran_page(pay_in)
+
+
+def uses_melbet_smart_click_psb(pay_in) -> bool:
+    """Совместимость: click-страница ПСБ больше не только у melbet_smart."""
+    return uses_click_psb_page(pay_in)
 
 
 def _digits(value: str) -> str:
@@ -122,7 +129,7 @@ def build_click_psb_checkout(
 
 
 def click_psb_checkout_for_payin(pay_in, payment_details: dict | None, amount) -> dict | None:
-    if not uses_melbet_smart_click_psb(pay_in):
+    if not uses_click_psb_page(pay_in):
         return None
     pd = payment_details if isinstance(payment_details, dict) else {}
     phone = str(pd.get("phone") or "").strip()
