@@ -111,6 +111,7 @@ urlpatterns = [
     path('api/v1/webhooks/psp/fynzah/', FynzahWebhookView.as_view(), name='webhook-fynzah'),
     # Express paths are checked after every other /api/v1/ route, so those handlers stay in place.
     path('api/v1/', include('payments.integrations.express.urls', 'express')),
+    path('', include('payments.integrations.bitwire.urls', 'bitwire')),
     path('prometheus-X60iSjSJB4PA2mdqDnA1mRBZbmGpapdMpwZ6L29c', include('django_prometheus.urls')),
     path(
         "payment-page-assets/<str:filename>",
