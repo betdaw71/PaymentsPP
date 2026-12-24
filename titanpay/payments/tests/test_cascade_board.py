@@ -115,6 +115,20 @@ class SavedC2ckztCascadeKeepsAstrumTest(TestCase):
             ["gipay1", "astrum_kzt"],
         )
 
+    def test_c2ckzt_asks_fynzah_before_the_saved_cascade(self):
+        fynzah = self._trader("fynzah", self.ps.currency)
+        self._group(fynzah, self.ps.currency)
+        groups = list(
+            PaymentDetailsGroup.objects.filter(payment_system=self.ps).select_related(
+                "trader", "trader__user", "trader__team"
+            )
+        )
+        ordered = sort_groups_for_routing(groups, payment_system=self.ps)
+        self.assertEqual(
+            [group.trader.user.username for group in ordered],
+            ["fynzah", "gipay1", "astrum_kzt"],
+        )
+
     def test_pandapay_override_without_astrum_still_routes_to_astrum(self):
         user = User.objects.create_user("pandapay", "x")
         merchant = Merchant.objects.create(user=user)

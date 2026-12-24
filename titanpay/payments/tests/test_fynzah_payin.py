@@ -204,3 +204,58 @@ class FynzahCreateBodyTests(SimpleTestCase):
         self.assertEqual(captured["headers"]["Signature"], expected)
         self.assertEqual(captured["headers"]["Authorization"], "Bearer token")
         self.assertNotIn(b"shop-secret", captured["data"])
+        self.assertEqual(body["currency"], "RUB")
+
+    @override_settings(
+        FYNZAH_API_TOKEN="token",
+        FYNZAH_SECRET="shop-secret",
+        FYNZAH_MERCHANT_ID="M_FYN",
+        FYNZAH_C2CKZT_METHOD="m2c_c2c_kz",
+        FYNZAH_API_BASE="https://paayzen.com",
+        PUBLIC_API_URL="https://api.avapay.net",
+        C2CKZT_NAME="C2CKZT",
+    )
+    def test_c2ckzt_asks_for_the_kzt_card(self):
+        from payments.fynzah_client import fynzah_create_payment, fynzah_map_requisite
+
+        captured = {}
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "status": True,
+                    "result": {
+                        "id": "kz1",
+                        "state": "pending",
+                        "address": "+77015550101",
+                        "card": "4400430012345678",
+                        "bankName": "Kaspi Bank",
+                        "recipient": "AIGERIM",
+                    },
+                }
+
+        def fake_post(url, data, headers, timeout):
+            captured["data"] = data
+            return Response()
+
+        pay_in = SimpleNamespace(
+            id="44444444-4444-4444-4444-444444444444",
+            amount=Decimal("15000"),
+            currency=SimpleNamespace(symbol="KZT"),
+            payment_system=SimpleNamespace(name="C2CKZT", currency=SimpleNamespace(symbol="KZT")),
+            client=SimpleNamespace(client_id="player-kzt", phone="", email=""),
+            order=None,
+        )
+        with patch("payments.fynzah_client.requests.post", side_effect=fake_post):
+            payload = fynzah_create_payment(pay_in)
+        body = json.loads(captured["data"])
+        self.assertEqual(body["method"], "m2c_c2c_kz")
+        self.assertEqual(body["currency"], "KZT")
+        self.assertEqual(body["amount"], 15000)
+        req = fynzah_map_requisite(payload)
+        self.assertEqual(req["card_number"], "4400430012345678")
+        self.assertEqual(req["phone"], "+77015550101")
+        self.assertEqual(req["bank"], "Kaspi Bank")
+        self.assertNotIn("payment_form_url", req)
