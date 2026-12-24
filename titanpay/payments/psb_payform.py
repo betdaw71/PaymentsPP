@@ -38,7 +38,7 @@ _SHELL = """<!doctype html>
 <meta name="theme-color" content="#18181b"/>
 <meta name="referrer" content="no-referrer"/>
 <title>Оплата</title>
-<script type="module" crossorigin src="/assets/index-DeMuMjTB.js"></script>
+<script type="module" crossorigin src="/assets/index-DeMuMjTB.js?v=psb-same-page"></script>
 <link rel="stylesheet" crossorigin href="/assets/index-B3HOBS7X.css">
 </head>
 <body><div id="root"></div></body>
@@ -252,7 +252,16 @@ def psb_preview_deeplinks() -> dict:
 
 
 def psb_click_launch_path(pay_in_id) -> str:
+    """Относительный путь: форма открыта на pay-домене, Host за nginx может быть api.avapay.net."""
     return f"/paymentRequest/{pay_in_id}/psb-app/"
+
+
+def attach_psb_click(body: dict, links: dict, pay_in_id) -> dict:
+    """Диплинк для текущей страницы. Абсолютный URL сюда не кладём."""
+    body["android_url"] = links.get("android_url") or ""
+    body["ios_url"] = links.get("ios_url") or ""
+    body["redirect"] = psb_click_launch_path(pay_in_id)
+    return body
 
 
 def build_psb_form_preview(state: str = "in:psbpay") -> dict:
@@ -354,8 +363,9 @@ def psb_payform_api(request, pay_in_id):
         body = build_psb_form_preview(preview_state)
         body["id"] = str(pay_in_id)
         body["idempotency_key"] = str(pay_in_id)
-        if action == "1click" and preview_state == "in:psbpay" and psb_preview_deeplinks():
-            body["redirect"] = request.build_absolute_uri(psb_click_launch_path(pay_in_id))
+        links = psb_preview_deeplinks()
+        if action == "1click" and preview_state == "in:psbpay" and links:
+            attach_psb_click(body, links, pay_in_id)
         return JsonResponse({"response": body})
 
     try:
@@ -376,7 +386,7 @@ def psb_payform_api(request, pay_in_id):
             pay_in.order.refresh_from_db()
     body = build_psb_form(pay_in)
     if action == "1click" and "1click" in body.get("actions", []) and body.get("status") == 0:
-        body["redirect"] = request.build_absolute_uri(psb_click_launch_path(pay_in.id))
+        attach_psb_click(body, psb_form_deeplinks(pay_in), pay_in.id)
         body["click_step"] = click_step
     return JsonResponse({"response": body})
 

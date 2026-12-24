@@ -267,11 +267,16 @@ class PaymentPagePreviewTests(SimpleTestCase):
         clicked = psb_payform_api(click, PSB_FORM_PREVIEW_UUID)
         self.assertEqual(clicked.status_code, 200)
         clicked_payload = json.loads(clicked.content.decode("utf-8"))
-        self.assertTrue(
-            clicked_payload["response"]["redirect"].endswith(
-                f"/paymentRequest/{PSB_FORM_PREVIEW_UUID}/psb-app/"
-            )
+        click_body = clicked_payload["response"]
+        self.assertEqual(
+            click_body["redirect"],
+            f"/paymentRequest/{PSB_FORM_PREVIEW_UUID}/psb-app/",
         )
+        self.assertNotIn("api.avapay.net", click_body["redirect"])
+        self.assertNotIn("http://", click_body["redirect"])
+        self.assertNotIn("https://", click_body["redirect"])
+        self.assertIn("RecipientPhoneNumber=992988562395", click_body["android_url"])
+        self.assertEqual(click_body["ios_url"], "bank100000000010://")
 
         from payments.psb_payform import psb_payform_app_launch
 

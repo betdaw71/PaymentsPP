@@ -87,6 +87,22 @@ class PsbPayformTest(SimpleTestCase):
         )
         self.assertEqual(links["ios_url"], "bank100000000010://")
 
+    def test_click_redirect_stays_on_the_payment_host(self):
+        from django.test import RequestFactory
+        from payments.preview_catalog import PSB_FORM_PREVIEW_UUID
+        from payments.psb_payform import psb_payform_api
+
+        request = RequestFactory().post(
+            f"/api/v2/external/payments/payins/forms/{PSB_FORM_PREVIEW_UUID}",
+            data=b'{"action":"1click","click_step":1}',
+            content_type="application/json",
+            HTTP_HOST="api.avapay.net",
+        )
+        response = psb_payform_api(request, PSB_FORM_PREVIEW_UUID)
+        payload = response.content.decode("utf-8")
+        self.assertNotIn("api.avapay.net", payload)
+        self.assertIn("psbmobile://auth/msOperations/210001", payload)
+
     def test_card_without_phone_has_no_bank_button(self):
         body = build_psb_form(_payin(detail=_detail(card="4111111111111111")))
         self.assertEqual(body["actions"], ["requisites"])
@@ -119,6 +135,9 @@ class PsbPayformTest(SimpleTestCase):
         script = (_ROOT() / "assets" / "index-DeMuMjTB.js").read_text(encoding="utf-8")
         self.assertIn('"/api/v2/external/payments/payins/forms/"', script)
         self.assertIn('action:"confirm"', script)
+        self.assertIn("kl.android_url", script)
+        self.assertIn("location.href=bankUrl", script)
+        self.assertIn("new URL(oe,location.origin).origin!==location.origin", script)
         self.assertTrue((_ROOT() / "instructions" / "psb-vasl-1.png").is_file())
         self.assertTrue((_ROOT() / "instructions" / "psb-vasl-7.png").is_file())
         self.assertTrue((_ROOT() / "instructions" / "vasl-logo.png").is_file())
