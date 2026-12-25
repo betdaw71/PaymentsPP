@@ -10,6 +10,8 @@ ARG VITE_ASSETS_URL
 ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_AUTHORIZATION_HEADER=${VITE_AUTHORIZATION_HEADER}
 ENV VITE_ASSETS_URL=${VITE_ASSETS_URL}
+# vite build needs more than ~768MB; OOM was hitting the old heap cap
+ENV NODE_OPTIONS="--max-old-space-size=4096"
 
 # Копируем package.json
 COPY package*.json ./
@@ -25,8 +27,8 @@ RUN mkdir -p src/@iconify && \
     echo '#!/usr/bin/env node\nconsole.log("Icons build skipped");\nprocess.exit(0);' > src/@iconify/build-icons.js && \
     chmod +x src/@iconify/build-icons.js
 
-# Запускаем сборку
-RUN npm run build --legacy-peer-deps || npm run build
+# One build. The old fallback could start a second full vite build after a failure.
+RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html

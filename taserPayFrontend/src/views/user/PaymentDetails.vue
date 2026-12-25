@@ -5,6 +5,7 @@
 // import ChargebackDialog from "@/views/user/support/solutions/ChargebackDialog.vue"
 
 import { useAuthStore } from "@/stores/useAuthStore"
+import { useBaseStore } from "@/stores/useBaseStore"
 
 const props = defineProps ({
   id: {
@@ -38,6 +39,8 @@ const emit = defineEmits ([
   'save',
 ])
 
+const { t } = useI18n ()
+
 const snackbar = ref ({
   enabled: false,
   type: 'error',
@@ -45,9 +48,12 @@ const snackbar = ref ({
 })
 
 const authStore = useAuthStore ()
+const baseStore = useBaseStore ()
 const isDepositDialogVisible = ref (false)
 const isWithdrawDialogVisible = ref (false)
 const isChargebackDialogVisible = ref (false)
+const qrUploading = ref (false)
+const qrFileModel = ref (null)
 
 const localDetail = ref (structuredClone (toRaw (props.data)))
 const localFields = ref (structuredClone (toRaw (props.fields)))
@@ -66,6 +72,78 @@ const saveSolution = () => {
   emit ('save', props.id, localDetail.value)
 }
 
+const clearQrImage = field => {
+  localDetail.value[field] = ""
+  qrFileModel.value = null
+}
+
+const onQrImageSelected = async (field, files) => {
+  const file = Array.isArray (files) ? files[0] : files
+  if (!file || localDetail.value.id) {
+    return
+  }
+  qrUploading.value = true
+  try {
+    const response = await baseStore.uploadPaymentDetailsQrImage (file)
+    if (response.error) {
+      throw response.error
+    }
+    localDetail.value[field] = response.data?.qr_payload || response.data?.url || ""
+    snackbar.value = {
+      enabled: true,
+      type: "success",
+      message: `${t (`fields.${field}`)} ✓`,
+    }
+  } catch (error) {
+    console.error ("QR upload failed", error)
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: typeof error === "string" ? error : (error?.file?.[0] || error?.detail || "Upload failed"),
+    }
+    qrFileModel.value = null
+  } finally {
+    qrUploading.value = false
+  }
+}
+
+
+const fieldShown = (field, fieldType) => {
+  const cond = fieldType?.show_if
+  if (!cond) {
+    return true
+  }
+  const matched = Object.entries(cond).every(([key, expected]) => Boolean(localDetail.value[key]) === Boolean(expected))
+  if (matched) {
+    return true
+  }
+
+  return Boolean(fieldType?.show_if_filled && localDetail.value[field])
+}
+
+const selectItems = fieldType => {
+  if (fieldType?.options_by) {
+    const geo = localDetail.value[fieldType.options_from]
+
+    return (geo && fieldType.options_by[geo]) || fieldType.options || []
+  }
+
+  return fieldType?.options || []
+}
+
+watch(
+  () => localDetail.value.transgran_geo,
+  geo => {
+    const bankField = localFields.value?.bank_name
+    if (!bankField?.options_by || localDetail.value.id) {
+      return
+    }
+    const allowed = (geo && bankField.options_by[geo]) || []
+    if (localDetail.value.bank_name && !allowed.includes(localDetail.value.bank_name)) {
+      localDetail.value.bank_name = ""
+    }
+  },
+)
 
 const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
   navigator.clipboard.writeText (valueToCopy)
@@ -121,14 +199,77 @@ const copyToClipboard = (valueToCopy, alertMessage, alertType = "error") => {
         </VCol>
         <VCol
           v-for="(field_type, field) in localFields"
+          v-show="fieldShown(field, field_type)"
           :key="field"
           cols="12"
         >
           <template
-            v-if="((field_type?.unique && props.id === 0 && props.workType === 'by_card') || !field_type?.unique) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
+            v-if="fieldShown(field, field_type) && ((!field_type?.unique) || !localDetail.id || (props.id === 0 && props.workType === 'by_card')) && ((props?.workType === 'by_cash' && field_type?.cash) || props?.workType !== 'by_cash')"
           >
+            <div v-if="field_type?.type === 'image'">
+              <VFileInput
+                v-if="!localDetail.id"
+                v-model="qrFileModel"
+                accept="image/*"
+                :label="$t(`fields.${field}`)"
+                :loading="qrUploading"
+                :disabled="qrUploading"
+                prepend-icon="tabler-photo"
+                show-size
+                @update:model-value="onQrImageSelected(field, $event)"
+              />
+              <div
+                v-if="localDetail[field]"
+                class="mt-2"
+              >
+                <VImg
+                  :src="localDetail[field]"
+                  max-width="220"
+                  max-height="220"
+                  class="rounded border"
+                />
+                <div
+                  v-if="!localDetail.id"
+                  class="d-flex gap-2 mt-2"
+                >
+                  <VBtn
+                    size="small"
+                    variant="tonal"
+                    color="error"
+                    @click="clearQrImage(field)"
+                  >
+                    Удалить фото
+                  </VBtn>
+                </div>
+              </div>
+              <VAlert
+                v-else-if="!localDetail.id"
+                class="mt-2"
+                type="info"
+                variant="tonal"
+                density="compact"
+              >
+                {{ $t(`fields.${field}`) }}: jpg / png
+              </VAlert>
+            </div>
+            <AppSelect
+              v-else-if="field_type?.type === 'select'"
+              v-model="localDetail[field]"
+              :items="selectItems(field_type)"
+              :label="$t(`fields.${field}`)"
+              :disabled="!!localDetail.id"
+              clearable
+            />
+            <VTextarea
+              v-else-if="field_type?.type === 'textarea'"
+              v-model="localDetail[field]"
+              :readonly="localDetail.id"
+              :label="$t(`fields.${field}`)"
+              rows="4"
+              auto-grow
+            />
             <VTextField
-              v-if="field_type?.type !== 'bool'"
+              v-else-if="field_type?.type !== 'bool'"
               v-model="localDetail[field]"
               :type="field_type?.type"
               :readonly="localDetail.id"

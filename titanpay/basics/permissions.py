@@ -23,7 +23,8 @@ class HeadSupportPermission(BasePermission):
         if request.user.is_superuser:
             return True
         if hasattr(request.user, 'supportmember'):
-            if request.user.supportmember.is_head:
+            member = request.user.supportmember
+            if member.is_head or member.is_partner_admin:
                 return True
         return False
 
@@ -60,6 +61,15 @@ class MerchantPermission(BasePermission):
         if request.user.is_superuser:
             return True
         if hasattr(request.user, 'merchant'):
+            return True
+        return False
+
+
+class AgentPermission(BasePermission):
+    def has_permission(self, request, view):
+        if request.user.is_superuser:
+            return True
+        if hasattr(request.user, 'agent'):
             return True
         return False
 

@@ -137,12 +137,18 @@ export default [
     title: 'payment_details',
     to: { name: 'payment-details' },
     icon: { icon: 'tabler-credit-card' },
-    role: [1, 2, 4, 5],
+    role: [1, 2, 4, 5, 9],
   },
   {
     title: 'sms',
     to: { name: 'sms-sms' },
     icon: { icon: 'tabler-device-mobile-message' },
-    role: [1, 2, 4, 5],
+    role: [1, 2, 4, 5, 9],
+  },
+  {
+    title: 'exchange_bot',
+    to: { name: 'exchange-bot' },
+    icon: { icon: 'tabler-currency-bitcoin' },
+    role: [5, 9],
   },
 ]

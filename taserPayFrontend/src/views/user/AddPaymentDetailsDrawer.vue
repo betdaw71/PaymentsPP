@@ -7,11 +7,14 @@ import {
 import { useTradeStore } from "@/stores/useTradeStore"
 import {
   capitalize, formatTimeDelta, formatTimeDeltaSeconds,
+  paymentSystemLabel,
   resolveOrderInStatusVariantAndIcon,
 } from "@core/utils/formatters"
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
+import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
+import VaslSenderBanks from "@/views/user/VaslSenderBanks.vue"
 
 const props = defineProps ({
   isDrawerOpen: {
@@ -54,10 +57,31 @@ const baseData = ref ({
   owner: "",
   min_amount_out: 0,
   max_amount_out: 10000,
+  min_amount_in: 0,
+  max_amount_in: 999999999,
+  amount_diff: 0,
+  deal_interval_hours: 0,
+  deal_interval_minutes: 0,
+  deal_interval_seconds: 0,
   allowed_traffic: [],
   in_active: false,
   out_active: false,
   work_type: "by_card",
+  transgran: false,
+  transgran_geo: "",
+  bank_name: "",
+})
+
+const transgranSchema = computed(() => {
+  const schemas = options.value.transgran_groups || {}
+
+  return schemas[itemData.value.payment_system] || null
+})
+
+const vaslSenderBanks = computed(() => {
+  const schemas = options.value.vasl_sender_banks || {}
+
+  return schemas[itemData.value.payment_system] || []
 })
 
 
@@ -96,8 +120,7 @@ const detailsBaseData = computed (() => {
 const closeNavigationDrawer = () => {
   emit ('update:isDrawerOpen', false)
   nextTick (() => {
-    refForm.value?.reset ()
-    refForm.value?.resetValidation ()
+    resetItemData ()
   })
 }
 
@@ -107,6 +130,15 @@ const handleDrawerModelValueUpdate = val => {
 }
 
 const itemData = ref (structuredClone (toRaw (baseData.value)))
+
+watch (
+  () => props.isDrawerOpen,
+  open => {
+    if (open) {
+      resetItemData ()
+    }
+  },
+)
 
 watch (
   () => itemData.value.work_type,
@@ -181,8 +213,19 @@ const saveItem = async () => {
     return
   }
   console.log ("validation success")
+  const h = Number(itemData.value.deal_interval_hours) || 0
+  const m = Number(itemData.value.deal_interval_minutes) || 0
+  const s = Number(itemData.value.deal_interval_seconds) || 0
+  const {
+    deal_interval_hours,
+    deal_interval_minutes,
+    deal_interval_seconds,
+    ...payload
+  } = itemData.value
+
   baseStore.createPaymentDetails ({
-    ...itemData.value,
+    ...payload,
+    deal_interval_sec: Math.max(0, h * 3600 + m * 60 + s),
   }).then (
     response => {
       if (response.error) {
@@ -208,10 +251,11 @@ const saveItem = async () => {
 }
 
 const resetItemData = async () => {
+  // form.reset() возвращает поля к состоянию первого открытия и затирает значения.
   itemData.value = structuredClone (toRaw (baseData.value))
+  currentFields.value = {}
   system_field_required.value = false
   nextTick (() => {
-    refForm.value?.reset ()
     refForm.value?.resetValidation ()
   })
 }
@@ -220,15 +264,28 @@ watch (
   () => itemData.value.payment_system,
   () => {
     if (itemData.value.payment_system) {
-      console.log ({ itemData: itemData.value })
-      currentFields.value = structuredClone (toRaw (payment_system_options.value[itemData.value.payment_system]))
-      console.log ({ currentFields: currentFields.value })
+      const schema = payment_system_options.value[itemData.value.payment_system]
+      currentFields.value = structuredClone (toRaw (schema || {
+        card_number: { type: "number", unique: false, cash: false },
+      }))
       itemData.value.details = []
-
-      // itemData.value.details = Object.fromEntries (currentFields.value.map (field => [field, ""]))
+      itemData.value.transgran = false
+      itemData.value.transgran_geo = ""
+      itemData.value.bank_name = ""
+      // C2CKGS / PHONEKGS / QRKGS: сразу показать карту/телефон/банк/фото QR
+      // (иначе селект банка только после кнопки «Add payment detail» внизу).
+      const psName = (options.value.payment_systems || []).find(
+        ps => ps.id === itemData.value.payment_system,
+      )?.name
+      const psUpper = String(psName || "").toUpperCase()
+      if (psName && (
+        ["C2CKGS", "PHONEKGS", "QRKGS", "NSPKQR", "PSB", "URALSIB", "GAZPROMBANK", "OZON"].includes(psUpper)
+        || ["VASL BANK", "DUSHANBE CITY BANK"].includes(psUpper)
+      )) {
+        nextTick(() => addDetails())
+      }
     }
   },
-  { deep: true },
 )
 onMounted (
   () => {
@@ -246,6 +303,18 @@ const switchSelection = (values, name, key) => {
 }
 
 const addDetails = () => {
+  if (!itemData.value.payment_system) {
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: `${t('payment_system')}: ${t('required')}`,
+    }
+
+    return
+  }
+  if (!Array.isArray (itemData.value.details)) {
+    itemData.value.details = []
+  }
   const tmpId = Math.random ().toString (36).substring (2, 15) + Math.random ().toString (36).substring (2, 15)
 
   itemData.value.details.push ({
@@ -332,13 +401,23 @@ const updateDetail = (index, data) => {
                   v-model="itemData.payment_system"
                   :label="$t('payment_system')"
                   :items="options.payment_systems"
-                  item-title="name"
+                  :item-title="paymentSystemLabel"
                   item-value="id"
                   :rules="[
                     requiredValidator
                   ]"
                 />
               </VCol>
+              <VaslSenderBanks
+                v-if="vaslSenderBanks.length"
+                v-model="itemData"
+                :banks="vaslSenderBanks"
+              />
+              <TransgranGroupFields
+                v-if="transgranSchema"
+                v-model="itemData"
+                :schema="transgranSchema"
+              />
               <VCol cols="12">
                 <AppSelect
                   v-model="itemData.currency"
@@ -391,6 +470,24 @@ const updateDetail = (index, data) => {
               </VCol>
               <VCol cols="6">
                 <VTextField
+                  v-model="itemData.min_amount_in"
+                  :label="$t('min_amount_in')"
+                  :rules="[
+                    requiredValidator
+                  ]"
+                />
+              </VCol>
+              <VCol cols="6">
+                <VTextField
+                  v-model="itemData.max_amount_in"
+                  :label="$t('max_amount_in')"
+                  :rules="[
+                    requiredValidator
+                  ]"
+                />
+              </VCol>
+              <VCol cols="6">
+                <VTextField
                   v-model="itemData.min_amount_out"
                   :label="$t('min_amount_out')"
                   :rules="[
@@ -407,11 +504,51 @@ const updateDetail = (index, data) => {
                   ]"
                 />
               </VCol>
-              <VCardText v-if="itemData.payment_system">
+              <VCol cols="12">
+                <VTextField
+                  v-model="itemData.amount_diff"
+                  :label="$t('amount_diff')"
+                  type="number"
+                  min="0"
+                />
+              </VCol>
+              <VCol cols="12">
+                <div class="text-body-2 mb-2">
+                  {{ $t('deal_interval') }}
+                </div>
+              </VCol>
+              <VCol cols="4">
+                <VTextField
+                  v-model="itemData.deal_interval_hours"
+                  :label="$t('hours')"
+                  type="number"
+                  min="0"
+                />
+              </VCol>
+              <VCol cols="4">
+                <VTextField
+                  v-model="itemData.deal_interval_minutes"
+                  :label="$t('minutes')"
+                  type="number"
+                  min="0"
+                />
+              </VCol>
+              <VCol cols="4">
+                <VTextField
+                  v-model="itemData.deal_interval_seconds"
+                  :label="$t('seconds')"
+                  type="number"
+                  min="0"
+                />
+              </VCol>
+              <VCol
+                v-if="itemData.payment_system"
+                cols="12"
+              >
                 <div
-                  v-for="(detail, index) in itemData.details"
+                  v-for="(detail, index) in itemData.details || []"
                   :key="detail.tmpId"
-                  class="my-4 ma-sm-4"
+                  class="my-4"
                 >
                   <PaymentDetails
                     :id="index"
@@ -424,11 +561,6 @@ const updateDetail = (index, data) => {
                     @update="updateDetail"
                   />
                 </div>
-              </VCardText>
-              <VCol
-                v-if="itemData.payment_system"
-                cols="12"
-              >
                 <VBtn
                   class="w-100"
                   variant="outlined"

@@ -45,16 +45,23 @@ const merchantStore = useMerchantStore ()
 const userData = ref (structuredClone (toRaw (props.userData)))
 const teams = ref ([])
 const merchants = ref ([])
+const agents = ref ([])
+const teamleads = ref ([])
 
 watch (props, () => {
   userData.value = structuredClone (toRaw (props.userData))
 })
 
 const editUser = () => {
-  baseStore.updateSupportMemberById ({
-    controlled_teams: userData.value.controlled_teams,
-    controlled_merchants: userData.value.controlled_merchants,
-  }, userData.value.id).then (
+  const payload = {
+    controlled_teams: userData.value.controlled_teams || [],
+    controlled_merchants: userData.value.controlled_merchants || [],
+  }
+  if (userData.value.is_partner_admin) {
+    payload.controlled_agents = userData.value.controlled_agents || []
+    payload.controlled_teamleads = userData.value.controlled_teamleads || []
+  }
+  baseStore.updateSupportMemberById (payload, userData.value.id).then (
     response => {
       if (response.error) {
         throw response.error
@@ -129,10 +136,50 @@ const updateMerchants = () => {
   )
 }
 
+const updateAgents = () => {
+  baseStore.getBalanceSupportAgent ({}).then (
+    response => {
+      if (response.error) {
+        throw response.error
+      }
+      agents.value = response.data
+    },
+  ).catch (
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error.message || error,
+      }
+    },
+  )
+}
+
+const updateTeamleads = () => {
+  baseStore.getBalanceSupportTeamlead ({}).then (
+    response => {
+      if (response.error) {
+        throw response.error
+      }
+      teamleads.value = response.data
+    },
+  ).catch (
+    error => {
+      snackbar.value = {
+        enabled: true,
+        type: 'error',
+        message: error.message || error,
+      }
+    },
+  )
+}
+
 onMounted (
   () => {
     updateTeams ()
     updateMerchants ()
+    updateAgents ()
+    updateTeamleads ()
   },
 )
 </script>
@@ -184,6 +231,38 @@ onMounted (
                 :loading="teams.length === 0"
                 :label="t ('support_edit_dialog.controlled_teams')"
                 prepend-inner-icon="tabler-vector-triangle"
+                outlined
+                dense
+              />
+            </VCol>
+            <VCol
+              v-if="userData.is_partner_admin"
+              cols="12"
+            >
+              <VSelect
+                v-model="userData.controlled_agents"
+                multiple
+                :items="agents"
+                item-title="username"
+                item-value="id"
+                :label="t ('controlled_agents')"
+                prepend-inner-icon="tabler-user-dollar"
+                outlined
+                dense
+              />
+            </VCol>
+            <VCol
+              v-if="userData.is_partner_admin"
+              cols="12"
+            >
+              <VSelect
+                v-model="userData.controlled_teamleads"
+                multiple
+                :items="teamleads"
+                item-title="username"
+                item-value="id"
+                :label="t ('controlled_teamleads')"
+                prepend-inner-icon="tabler-users"
                 outlined
                 dense
               />

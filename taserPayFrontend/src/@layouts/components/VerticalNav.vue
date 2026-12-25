@@ -37,18 +37,19 @@ const props = defineProps({
 
 const refNav = ref()
 const { width: windowWidth } = useWindowSize()
-const isHovered = useElementHover(refNav)
+
+// Collapsed rail stays narrow. Hover must not move the expand button.
+const isHovered = ref(false)
 
 provide(injectionKeyIsVerticalNavHovered, isHovered)
 
 const {
   isVerticalNavCollapsed: isCollapsed,
   isLessThanOverlayNavBreakpoint,
-  isVerticalNavMini,
   isAppRtl,
 } = useLayouts()
 
-const hideTitleAndIcon = isVerticalNavMini(windowWidth, isHovered)
+const hideTitleAndIcon = computed(() => isCollapsed.value && !isLessThanOverlayNavBreakpoint.value(windowWidth.value))
 
 const resolveNavItemComponent = item => {
   if ('heading' in item)
@@ -81,9 +82,9 @@ const handleNavScroll = evt => {
     :class="[
       {
         'overlay-nav': isLessThanOverlayNavBreakpoint(windowWidth),
-        'hovered': isHovered,
         'visible': isOverlayNavActive,
         'scrolled': isVerticalNavScrolled,
+        'nav-mini': hideTitleAndIcon,
       },
     ]"
   >
@@ -91,6 +92,7 @@ const handleNavScroll = evt => {
     <div class="nav-header">
       <slot name="nav-header">
         <RouterLink
+          v-if="!hideTitleAndIcon"
           to="/"
           class="app-logo d-flex align-center gap-x-3 app-title-wrapper"
         >
@@ -110,17 +112,11 @@ const handleNavScroll = evt => {
         <template v-if="!isLessThanOverlayNavBreakpoint(windowWidth)">
           <Component
             :is="config.app.iconRenderer || 'div'"
-            v-show="isCollapsed && !hideTitleAndIcon"
             class="header-action"
-            v-bind="config.icons.verticalNavUnPinned"
-            @click="isCollapsed = !isCollapsed"
-          />
-          <Component
-            :is="config.app.iconRenderer || 'div'"
-            v-show="!isCollapsed && !hideTitleAndIcon"
-            class="header-action"
-            v-bind="config.icons.verticalNavPinned"
-            @click="isCollapsed = !isCollapsed"
+            role="button"
+            :title="isCollapsed ? 'Развернуть меню' : 'Свернуть меню'"
+            v-bind="isCollapsed ? config.icons.verticalNavUnPinned : config.icons.verticalNavPinned"
+            @click.stop="isCollapsed = !isCollapsed"
           />
         </template>
         <template v-else>
@@ -181,6 +177,15 @@ const handleNavScroll = evt => {
 
     .header-action {
       cursor: pointer;
+      flex-shrink: 0;
+    }
+  }
+
+  &.nav-mini .nav-header {
+    justify-content: center;
+
+    .header-action {
+      margin-inline-end: 0;
     }
   }
 
@@ -205,11 +210,17 @@ const handleNavScroll = evt => {
     white-space: nowrap;
   }
 
-  // 👉 Collapsed
+  // 👉 Collapsed: keep the icon rail and the expand button in place
   .layout-vertical-nav-collapsed & {
-    &:not(.hovered) {
-      inline-size: variables.$layout-vertical-nav-collapsed-width;
-    }
+    inline-size: variables.$layout-vertical-nav-collapsed-width;
+  }
+
+  .nav-header .header-action {
+    min-inline-size: 28px;
+    min-block-size: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   // 👉 Overlay nav

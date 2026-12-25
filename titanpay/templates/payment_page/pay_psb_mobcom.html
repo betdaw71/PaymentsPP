@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070a14">
+  <title>{{ brand }} — оплата ПСБ</title>
+  <style>
+    :root {
+      --bg: #070a14;
+      --panel: #101827;
+      --panel-2: #0c1322;
+      --text: #f3f6fb;
+      --muted: #8fa0b8;
+      --accent: #4f8cff;
+      --accent-2: #7ab8ff;
+      --warn: #f5c451;
+      --warn-bg: rgba(245, 196, 81, .08);
+      --warn-border: rgba(245, 196, 81, .28);
+      --border: rgba(255,255,255,.08);
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--text);
+      font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(120% 70% at 50% -15%, #1a2b55 0%, transparent 55%),
+        linear-gradient(180deg, #0b1220 0%, var(--bg) 48%, #05070f 100%);
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+    .page {
+      width: min(430px, 100%);
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top) + 14px) 20px calc(env(safe-area-inset-bottom) + 18px);
+      display: flex;
+      flex-direction: column;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: 40px 1fr 40px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .brand {
+      text-align: center;
+      font-weight: 800;
+      letter-spacing: .02em;
+      font-size: 1.35rem;
+    }
+    .brand .one { color: #3b82f6; }
+    .close {
+      width: 36px; height: 36px; border-radius: 999px;
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 22px; cursor: pointer; justify-self: end;
+    }
+    .amount-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 14px;
+    }
+    .amount {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 2rem; font-weight: 750; letter-spacing: -.03em;
+    }
+    .icon-btn {
+      width: 28px; height: 28px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--accent-2); cursor: pointer;
+      display: grid; place-items: center; padding: 0;
+    }
+    .timer {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; border-radius: 999px;
+      background: rgba(74, 130, 255, .12);
+      color: var(--accent-2); font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .banner {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 12px 14px; border-radius: 14px;
+      background: var(--warn-bg); border: 1px solid var(--warn-border);
+      color: #f7e7b2; font-size: .92rem; line-height: 1.35;
+      margin-bottom: 14px;
+    }
+    .banner strong { color: var(--warn); }
+    .card {
+      background: linear-gradient(180deg, #121b2d 0%, #0e1626 100%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .step {
+      display: grid; grid-template-columns: 22px 1fr; gap: 10px;
+      margin-bottom: 12px; font-size: .98rem; line-height: 1.4;
+    }
+    .step-n {
+      width: 22px; height: 22px; border-radius: 999px;
+      background: rgba(79,140,255,.15); color: var(--accent-2);
+      display: grid; place-items: center; font-size: .78rem; font-weight: 700;
+      margin-top: 2px;
+    }
+    .step b { color: #fff; }
+    .field {
+      display: grid; grid-template-columns: 40px 1fr 32px;
+      gap: 10px; align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-top: 10px;
+    }
+    .field-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: #182338; display: grid; place-items: center;
+      color: var(--accent-2); font-size: 18px;
+    }
+    .field-icon.op { background: #f5c451; color: #1a1200; font-weight: 800; font-size: 12px; }
+    .field label { display: block; color: var(--muted); font-size: .75rem; margin-bottom: 2px; }
+    .field strong { font-size: 1.02rem; letter-spacing: .01em; }
+    .spacer { flex: 1; min-height: 24px; }
+    .actions { display: grid; gap: 10px; }
+    .pay {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; border: 0; border-radius: 16px; padding: 16px;
+      color: #fff; font: inherit; font-weight: 750; font-size: 1.05rem;
+      cursor: pointer; text-decoration: none;
+      background: linear-gradient(90deg, #ff6a3d 0%, #7b5cff 48%, #ff4d8d 100%);
+      box-shadow: 0 10px 28px rgba(123, 92, 255, .28);
+    }
+    .psb-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255,255,255,.12); border-radius: 8px;
+      padding: 4px 8px; font-size: .85rem; font-weight: 800;
+    }
+    .psb-badge span:first-child { color: #ff5402; }
+    .guide {
+      width: 100%; border-radius: 16px; padding: 14px 16px;
+      border: 1px solid rgba(79,140,255,.35);
+      background: rgba(16, 28, 52, .9);
+      color: var(--accent-2); font: inherit; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .hidden { display: none !important; }
+    .state { text-align: center; padding: 48px 8px; color: var(--muted); }
+    .spinner {
+      width: 40px; height: 40px; margin: 0 auto 16px;
+      border: 3px solid rgba(255,255,255,.12); border-top-color: var(--accent-2);
+      border-radius: 50%; animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,.55);
+      z-index: 40; display: flex; align-items: flex-end; justify-content: center;
+    }
+    .sheet {
+      width: min(430px, 100%);
+      max-height: min(88vh, 720px);
+      background: #101827;
+      border-radius: 22px 22px 0 0;
+      border: 1px solid var(--border);
+      padding: 10px 18px calc(env(safe-area-inset-bottom) + 18px);
+      overflow: auto;
+    }
+    .handle {
+      width: 42px; height: 4px; border-radius: 999px;
+      background: rgba(255,255,255,.18); margin: 4px auto 14px;
+    }
+    .sheet h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .slide {
+      background: #0b1220; border: 1px solid rgba(79,140,255,.25);
+      border-radius: 16px; padding: 16px; min-height: 220px;
+    }
+    .slide-kicker { color: var(--accent-2); font-size: .8rem; font-weight: 700; margin-bottom: 8px; }
+    .slide p { margin: 0; line-height: 1.45; color: #d7e0ef; }
+    .dots {
+      display: flex; justify-content: center; gap: 6px; margin: 14px 0 10px;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 999px; background: rgba(255,255,255,.2); border: 0; padding: 0; cursor: pointer;
+    }
+    .dot.active { width: 18px; background: var(--accent); }
+    .sheet-nav { display: flex; gap: 8px; }
+    .sheet-nav button {
+      flex: 1; border: 0; border-radius: 12px; padding: 12px;
+      font: inherit; font-weight: 700; cursor: pointer;
+      background: #1a2438; color: #fff;
+    }
+    .sheet-nav button.primary { background: var(--accent); }
+    @media (min-width: 900px) {
+      body { display: flex; align-items: center; }
+      .page {
+        min-height: auto;
+        margin: 32px auto;
+        background: rgba(10, 16, 28, .72);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        box-shadow: 0 30px 80px rgba(0,0,0,.45);
+      }
+      .spacer { min-height: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page" id="app">
+    <div class="state" id="loading">
+      <div class="spinner"></div>
+      <p>Загрузка оплаты…</p>
+    </div>
+    <div class="state hidden" id="error"></div>
+
+    <div class="hidden" id="pay-screen" style="display:contents">
+      <div class="top">
+        <span></span>
+        <div class="brand" id="brand-line">{{ brand }}</div>
+        <button type="button" class="close" id="btn-close" aria-label="Закрыть">×</button>
+      </div>
+
+      <div class="amount-row">
+        <div class="amount">
+          <span id="amount-line">—</span>
+          <button type="button" class="icon-btn" id="btn-copy-amount" title="Скопировать сумму" aria-label="Скопировать сумму">⧉</button>
+        </div>
+        <div class="timer" id="timer-box">
+          <span aria-hidden="true">⏱</span>
+          <span id="timer">—</span>
+        </div>
+      </div>
+
+      <div class="banner" id="banner">
+        <span aria-hidden="true">ⓘ</span>
+        <div id="banner-text">Оплатите одним переводом ровно указанную сумму</div>
+      </div>
+
+      <div class="card">
+        <div class="step">
+          <div class="step-n">1</div>
+          <div>В приложении <b>ПСБ</b> выберите <b>Платежи</b> → <b>За рубеж</b></div>
+        </div>
+        <div class="step">
+          <div class="step-n">2</div>
+          <div><b>Таджикистан</b> 🇹🇯 → <b>Мобильная связь</b></div>
+        </div>
+
+        <div class="field">
+          <div class="field-icon" aria-hidden="true">☎</div>
+          <div>
+            <label>Телефон получателя</label>
+            <strong id="phone-line">—</strong>
+          </div>
+          <button type="button" class="icon-btn" id="btn-copy-phone" title="Скопировать" aria-label="Скопировать телефон">⧉</button>
+        </div>
+
+        <div class="field">
+          <div class="field-icon op" aria-hidden="true">BM</div>
+          <div>
+            <label>Оператор</label>
+            <strong id="operator-line">—</strong>
+          </div>
+          <span></span>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="actions">
+        <a class="pay" id="btn-pay" href="#">
+          <span>Оплатить</span>
+          <span class="psb-badge"><span>ПС</span><span>Б</span></span>
+          <span aria-hidden="true">↗</span>
+        </a>
+        <button type="button" class="guide" id="btn-guide">📘 Пошаговая инструкция</button>
+        <button type="button" class="guide" id="btn-sent" style="border-color: rgba(34,197,94,.35); color: #86efac;">Я оплатил</button>
+      </div>
+    </div>
+
+    <div class="state hidden" id="wait-screen">
+      <div style="font-size:42px;margin-bottom:12px">⏳</div>
+      <h2 style="margin:0 0 8px;color:#fff">Ожидаем подтверждение</h2>
+      <p>Платёж принят. Подтверждение может занять несколько минут.</p>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop hidden" id="guide-sheet">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div class="handle"></div>
+      <h2 id="guide-title">Подробная инструкция по переводу</h2>
+      <div class="slide" id="guide-slide"></div>
+      <div class="dots" id="guide-dots"></div>
+      <div class="sheet-nav">
+        <button type="button" id="guide-prev">Назад</button>
+        <button type="button" class="primary" id="guide-next">Далее</button>
+      </div>
+    </div>
+  </div>
+
+  {% if preview_payload %}{{ preview_payload|json_script:"preview-payload" }}{% endif %}
+  <script>
+    const PAY_IN_ID = "{{ pay_in_id }}";
+    const API_BASE = "{{ api_base }}";
+    const CLIENT_GATE = "{{ client_gate|escapejs }}";
+    const PREVIEW_PAYLOAD = (() => {
+      const el = document.getElementById("preview-payload");
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    })();
+    const BRAND = "{{ brand|escapejs }}";
+    const SENT_KEY = `pay_sent_${PAY_IN_ID}`;
+
+    let pollTimer = null, countdownTimer = null, guideIdx = 0;
+    let amountRaw = "", phoneRaw = "", checkout = null;
+
+    const GUIDE_STEPS = [
+      "В приложении ПСБ перейдите в раздел «Платежи».",
+      "Внутри раздела «Платежи» перейдите на вкладку «За рубеж».",
+      "В списке стран найдите и выберите «Таджикистан».",
+      "Выберите способ «Мобильная связь».",
+      "Далее выберите оператора (например, Babilon-Mobile Таджикистан).",
+      "Введите номер телефона получателя.",
+      "Введите точную сумму для перевода.",
+      "На данном шаге просто нажмите кнопку «Далее».",
+      "На данном шаге тоже нажмите «Далее».",
+      "Проверьте правильность всех введённых данных, суммы и реквизитов и нажмите «Подтвердить».",
+      "Введите код из СМС и нажмите «Подтвердить».",
+    ];
+
+    function show(id) {
+      ["loading", "error", "pay-screen", "wait-screen"].forEach((x) => {
+        const el = document.getElementById(x);
+        if (!el) return;
+        const on = x === id;
+        el.classList.toggle("hidden", !on);
+        if (x === "pay-screen") el.style.display = on ? "contents" : "none";
+      });
+    }
+
+    function authHeaders() {
+      const h = { "Accept": "application/json" };
+      if (CLIENT_GATE) h["X-Client-Gate"] = CLIENT_GATE;
+      return h;
+    }
+
+    async function obtain() {
+      const url = `${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/obtain/?lang=ru`;
+      const res = await fetch(url, { headers: authHeaders(), credentials: "omit" });
+      if (!res.ok) throw new Error(res.status === 404 ? "Төлем табылмады" : "Не удалось загрузить оплату");
+      return res.json();
+    }
+
+    function formatAmount(amount, currency) {
+      const n = Number(amount);
+      const text = Number.isFinite(n)
+        ? n.toLocaleString("ru-RU", { maximumFractionDigits: 0 })
+        : String(amount || "—");
+      return `${text} ${(currency || "₽").replace("RUB", "₽")}`.trim();
+    }
+
+    function formatPhone(phone) {
+      const d = String(phone || "").replace(/\D/g, "");
+      let local = d;
+      if (d.startsWith("992") && d.length >= 12) local = d.slice(3, 12);
+      if (local.length === 9) return `+992 ${local.slice(0,2)} ${local.slice(2,5)} ${local.slice(5,9)}`;
+      return phone || "—";
+    }
+
+    function startCountdown(expiresAt) {
+      clearInterval(countdownTimer);
+      const el = document.getElementById("timer");
+      function tick() {
+        const left = expiresAt - Math.floor(Date.now() / 1000);
+        if (left <= 0) {
+          el.textContent = "0:00";
+          clearInterval(countdownTimer);
+          return;
+        }
+        const m = Math.floor(left / 60), s = left % 60;
+        el.textContent = `${m}:${String(s).padStart(2, "0")}`;
+      }
+      tick();
+      countdownTimer = setInterval(tick, 1000);
+    }
+
+    function copy(text) {
+      return navigator.clipboard.writeText(text);
+    }
+
+    function renderGuide() {
+      const slide = document.getElementById("guide-slide");
+      slide.innerHTML = `
+        <div class="slide-kicker">Шаг ${guideIdx + 1} из ${GUIDE_STEPS.length}</div>
+        <p>${GUIDE_STEPS[guideIdx]}</p>
+      `;
+      const dots = document.getElementById("guide-dots");
+      dots.innerHTML = GUIDE_STEPS.map((_, i) =>
+        `<button type="button" class="dot ${i === guideIdx ? "active" : ""}" data-i="${i}" aria-label="Шаг ${i + 1}"></button>`
+      ).join("");
+      dots.querySelectorAll(".dot").forEach((btn) => {
+        btn.onclick = () => { guideIdx = Number(btn.dataset.i); renderGuide(); };
+      });
+      document.getElementById("guide-prev").disabled = guideIdx === 0;
+      document.getElementById("guide-next").textContent =
+        guideIdx === GUIDE_STEPS.length - 1 ? "Закрыть" : "Далее";
+    }
+
+    function openGuide() {
+      guideIdx = 0;
+      renderGuide();
+      document.getElementById("guide-sheet").classList.remove("hidden");
+    }
+
+    function closeGuide() {
+      document.getElementById("guide-sheet").classList.add("hidden");
+    }
+
+    function renderPay(data) {
+      const pd = data.payment_details || {};
+      checkout = data.psb_checkout || null;
+      amountRaw = String(data.amount ?? "");
+      phoneRaw = pd.phone || (checkout && checkout.phone) || "";
+
+      const brand = (data.appearance && data.appearance.brand) || BRAND || "Оплата";
+      const brandEl = document.getElementById("brand-line");
+      if (/1win/i.test(brand)) {
+        brandEl.innerHTML = `<span class="one">1</span>win`;
+      } else {
+        brandEl.textContent = brand;
+      }
+
+      document.getElementById("amount-line").textContent = formatAmount(data.amount, data.currency || "₽");
+      document.getElementById("banner-text").innerHTML =
+        `Оплатите одним переводом ровно <strong>${formatAmount(data.amount, data.currency || "₽")}</strong>`;
+      document.getElementById("phone-line").textContent =
+        (checkout && checkout.phone_display) || formatPhone(phoneRaw);
+      document.getElementById("operator-line").textContent =
+        (checkout && checkout.operator) || pd.bank || pd.owner || "Вавилон Мобайл";
+
+      const openUrl = `/${PAY_IN_ID}/psb-open/`;
+      document.getElementById("btn-pay").href = openUrl;
+
+      if (data.expires_at) startCountdown(Number(data.expires_at));
+      else if (data.auto_close_time_s) {
+        startCountdown(Math.floor(Date.now() / 1000) + Number(data.auto_close_time_s));
+      }
+
+      show("pay-screen");
+    }
+
+    async function markSent() {
+      sessionStorage.setItem(SENT_KEY, "1");
+      try {
+        await fetch(`${API_BASE}/api/v1/payments/in/invoice/${PAY_IN_ID}/sent/`, {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: "{}",
+        });
+      } catch (_) {}
+      show("wait-screen");
+    }
+
+    async function boot() {
+      if (PREVIEW_PAYLOAD) {
+        renderPay(PREVIEW_PAYLOAD);
+        return;
+      }
+      try {
+        const data = await obtain();
+        if (data.status === "Success" && data.success_url) {
+          window.location.href = data.success_url;
+          return;
+        }
+        if (data.status === "Failed" || data.status === "Declined") {
+          if (data.failed_url) window.location.href = data.failed_url;
+        }
+        if (sessionStorage.getItem(SENT_KEY) === "1") {
+          show("wait-screen");
+          return;
+        }
+        renderPay(data);
+      } catch (e) {
+        document.getElementById("error").textContent = e.message || "Ошибка";
+        show("error");
+      }
+    }
+
+    document.getElementById("btn-copy-amount").onclick = () => {
+      const text = amountRaw || document.getElementById("amount-line").textContent.replace(/[^\d.,]/g, "");
+      copy(text);
+    };
+    document.getElementById("btn-copy-phone").onclick = () => {
+      copy(phoneRaw || document.getElementById("phone-line").textContent);
+    };
+    document.getElementById("btn-guide").onclick = openGuide;
+    document.getElementById("btn-sent").onclick = markSent;
+    document.getElementById("btn-close").onclick = () => {
+      if (history.length > 1) history.back();
+      else window.close();
+    };
+    document.getElementById("guide-prev").onclick = () => {
+      if (guideIdx > 0) { guideIdx -= 1; renderGuide(); }
+    };
+    document.getElementById("guide-next").onclick = () => {
+      if (guideIdx >= GUIDE_STEPS.length - 1) closeGuide();
+      else { guideIdx += 1; renderGuide(); }
+    };
+    document.getElementById("guide-sheet").addEventListener("click", (e) => {
+      if (e.target.id === "guide-sheet") closeGuide();
+    });
+
+    boot();
+  </script>
+</body>
+</html>

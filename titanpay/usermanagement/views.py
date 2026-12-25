@@ -1,7 +1,7 @@
 from django.db.models import Sum
 from django.utils import timezone
 from uuid import UUID
-from basics.models import Language, Trader
+from basics.models import Language, Trader, TraderTeam
 from usermanagement.models import SupportMember
 from merchant.models import Merchant
 from usermanagement.serializers import MyTokenObtainPairSerializer, RegisterMerchantSerializer, \
@@ -148,7 +148,9 @@ def get_me(request, *args, **kwargs):
         data["language"] = user.supportmember.language.name
         data["telegram"] = user.supportmember.telegram
         data["phone"] = user.supportmember.phone
-        data["role"] = 4 if not user.supportmember.is_head else 5
+        from usermanagement.scope import support_role
+
+        data["role"] = support_role(user.supportmember)
         data["deposit"] = True
         data["object_id"] = user.supportmember.id
 
@@ -162,6 +164,12 @@ def get_me(request, *args, **kwargs):
         data["deposit"] = True
         data["object_id"] = user.merchant.id
         data["payment_systems"] = [payment_system.name for payment_system in user.merchant.payment_systems.all()]
+        from merchant.page_settings import default_design, design_choices
+
+        data["payment_page_design"] = user.merchant.payment_page_design or ""
+        data["deferred_invoice"] = bool(user.merchant.deferred_invoice)
+        data["default_payment_page_design"] = default_design()
+        data["payment_page_designs"] = design_choices(include_inherit=True)
 
     elif hasattr(user, 'submerchant'):
         data["language"] = user.submerchant.language.name
@@ -173,6 +181,16 @@ def get_me(request, *args, **kwargs):
         data["deposit"] = True
         data["object_id"] = user.submerchant.id
         data["payment_systems"] = []
+
+    elif hasattr(user, 'agent'):
+        data["language"] = user.agent.language.name if user.agent.language_id else "Russian"
+        data["telegram"] = user.agent.telegram
+        data["phone"] = None
+        data["role"] = 8
+        data["deposit"] = True
+        data["object_id"] = user.agent.id
+        data["current_balance"] = float(user.agent.balance.amount) if user.agent.balance else 0.0
+        data["hold"] = float(user.agent.frozen_balance.amount) if user.agent.frozen_balance else 0.0
 
     elif hasattr(user, 'teamlead'):
         data["language"] = user.teamlead.language.name
@@ -211,8 +229,12 @@ def get_notifications(request, *args, **kwargs):
 
     elif hasattr(user, 'supportmember'):
         supportmember = user.supportmember
-        if user.supportmember.is_head:
-            withdrawal_count = WithdrawalRequest.objects.filter(status=0).count()
+        from usermanagement.scope import is_partner_admin, sees_all
+
+        if sees_all(user.supportmember) or is_partner_admin(user.supportmember):
+            from trade.viewsets import support_withdrawal_queryset
+
+            withdrawal_count = support_withdrawal_queryset(user.supportmember).filter(status=0).count()
             if withdrawal_count != 0:
                 active = True
                 content.append({"message": f"Заявок на вывод: {withdrawal_count}"})
@@ -254,6 +276,12 @@ class RegisterSupportView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
 
         self.perform_create(serializer)
+        from usermanagement.scope import bind_support_to_pool, is_partner_admin
+
+        actor = getattr(request.user, "supportmember", None)
+        created = User.objects.filter(username=serializer.validated_data["username"]).first()
+        if is_partner_admin(actor) and created is not None and hasattr(created, "supportmember"):
+            bind_support_to_pool(actor, created.supportmember)
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -267,8 +295,12 @@ class RegisterMerchantView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        from usermanagement.scope import claim_merchant, is_partner_admin
 
-        user = self.perform_create(serializer)
+        user = serializer.save()
+        actor = getattr(request.user, "supportmember", None)
+        if is_partner_admin(actor) and hasattr(user, "merchant"):
+            claim_merchant(actor, user.merchant)
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -282,8 +314,23 @@ class RegisterTraderView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        from usermanagement.scope import claim_team, is_partner_admin, partner_owns_team
 
-        user = self.perform_create(serializer)
+        actor = getattr(request.user, "supportmember", None)
+        if is_partner_admin(actor):
+            boss_id = request.data.get("boss")
+            team = None
+            if boss_id:
+                boss = Trader.objects.filter(id=boss_id).select_related("team").first()
+                team = boss.team if boss else None
+            else:
+                team = TraderTeam.objects.filter(id=request.data.get("team")).first()
+            if not partner_owns_team(actor, team):
+                return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "This team is outside your pool"})
+
+        user = serializer.save()
+        if is_partner_admin(actor) and hasattr(user, "trader"):
+            claim_team(actor, user.trader.team)
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
@@ -320,7 +367,10 @@ class MyObtainTokenPairView(TokenObtainPairView):
         data.update({"stay_signed": stay_signed})
 
         decoded = jwt.decode(str(data["access"]), algorithms=["HS256"], options={"verify_signature": False})
-        data.update({"username": decoded['username'], "role": decoded['role']})
+        data.update({
+            "username": decoded.get("username") or user.username,
+            "role": decoded.get("role"),
+        })
 
         return Response(data, status=status.HTTP_200_OK)
 

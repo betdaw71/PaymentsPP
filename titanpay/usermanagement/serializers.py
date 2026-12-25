@@ -69,11 +69,13 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         elif hasattr(user, 'merchant'):
             token['role'] = 3
         elif hasattr(user, 'supportmember'):
-            token['role'] = 4
-            if user.supportmember.is_head:
-                token['role'] = 5
+            from usermanagement.scope import support_role
+
+            token['role'] = support_role(user.supportmember)
         elif hasattr(user, 'submerchant'):
             token['role'] = 6
+        elif hasattr(user, 'agent'):
+            token['role'] = 8
         elif hasattr(user, 'teamlead'):
             token['role'] = 7
         return token
@@ -173,11 +175,10 @@ class RegisterMerchantSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(write_only=True, required=True)
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     password2 = serializers.CharField(write_only=True, required=True)
-    address = serializers.CharField(write_only=True, required=True)
 
     class Meta:
         model = User
-        fields = ('username', 'first_name', 'password', 'password2', 'email', 'address')
+        fields = ('username', 'first_name', 'password', 'password2', 'email')
 
     def validate(self, attrs):
         if attrs['password'] != attrs['password2']:
@@ -233,6 +234,7 @@ class RegisterTraderSerializer(serializers.ModelSerializer):
         team = validated_data.pop('team')
         language = Language.objects.get(name="Russian")
         boss = validated_data.pop('boss', None)
+        deposit_address = validated_data.pop('address', None)
 
         user = User.objects.create(
             first_name=validated_data['first_name'],
@@ -260,7 +262,10 @@ class RegisterTraderSerializer(serializers.ModelSerializer):
             trader = Trader.objects.create(user=user, language=boss.language, currency=boss.currency, team=boss.team, boss=boss, is_boss=is_boss, balance_usdt=balance, frozen_balance_usdt=frozen_balance)
         else:
             trader = Trader.objects.create(user=user, language=language, currency=currency, team=team, boss=boss, is_boss=is_boss, balance_usdt=balance, frozen_balance_usdt=frozen_balance)
-            Address.objects.create(balance=trader.balance_usdt, address_public=generate_address())
+            Address.objects.create(
+                balance=trader.balance_usdt,
+                address_public=deposit_address or generate_address(),
+            )
 
         TraderDevice.objects.create(user=sms_user, trader=trader)
         Token.objects.create(user=sms_user)

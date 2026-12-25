@@ -83,52 +83,20 @@ class PayIn(models.Model):
     status = models.ForeignKey(to=PayInStatus, on_delete=models.SET_NULL, null=True)
     client = models.ForeignKey(to=Client, on_delete=models.SET_NULL, null=True)
     merchant = models.ForeignKey(to=Merchant, on_delete=models.SET_NULL, null=True)
+    cross_border_currency = models.CharField(max_length=8, blank=True, default="")
+    deferred = models.BooleanField(default=False)
+    deferred_ftd = models.BooleanField(null=True, blank=True)
     order = models.ForeignKey(to=InOrder, on_delete=models.SET_NULL, null=True, related_name="pay_in")
+    merchant_response_ms = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now, editable=True)
 
     def send_callback(self, data):
         if self.callback_url is None or self.callback_url == "":
             return
-        from payments.integrations.melbet.callbacks import try_send_melbet_payin_callback
+        from payments.merchant_callback import schedule_payin_callback
 
-        status_name = data.get("status") if isinstance(data, dict) else None
-        if try_send_melbet_payin_callback(self, status_name=status_name):
-            return
-        data["id"] = str(self.id)
-        data["order_id"] = self.merchant_order_id
-        data["amount"] = float(self.amount)
-        data["currency"] = self.currency.symbol
-        data["payment_system"] = self.payment_system.name
-        data["recalculated"] = self.order.recalculated
-        data["timestamp"] = int(timezone.now().timestamp())
-        signature = self.merchant.api_keys.get(active=True).sign_data(data)
-
-        headers = {"Signature": signature, "Content-Type": "application/json"}
-
-        status_code = 500
-        response_text = ""
-        try:
-            r = requests.post(self.callback_url, json=data, headers=headers)
-            status_code = r.status_code
-            response_text = (r.text or "")[:2000]
-        except Exception as exc:
-            logging.error(f"Callback to {self.callback_url} failed: {exc}")
-            response_text = str(exc)
-
-        from payments.payin_trace import Direction, trace_log
-
-        trace_log(
-            pay_in=self,
-            direction=Direction.MERCHANT_CALLBACK,
-            body={"request": data, "response_preview": response_text},
-            http_method="POST",
-            url=self.callback_url,
-            status_code=status_code,
-            note=f"status={data.get('status')}",
-        )
-
-        return status_code
+        return schedule_payin_callback(self, data)
 
     def change_status(self, status_name, *, send_callback: bool = True):
         new_status = PayInStatus.objects.get(name=status_name)
@@ -200,6 +168,277 @@ class ProtocolPayInSession(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class LayeronePayInSession(models.Model):
+    """Связка PayIn ↔ платёж Layer-1 (layer-1.io API v2, method c2ckz)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="layerone_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class GipayPayInSession(models.Model):
+    """Связка PayIn ↔ платёж GiPay (gipay.org API v2, Aggrepay)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="gipay_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class VisionxPayInSession(models.Model):
+    """Связка PayIn ↔ инвойс VisionX Pay (POST /api/merchant/invoices, H2H Scenario A)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="visionx_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    provider_deal_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    notification_token = models.CharField(max_length=128, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class NexusPayInSession(models.Model):
+    """Связка PayIn ↔ ордер Nexus/Spyder (POST /api/orders type=sell)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="nexus_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_order_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    last_callback_id = models.CharField(max_length=200, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PrismaPayInSession(models.Model):
+    """Связка PayIn ↔ ордер PrismaPay/Spyder (https://prismapay.software POST /api/orders type=sell)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="prisma_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_order_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    last_callback_id = models.CharField(max_length=200, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PipayPayInSession(models.Model):
+    """Связка PayIn ↔ платёж трансгран-провайдера (POST /api/v2/payments)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="pipay_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    cross_border_currency = models.CharField(max_length=8, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class TriadaPayInSession(models.Model):
+    """Связка PayIn ↔ инвойс Triada (POST /api/merchant/invoices, paymentOption SBP_QR)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="triada_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    notification_token = models.CharField(max_length=128, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class FynzahPayInSession(models.Model):
+    """Связка PayIn ↔ платёж Fynzah (Paayzen POST /api/v2/payments, nspk или C2CKZT)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="fynzah_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    method_code = models.CharField(max_length=32, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class GrxPayInSession(models.Model):
+    """Связка PayIn ↔ сделка GRX (POST /api/trades/make). cabinet: ozon | kzt_qr."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="grx_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_trade_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    cabinet = models.CharField(max_length=16, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ProchubPayInSession(models.Model):
+    """Связка PayIn ↔ входящая заявка Prochub (POST /api/invoice-in)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="prochub_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    notification_token = models.CharField(max_length=128, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PatriotpayPayInSession(models.Model):
+    """Связка PayIn ↔ инвойс PatriotPay (POST /api/merchant/invoices, H2H Scenario A)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="patriotpay_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    provider_deal_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    notification_token = models.CharField(max_length=128, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PayplatPayInSession(models.Model):
+    """Связка PayIn ↔ сделка PayPlat (POST /v1/api/deals)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="payplat_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_order_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_state = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class BitzonePayInSession(models.Model):
+    """Связка PayIn ↔ сделка Bitzone (POST /payment/trading/pay-in)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="bitzone_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_transaction_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SyndicatePayInSession(models.Model):
+    """Связка PayIn ↔ ордер Syndicate Pay (POST /api/orders/create)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="syndicate_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_order_id = models.CharField(max_length=32, blank=True, default="", db_index=True)
+    payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class BotonpayPayInSession(models.Model):
+    """Историческая связка PayIn ↔ BotonPay (провайдер отключён)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="botonpay_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_deal_uuid = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    last_status_version = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PlutusPayInSession(models.Model):
+    """Связка PayIn ↔ сделка PlutusPay (POST /merchant/v2/incoming/payment/create/)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="plutus_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_trade_uuid = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ConcoredPayInSession(models.Model):
+    """Связка PayIn ↔ платёж Concored / ProcessorCore (MMK KBZPay, WavePay)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="concored_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PaymapPayInSession(models.Model):
+    """Историческая связка PayIn ↔ PayMap (провайдер отключён)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="paymap_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_invoice_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    payment_system_name = models.CharField(max_length=64, blank=True, default="")
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class PlaymentsPayInSession(models.Model):
     """Связка PayIn ↔ депозит Playments (TRY bank transfer H2H)."""
 
@@ -221,6 +460,48 @@ class PlaymentsPayOutSession(models.Model):
     pay_out = models.OneToOneField(to="PayOut", on_delete=models.CASCADE, related_name="playments_session")
     external_id = models.CharField(max_length=128, db_index=True)
     provider_withdrawal_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AstrumPayOutSession(models.Model):
+    """Связка PayOut ↔ заявка Astrum (POST /source/v2/applications/new, KZT)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_out = models.OneToOneField(to="PayOut", on_delete=models.CASCADE, related_name="astrum_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_application_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PayplatPayOutSession(models.Model):
+    """Связка PayOut ↔ выплата PayPlat (POST /payout, C2C USD для KZT)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_out = models.OneToOneField(to="PayOut", on_delete=models.CASCADE, related_name="payplat_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_payout_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    create_response = models.JSONField(default=dict, blank=True)
+    last_webhook_payload = models.JSONField(default=dict, blank=True)
+    last_notified_status = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AstrumPayInSession(models.Model):
+    """Связка PayIn ↔ сделка Astrum (POST /source/deal, KZT)."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="astrum_session")
+    external_id = models.CharField(max_length=128, db_index=True)
+    provider_deal_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
     create_response = models.JSONField(default=dict, blank=True)
     last_webhook_payload = models.JSONField(default=dict, blank=True)
     last_notified_status = models.CharField(max_length=64, blank=True, default="")
@@ -286,32 +567,9 @@ class PayOut(models.Model):
     def send_callback(self, data):
         if self.callback_url is None or self.callback_url == "":
             return
+        from payments.merchant_callback import schedule_payout_callback
 
-        from payments.integrations.melbet.callbacks import try_send_melbet_payout_callback
-
-        status_name = data.get("status") if isinstance(data, dict) else None
-        if try_send_melbet_payout_callback(self, status_name=status_name):
-            return
-
-        data["id"] = str(self.id)
-        data["order_id"] = self.merchant_order_id
-        data["amount"] = float(self.amount)
-        data["currency"] = self.currency.symbol
-        data["payment_system"] = self.payment_system.name
-        data["recalculated"] = self.order.recalculated
-        data["timestamp"] = int(timezone.now().timestamp())
-        signature = self.merchant.api_keys.get(active=True).sign_data(data)
-
-        headers = {"Signature": signature, "Content-Type": "application/json"}
-
-        status_code = 500
-        try:
-            r = requests.post(self.callback_url, json=data, headers=headers)
-            status_code = r.status_code
-        except Exception:
-            logging.error(f"Callback to {self.callback_url} failed")
-
-        return status_code
+        return schedule_payout_callback(self, data)
 
     def change_status(self, status_name):
         new_status = PayOutStatus.objects.get(name=status_name)
@@ -337,3 +595,115 @@ class PayOut(models.Model):
 
     def success(self):
         self.change_status("Success")
+
+
+class RoutingCascade(models.Model):
+    """Порядок провайдеров на платёжную систему.
+
+    merchant пустой — стандартный каскад. Иначе полный порядок только для этого мерчанта.
+    """
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    payment_system = models.ForeignKey(to=PaymentSystem, on_delete=models.CASCADE, related_name="routing_cascades")
+    merchant = models.ForeignKey(
+        to=Merchant,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="routing_cascades",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment_system"],
+                condition=models.Q(merchant__isnull=True),
+                name="uniq_routing_cascade_default_ps",
+            ),
+            models.UniqueConstraint(
+                fields=["payment_system", "merchant"],
+                condition=models.Q(merchant__isnull=False),
+                name="uniq_routing_cascade_merchant_ps",
+            ),
+        ]
+
+
+class RoutingCascadeSlot(models.Model):
+    """Один шаг каскада: либо PSP-трейдер, либо живая команда."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    cascade = models.ForeignKey(to=RoutingCascade, on_delete=models.CASCADE, related_name="slots")
+    trader = models.ForeignKey(
+        to="basics.Trader",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="cascade_slots",
+    )
+    team = models.ForeignKey(
+        to="basics.TraderTeam",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="cascade_slots",
+    )
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cascade", "trader"],
+                condition=models.Q(trader__isnull=False),
+                name="uniq_routing_cascade_slot_trader",
+            ),
+            models.UniqueConstraint(
+                fields=["cascade", "team"],
+                condition=models.Q(team__isnull=False),
+                name="uniq_routing_cascade_slot_team",
+            ),
+            models.UniqueConstraint(fields=["cascade", "position"], name="uniq_routing_cascade_slot_position"),
+            models.CheckConstraint(
+                check=(
+                    models.Q(trader__isnull=False, team__isnull=True)
+                    | models.Q(trader__isnull=True, team__isnull=False)
+                ),
+                name="routing_cascade_slot_trader_xor_team",
+            ),
+        ]
+
+
+class MerchantCallbackRetry(models.Model):
+    """Повтор merchant callback, если ответ не 2xx."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    pay_in = models.OneToOneField(
+        to="PayIn",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="callback_retry",
+    )
+    pay_out = models.OneToOneField(
+        to="PayOut",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="callback_retry",
+    )
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(db_index=True)
+    last_status_code = models.IntegerField(null=True, blank=True)
+    done = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PayinCreateLimits(models.Model):
+    """Одна строка лимитов создания pay-in. Правит head support."""
+
+    provider_timeout_ms = models.PositiveIntegerField(default=1500)
+    cascade_budget_ms = models.PositiveIntegerField(default=2000)
+    max_cascade_providers = models.PositiveIntegerField(default=2)
+    updated_at = models.DateTimeField(auto_now=True)

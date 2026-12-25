@@ -30,6 +30,29 @@ const router = useRouter ()
 const authStore = useAuthStore ()
 const refForm = ref ()
 
+const loginErrorText = data => {
+  if (data == null || data === '')
+    return 'Login failed'
+  if (typeof data === 'string')
+    return data
+  if (typeof data === 'object') {
+    if (data.detail)
+      return Array.isArray(data.detail) ? data.detail.join(' ') : String(data.detail)
+    if (data.error)
+      return String(data.error)
+    const parts = Object.values(data).flatMap(value => {
+      if (Array.isArray(value))
+        return value.map(String)
+      if (value == null)
+        return []
+      return [String(value)]
+    })
+    if (parts.length)
+      return parts.join(' ')
+  }
+  return 'Login failed'
+}
+
 const login = async () => {
   let validation = await refForm?.value?.validate ()
   if (!validation.valid) {
@@ -51,7 +74,7 @@ const login = async () => {
       snackbar.value = {
         enabled: true,
         type: 'error',
-        message: response.data,
+        message: loginErrorText(response.data),
       }
       isLoading.value = false
 
@@ -61,7 +84,7 @@ const login = async () => {
     snackbar.value = {
       enabled: true,
       type: 'error',
-      message: e.data,
+      message: loginErrorText(e?.response?.data ?? e?.data ?? e?.message),
     }
     isLoading.value = false
 

@@ -579,6 +579,13 @@
   dependencies:
     "@iconify/types" "*"
 
+"@iconify-json/lucide@1.2.0":
+  version "1.2.0"
+  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.0.tgz#8926b2a52be41c09e4e484ddd6cf3330b347144d"
+  integrity sha512-uo0pqhGKNdOZMr2tRj/mnSAFKDKaqF8zThFkMAql9Cm3Ddlb/Lcc/gHMcrqK3ZicXnxtC1FpgpRnhOWeUhL6Iw==
+  dependencies:
+    "@iconify/types" "*"
+
 "@iconify-json/tabler@1.1.74":
   version "1.1.74"
   resolved "https://registry.yarnpkg.com/@iconify-json/tabler/-/tabler-1.1.74.tgz#90663fee082238e596a4c893391aad841f7def90"

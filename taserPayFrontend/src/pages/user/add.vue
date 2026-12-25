@@ -5,6 +5,7 @@ import AddTrader from "@/views/user/headsupport/add/AddTrader.vue"
 import AddMerchant from "@/views/user/headsupport/add/AddMerchant.vue"
 import AddSupport from "@/views/user/headsupport/add/AddSupport.vue"
 import AddTeam from "@/views/user/headsupport/add/AddTeam.vue"
+import AddPartnerAdmin from "@/views/user/headsupport/add/AddPartnerAdmin.vue"
 
 const { t } = useI18n()
 const authStore = useAuthStore ()
@@ -16,24 +17,34 @@ const snackbar = ref ({
   message: 'Permission denied!',
 })
 
-const tabs = ref ([
-  {
-    icon: 'tabler-chart-area-line',
-    title: t ('tabs.add_trader'),
-  },
-  {
-    icon: 'tabler-coin',
-    title: t ('tabs.add_merchant'),
-  },
-  {
-    icon: 'tabler-lifebuoy',
-    title: t ('tabs.add_support'),
-  },
-  {
-    icon: 'tabler-users',
-    title: t ('tabs.add_team'),
-  },
-])
+const tabs = computed (() => {
+  const items = [
+    {
+      icon: 'tabler-chart-area-line',
+      title: t ('tabs.add_trader'),
+    },
+    {
+      icon: 'tabler-coin',
+      title: t ('tabs.add_merchant'),
+    },
+    {
+      icon: 'tabler-lifebuoy',
+      title: t ('tabs.add_support'),
+    },
+    {
+      icon: 'tabler-users',
+      title: t ('tabs.add_team'),
+    },
+  ]
+  if (authStore.is_platform_head ()) {
+    items.push ({
+      icon: 'tabler-user-shield',
+      title: t ('tabs.add_partner_admin'),
+    })
+  }
+
+  return items
+})
 
 const addSettings = ref(
   structuredClone (toRaw (baseStore.add_settings)),
@@ -93,6 +104,9 @@ watch (
       </VWindowItem>
       <VWindowItem>
         <AddTeam />
+      </VWindowItem>
+      <VWindowItem v-if="authStore.is_platform_head()">
+        <AddPartnerAdmin />
       </VWindowItem>
     </VWindow>
   </div>

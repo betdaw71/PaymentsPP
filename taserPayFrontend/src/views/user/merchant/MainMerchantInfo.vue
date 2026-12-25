@@ -55,6 +55,7 @@ const updateUserInfo = async () => {
   merchantStore.updateMerchantById ({
     telegram: userData.value.telegram,
     phone: userData.value.phone,
+    deferred_invoice: Boolean(userData.value.deferred_invoice),
   }, userData.value.object_id).then (
     response => {
       if (response.error) {
@@ -171,6 +172,36 @@ const updateUserInfo = async () => {
                     </VCol>
                   </VRow>
                 </VForm>
+              </VCardText>
+            </VCard>
+          </VCol>
+          <VCol cols="12">
+            <VCard :title="$t('payment_page_settings')">
+              <VCardText>
+                <VRow>
+                  <VCol
+                    cols="12"
+                    md="6"
+                    class="d-flex align-center"
+                  >
+                    <VSwitch
+                      v-model="userData.deferred_invoice"
+                      :label="$t('deferred_invoice')"
+                      color="primary"
+                    />
+                  </VCol>
+                  <VCol cols="12">
+                    <p class="text-sm text-medium-emphasis mb-4">
+                      {{ $t('deferred_invoice_hint') }}
+                    </p>
+                    <VBtn
+                      color="primary"
+                      @click="updateUserInfo"
+                    >
+                      {{ $t('save_page_settings') }}
+                    </VBtn>
+                  </VCol>
+                </VRow>
               </VCardText>
             </VCard>
           </VCol>

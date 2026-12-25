@@ -1,0 +1,14 @@
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="psb0" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="9" y="0" width="19" height="28">
+<path d="M18.6221 0L9.32812 9.35955H18.6221V28L27.9948 18.7191V0H18.6221Z" fill="#E86630"/>
+</mask>
+<g mask="url(#psb0)">
+<rect x="-115.016" y="-654.648" width="545.551" height="1147.13" fill="#FF6200"/>
+</g>
+<mask id="psb1" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="19" height="28">
+<path d="M9.37271 28L18.6667 18.6405H9.37271V0L0 9.2809V28H9.37271Z" fill="white"/>
+</mask>
+<g mask="url(#psb1)">
+<rect x="-158.719" y="-37.6992" width="545.543" height="1617.75" fill="#5456E7"/>
+</g>
+</svg>

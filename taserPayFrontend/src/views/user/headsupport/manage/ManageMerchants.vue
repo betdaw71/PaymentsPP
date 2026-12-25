@@ -5,6 +5,7 @@ import { requiredValidator } from "@validators"
 import { useMerchantStore } from "@/stores/useMerchantStore"
 import EditMerchantDialog from "@/views/user/headsupport/manage/EditMerchantDialog.vue"
 
+const { t } = useI18n ()
 const authStore = useAuthStore ()
 const baseStore = useBaseStore ()
 const merchantStore = useMerchantStore ()

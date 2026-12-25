@@ -1,5 +1,5 @@
 """
-ASGI config for titanpay project.
+ASGI config for the AvaPay project.
 
 It exposes the ASGI callable as a module-level variable named ``application``.
 

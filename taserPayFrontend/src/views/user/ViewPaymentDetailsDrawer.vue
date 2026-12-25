@@ -6,11 +6,14 @@ import {
 import { useTradeStore } from "@/stores/useTradeStore"
 import {
   capitalize, formatTimeDelta, formatTimeDeltaSeconds,
+  paymentSystemLabel,
   resolvePaymentDetailsStatusVariantAndIcon,
 } from "@core/utils/formatters"
 import { useAuthStore } from "@/stores/useAuthStore"
 import { useBaseStore } from "@/stores/useBaseStore"
 import PaymentDetails from "@/views/user/PaymentDetails.vue"
+import TransgranGroupFields from "@/views/user/TransgranGroupFields.vue"
+import VaslSenderBanks from "@/views/user/VaslSenderBanks.vue"
 
 
 const props = defineProps ({
@@ -75,7 +78,19 @@ const getItemById = async id => {
       if (response.error) {
         throw response.error
       }
-      itemData.value = response.data
+      const data = response.data || {}
+      const totalSec = Number(data.deal_interval_sec) || 0
+      const hours = Math.floor(totalSec / 3600)
+      const minutes = Math.floor((totalSec % 3600) / 60)
+      const seconds = totalSec % 60
+
+      itemData.value = {
+        ...data,
+        deal_interval_hours: hours,
+        deal_interval_minutes: minutes,
+        deal_interval_seconds: seconds,
+        amount_diff: data.amount_diff ?? 0,
+      }
     }).catch (error => {
       console.log (error)
       snackbar.value = {
@@ -87,6 +102,18 @@ const getItemById = async id => {
 }
 
 const payment_system_options = ref ({})
+
+const transgranSchema = computed(() => {
+  const schemas = options.value.transgran_groups || {}
+
+  return schemas[itemData.value.payment_system] || null
+})
+
+const vaslSenderBanks = computed(() => {
+  const schemas = options.value.vasl_sender_banks || {}
+
+  return schemas[itemData.value.payment_system] || []
+})
 
 const workTypes = ref([
   "by_card",
@@ -370,7 +397,7 @@ const detailsBaseData = computed (() => {
 
     return {
       ...Object.keys(currentFields.value).reduce ((acc, key) => {
-        acc[key] = currentFields.value[key] === "bool"? false : ""
+        acc[key] = currentFields.value[key]?.type === "bool" ? false : ""
 
         return acc
       }, {}),
@@ -382,6 +409,9 @@ const detailsBaseData = computed (() => {
 
 
 const addDetails = () => {
+  if (!Array.isArray (itemData.value.details)) {
+    itemData.value.details = []
+  }
   itemData.value.details.push (structuredClone (toRaw (detailsBaseData.value)))
 }
 
@@ -417,11 +447,20 @@ const saveDetail = (index, data) => {
   console.log ({ index, data })
   baseStore.addPaymentDetailToDetailsById({
     ...data,
-  }, itemData.value.id).then (response => {
+  }, itemData.value.id).then (async response => {
     if (response.error) {
       throw response.error
     }
-    itemData.value.details[index] = response.data
+    const saved = response.data
+    // Empty/legacy 200 body must not wipe the row — reload group details.
+    if (saved && typeof saved === "object" && !Array.isArray(saved) && (saved.id || saved.card_number || saved.phone)) {
+      itemData.value.details[index] = saved
+    } else {
+      const refreshed = await baseStore.getPaymentDetailsById({}, itemData.value.id)
+      if (!refreshed.error && refreshed.data?.details) {
+        itemData.value.details = refreshed.data.details
+      }
+    }
     snackbar.value = {
       enabled: true,
       type: "success",
@@ -436,11 +475,42 @@ const saveDetail = (index, data) => {
   })
 }
 
+const updateSenderBanks = () => {
+  baseStore.updatePaymentDetailSenderBanksById({
+    allowed_sender_banks: itemData.value.allowed_sender_banks || [],
+  }, itemData.value.id).then (response => {
+    if (response.error) {
+      throw response.error
+    }
+    itemData.value.allowed_sender_banks = response.data.allowed_sender_banks
+    itemData.value.sender_banks_restricted = true
+    snackbar.value = {
+      enabled: true,
+      type: "success",
+      message: "Sender banks updated successfully!",
+    }
+  }).catch (error => {
+    snackbar.value = {
+      enabled: true,
+      type: "error",
+      message: error,
+    }
+  })
+}
+
 const updateLimits = () => {
+  const h = Number(itemData.value.deal_interval_hours) || 0
+  const m = Number(itemData.value.deal_interval_minutes) || 0
+  const s = Number(itemData.value.deal_interval_seconds) || 0
+
   baseStore.updatePaymentDetailLimitsById({
     min_amount_out: itemData.value.min_amount_out,
     max_amount_out: itemData.value.max_amount_out,
+    min_amount_in: itemData.value.min_amount_in,
+    max_amount_in: itemData.value.max_amount_in,
     volume_in: itemData.value.volume_in,
+    amount_diff: itemData.value.amount_diff ?? 0,
+    deal_interval_sec: Math.max(0, h * 3600 + m * 60 + s),
   }, itemData.value.id).then (response => {
     if (response.error) {
       throw response.error
@@ -657,7 +727,7 @@ const switchSelection = (values, name, key) => {
                     v-model="itemData.payment_system"
                     :label="$t('payment_system')"
                     :items="options.payment_systems"
-                    item-title="name"
+                    :item-title="paymentSystemLabel"
                     item-value="id"
                     disabled
                     :rules="[
@@ -665,6 +735,30 @@ const switchSelection = (values, name, key) => {
                     ]"
                   />
                 </VCol>
+                <VaslSenderBanks
+                  v-if="vaslSenderBanks.length"
+                  v-model="itemData"
+                  :banks="vaslSenderBanks"
+                  :readonly="!authStore.is_trader()"
+                />
+                <VCol
+                  v-if="vaslSenderBanks.length && authStore.is_trader()"
+                  cols="12"
+                >
+                  <VBtn
+                    class="w-100"
+                    color="primary"
+                    @click="updateSenderBanks"
+                  >
+                    {{ $t('update_sender_banks') }}
+                  </VBtn>
+                </VCol>
+                <TransgranGroupFields
+                  v-if="transgranSchema"
+                  v-model="itemData"
+                  :schema="transgranSchema"
+                  readonly
+                />
                 <VCol cols="12">
                   <AppSelect
                     v-model="itemData.currency"
@@ -695,6 +789,26 @@ const switchSelection = (values, name, key) => {
                 </VCol>
                 <VCol cols="6">
                   <VTextField
+                    v-model="itemData.min_amount_in"
+                    :label="$t('min_amount_in')"
+                    :rules="[
+                      requiredValidator
+                    ]"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="6">
+                  <VTextField
+                    v-model="itemData.max_amount_in"
+                    :label="$t('max_amount_in')"
+                    :rules="[
+                      requiredValidator
+                    ]"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="6">
+                  <VTextField
                     v-model="itemData.min_amount_out"
                     :label="$t('min_amount_out')"
                     :rules="[
@@ -720,11 +834,52 @@ const switchSelection = (values, name, key) => {
                     :rules="[
                       requiredValidator
                     ]"
-                    :disabled="!authStore.is_support()"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="12">
+                  <VTextField
+                    v-model="itemData.amount_diff"
+                    :label="$t('amount_diff')"
+                    type="number"
+                    min="0"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="12">
+                  <div class="text-body-2 mb-2">
+                    {{ $t('deal_interval') }}
+                  </div>
+                </VCol>
+                <VCol cols="4">
+                  <VTextField
+                    v-model="itemData.deal_interval_hours"
+                    :label="$t('hours')"
+                    type="number"
+                    min="0"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="4">
+                  <VTextField
+                    v-model="itemData.deal_interval_minutes"
+                    :label="$t('minutes')"
+                    type="number"
+                    min="0"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
+                  />
+                </VCol>
+                <VCol cols="4">
+                  <VTextField
+                    v-model="itemData.deal_interval_seconds"
+                    :label="$t('seconds')"
+                    type="number"
+                    min="0"
+                    :disabled="!authStore.is_support() && !authStore.is_trader()"
                   />
                 </VCol>
                 <VCol
-                  v-if="authStore.is_support()"
+                  v-if="authStore.is_support() || authStore.is_trader()"
                   cols="12"
                 >
                   <VBtn

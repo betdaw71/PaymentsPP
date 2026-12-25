@@ -47,6 +47,14 @@ export const ROLE_MAPPING = {
     status: t ('roles.team_lead'),
     chip: { color: 'success' },
   },
+  "8": {
+    status: t ('roles.agent'),
+    chip: { color: 'primary' },
+  },
+  "9": {
+    status: t ('roles.partner_admin'),
+    chip: { color: 'primary' },
+  },
 }
 
 export const TRANSACTION_TYPE_MAPPING = {

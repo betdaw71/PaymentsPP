@@ -108,8 +108,12 @@ const getFilters = async () => {
 
       // if (filters.value.selectedStatus && filters.value.selectedStatus.length > 0)
       // filters.value.selectedStatus = response.data.status.filter (item => filters.value.selectedStatus.includes (item.value))
-      if (filters.value.selectedPaymentSystems && filters.value.selectedPaymentSystems.length > 0)
-        filters.value.selectedPaymentSystems = response.data.payment_system.filter (item => filters.value.selectedPaymentSystems.includes (item.value))
+      if (filters.value.selectedPaymentSystems && filters.value.selectedPaymentSystems.length > 0) {
+        const available = (response.data.payment_system || []).map(item => item.value || item.name)
+        filters.value.selectedPaymentSystems = filters.value.selectedPaymentSystems.filter(
+          selected => available.includes(selected),
+        )
+      }
     },
     error => {
       snackbar.value = {
@@ -181,6 +185,11 @@ const getPaymentDetails = async () => {
         message: t ('data.empty'),
         status: 2,
       }
+    } else {
+      loadMessage.value = {
+        message: t ('data.loading'),
+        status: 1,
+      }
     }
   }).catch (error => {
     loadMessage.value = {
@@ -190,7 +199,7 @@ const getPaymentDetails = async () => {
     snackbar.value = {
       enabled: true,
       type: "error",
-      message: error,
+      message: error?.message || error || t ('data.error'),
     }
   })
 }
