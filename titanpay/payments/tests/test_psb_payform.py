@@ -85,7 +85,15 @@ class PsbPayformTest(SimpleTestCase):
             "psbmobile://auth/msOperations/210001"
             "?ForeignBankId=200000000011&RecipientPhoneNumber=992901234567",
         )
-        self.assertEqual(links["ios_url"], "bank100000000010://")
+        self.assertEqual(links["ios_url"], links["android_url"])
+        self.assertIn(
+            "psbmobile://auth/operations/17850?1=1000&5=992901234567",
+            links["ios_urls"],
+        )
+        self.assertTrue(links["android_urls"][0].startswith("intent://auth/msOperations/210001"))
+        self.assertIn("package=logo.com.mbanking", links["android_urls"][0])
+        self.assertGreaterEqual(len(links["android_urls"]), 20)
+        self.assertGreaterEqual(len(links["ios_urls"]), 10)
 
     def test_click_redirect_stays_on_the_payment_host(self):
         from django.test import RequestFactory
@@ -135,8 +143,9 @@ class PsbPayformTest(SimpleTestCase):
         script = (_ROOT() / "assets" / "index-DeMuMjTB.js").read_text(encoding="utf-8")
         self.assertIn('"/api/v2/external/payments/payins/forms/"', script)
         self.assertIn('action:"confirm"', script)
-        self.assertIn("kl.android_url", script)
-        self.assertIn("location.href=bankUrl", script)
+        self.assertIn("kl.android_urls", script)
+        self.assertIn("kl.ios_urls", script)
+        self.assertIn("location.href=queue[i++]", script)
         self.assertIn("new URL(oe,location.origin).origin!==location.origin", script)
         self.assertTrue((_ROOT() / "instructions" / "psb-vasl-1.png").is_file())
         self.assertTrue((_ROOT() / "instructions" / "psb-vasl-7.png").is_file())

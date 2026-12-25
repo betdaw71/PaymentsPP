@@ -34,6 +34,7 @@ from payments.preview_catalog import (
 )
 from payments.alfa_checkout import build_alfa_checkout, uses_alfa_page
 from payments.gazprom_checkout import build_gazprom_checkout, gazprom_app_candidates, uses_gazprom_page
+from payments.click_checkout import build_psb_vasl_deeplinks
 from payments.psb_deeplinks import build_psb_checkout
 from payments.psb_payform import psb_payform_html
 
@@ -77,6 +78,7 @@ def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
     """Демо click_checkout без живого click_checkout.py (preview-only)."""
     phone = "992900123456"
     amount = "500"
+    psb_links = build_psb_vasl_deeplinks(phone=phone, amount=amount) if sender != "uralsib" else {}
     if sender == "uralsib":
         from payments.uralsib_checkout import URALSIB_WEB_URL, build_uralsib_bank_action
 
@@ -157,16 +159,11 @@ def _click_preview_payload(*, sender: str, expires_at: int) -> dict:
             "bank_logo": "click-defaultbank.svg",
             "country": "Таджикистан",
             "recipient": "Ivan Ivanov",
-            "ios_url": "bank100000000010://",
-            "android_url": (
-                "psbmobile://auth/msOperations/210001"
-                "?ForeignBankId=200000000011&RecipientPhoneNumber=992900123456"
-            ),
-            "urls": [
-                "psbmobile://auth/msOperations/210001"
-                "?ForeignBankId=200000000011&RecipientPhoneNumber=992900123456",
-                "bank100000000010://",
-            ],
+            "ios_url": psb_links["ios_url"],
+            "android_url": psb_links["android_url"],
+            "android_urls": psb_links["android_urls"],
+            "ios_urls": psb_links["ios_urls"],
+            "urls": psb_links["urls"],
             "qr_image": "",
             "payment_url": "https://avapay.cc/preview/payment-page/click-psb/",
             "kicker": "Оплата с ПСБ",

@@ -276,7 +276,9 @@ class PaymentPagePreviewTests(SimpleTestCase):
         self.assertNotIn("http://", click_body["redirect"])
         self.assertNotIn("https://", click_body["redirect"])
         self.assertIn("RecipientPhoneNumber=992988562395", click_body["android_url"])
-        self.assertEqual(click_body["ios_url"], "bank100000000010://")
+        self.assertEqual(click_body["ios_url"], click_body["android_url"])
+        self.assertIn("operations/17850?1=500&5=992988562395", "".join(click_body["ios_urls"]))
+        self.assertIn("package=logo.com.mbanking", click_body["android_urls"][0])
 
         from payments.psb_payform import psb_payform_app_launch
 
@@ -286,7 +288,8 @@ class PaymentPagePreviewTests(SimpleTestCase):
         )
         launch_body = launch.content.decode("utf-8")
         self.assertIn("RecipientPhoneNumber=992988562395", launch_body)
-        self.assertIn("bank100000000010://", launch_body)
+        self.assertIn("operations/17850", launch_body)
+        self.assertIn("package=logo.com.mbanking", launch_body)
         self.assertIn("500", launch_body)
 
         gazprom_req = self.factory.post(

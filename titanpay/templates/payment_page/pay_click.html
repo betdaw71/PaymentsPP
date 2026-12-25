@@ -110,15 +110,22 @@
       const field = (checkout.fields || [])[0];
       copy(field && field.copy);
       const android = /android/i.test(navigator.userAgent);
-      const primary = android ? checkout.android_url : checkout.ios_url;
-      const urls = [primary].concat(checkout.urls || []).filter(Boolean);
+      const listed = android ? checkout.android_urls : checkout.ios_urls;
+      const urls = (listed && listed.length)
+        ? listed
+        : [android ? checkout.android_url : checkout.ios_url].concat(checkout.urls || []);
       const seen = new Set();
-      const queue = urls.filter((url) => { if (seen.has(url)) return false; seen.add(url); return true; });
+      const queue = urls.filter((url) => { if (!url || seen.has(url)) return false; seen.add(url); return true; });
+      const wait = android ? 900 : 600;
       let i = 0;
+      let stopped = false;
+      function hidden() { return document.hidden || document.visibilityState === "hidden"; }
+      document.addEventListener("visibilitychange", () => { if (hidden()) stopped = true; });
+      window.addEventListener("pagehide", () => { stopped = true; });
       function next() {
-        if (i >= queue.length) return;
+        if (stopped || hidden() || i >= queue.length) return;
         window.location.href = queue[i++];
-        setTimeout(next, 100);
+        setTimeout(() => { if (!hidden()) next(); else stopped = true; }, wait);
       }
       next();
     }

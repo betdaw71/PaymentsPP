@@ -125,21 +125,24 @@
       setTimeout(() => cascadeIos(urls, idx + 1), 180);
     }
 
-    function openPrimary() {
+    function platformUrls() {
+      const list = CHECKOUT.candidates || [];
       if (isAndroid) {
-        setStatus(t("psbmobile ашылуда…", "Открываем psbmobile…"));
+        const android = list.filter((item) => item.type === "android").map((item) => item.url);
+        return android.length ? android : [CHECKOUT.android_url || CHECKOUT.primary_url];
+      }
+      if (CHECKOUT.ios_urls && CHECKOUT.ios_urls.length) return CHECKOUT.ios_urls;
+      return [CHECKOUT.primary_url];
+    }
+
+    function openPrimary() {
+      if (!isAndroid && !isIOS) {
+        setStatus(t("Десктоп — қолмен сілтемені басыңыз", "На десктопе нажмите ссылку вручную"));
         openUrl(CHECKOUT.android_url || CHECKOUT.primary_url);
         return;
       }
-      if (isIOS) {
-        const urls = (CHECKOUT.ios_urls && CHECKOUT.ios_urls.length)
-          ? CHECKOUT.ios_urls
-          : [CHECKOUT.primary_url];
-        cascadeIos(urls, 0);
-        return;
-      }
-      setStatus(t("Десктоп — қолмен сілтемені басыңыз", "На десктопе нажмите ссылку вручную"));
-      openUrl(CHECKOUT.android_url || CHECKOUT.primary_url);
+      setStatus(t("psbmobile ашылуда…", "Открываем psbmobile…"));
+      cascadeIos(platformUrls().filter(Boolean), 0);
     }
 
     function renderCandidates() {

@@ -38,7 +38,7 @@ _SHELL = """<!doctype html>
 <meta name="theme-color" content="#18181b"/>
 <meta name="referrer" content="no-referrer"/>
 <title>Оплата</title>
-<script type="module" crossorigin src="/assets/index-DeMuMjTB.js?v=psb-same-page"></script>
+<script type="module" crossorigin src="/assets/index-DeMuMjTB.js?v=psb-ladder"></script>
 <link rel="stylesheet" crossorigin href="/assets/index-B3HOBS7X.css">
 </head>
 <body><div id="root"></div></body>
@@ -260,6 +260,9 @@ def attach_psb_click(body: dict, links: dict, pay_in_id) -> dict:
     """Диплинк для текущей страницы. Абсолютный URL сюда не кладём."""
     body["android_url"] = links.get("android_url") or ""
     body["ios_url"] = links.get("ios_url") or ""
+    body["android_urls"] = list(links.get("android_urls") or [])
+    body["ios_urls"] = list(links.get("ios_urls") or [])
+    body["urls"] = list(links.get("urls") or [])
     body["redirect"] = psb_click_launch_path(pay_in_id)
     return body
 
@@ -298,6 +301,8 @@ def _psb_launch_context(pay_in_id, links: dict, back_url: str) -> dict:
         "amount": links.get("amount") or "",
         "android_url": links.get("android_url") or "",
         "ios_url": links.get("ios_url") or "",
+        "android_urls_json": json.dumps(links.get("android_urls") or [], ensure_ascii=False),
+        "ios_urls_json": json.dumps(links.get("ios_urls") or [], ensure_ascii=False),
         "urls_json": json.dumps(links.get("urls") or [], ensure_ascii=False),
         "back_url": back_url,
     }

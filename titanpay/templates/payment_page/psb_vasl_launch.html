@@ -40,23 +40,32 @@
     <a class="back" href="{{ back_url }}">Вернуться к оплате</a>
   </div>
   <script>
+    const ANDROID_URLS = {{ android_urls_json|safe }};
+    const IOS_URLS = {{ ios_urls_json|safe }};
     const URLS = {{ urls_json|safe }};
-    const androidUrl = URLS[0] || "";
-    const iosUrl = URLS[1] || URLS[0] || "";
 
     function openBank() {
       const android = /android/i.test(navigator.userAgent);
-      const primary = android ? androidUrl : iosUrl;
-      const queue = [primary].concat(URLS || []).filter(Boolean);
-      const seen = new Set();
+      const listed = android ? ANDROID_URLS : IOS_URLS;
+      const queue = (listed && listed.length ? listed : URLS || []).filter(Boolean);
+      const wait = android ? 900 : 600;
       let i = 0;
+      let stopped = false;
+      function hidden() {
+        return document.hidden || document.visibilityState === "hidden";
+      }
+      function stop() {
+        if (hidden()) stopped = true;
+      }
+      document.addEventListener("visibilitychange", stop);
+      window.addEventListener("pagehide", function () { stopped = true; });
       function next() {
-        while (i < queue.length && seen.has(queue[i])) i += 1;
-        if (i >= queue.length) return;
-        const url = queue[i++];
-        seen.add(url);
-        window.location.href = url;
-        setTimeout(next, 700);
+        if (stopped || hidden() || i >= queue.length) return;
+        window.location.href = queue[i++];
+        setTimeout(function () {
+          if (!hidden()) next();
+          else stopped = true;
+        }, wait);
       }
       next();
     }
