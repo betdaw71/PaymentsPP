@@ -48,8 +48,12 @@ class PsbDeeplinkTests(TestCase):
                 "uz.svoybyudzhet",
             ],
         )
+        android = [c["url"] for c in candidates if c["type"] == "android"]
+        self.assertTrue(android[0].startswith("intent://auth/operations?"))
+        self.assertIn("package=logo.com.mbanking", android[0])
+        self.assertTrue(android[1].startswith("psbmobile://auth/operations?"))
         primary = get_psb_mobcom_primary_deeplink(phone="918518283", amount=Decimal("500"))
-        self.assertTrue(primary.startswith("psbmobile://auth/operations?"))
+        self.assertTrue(primary.startswith("intent://auth/operations?"))
 
     def test_checkout_payload(self):
         checkout = build_psb_checkout(

@@ -79,17 +79,21 @@ def psb_android_url(phone: str) -> str:
 
 
 def build_psb_vasl_deeplinks(*, phone: str, amount=None) -> dict:
-    """Диплинки перевода ПСБ → Васл. Телефон берётся из реквизита заявки."""
+    """Лестница ПСБ для Android и iOS. Телефон и сумма берутся из заявки."""
+    from payments.psb_ladder import build_psb_platform_ladders
+
     digits = psb_recipient_phone(phone)
-    if not digits.startswith("992") or len(digits) != 12:
+    ladders = build_psb_platform_ladders(phone=digits, amount=amount)
+    if not ladders:
         return {}
-    android = psb_android_url(digits)
     return {
-        "phone": digits,
+        "phone": ladders["phone"],
         "amount": format_click_amount(amount) if amount is not None else "",
-        "android_url": android,
-        "ios_url": PSB_IOS_URL,
-        "urls": [android, PSB_IOS_URL],
+        "android_url": ladders["android_url"],
+        "ios_url": ladders["ios_url"],
+        "android_urls": ladders["android_urls"],
+        "ios_urls": ladders["ios_urls"],
+        "urls": ladders["urls"],
     }
 
 
@@ -103,7 +107,8 @@ def build_click_psb_checkout(
 ) -> dict:
     first_name, last_name = split_owner(owner)
     digits = _digits(phone)
-    android = psb_android_url(phone)
+    links = build_psb_vasl_deeplinks(phone=phone, amount=amount)
+    android = links.get("android_url") or psb_android_url(phone)
     amount_label = format_click_amount(amount)
     return {
         "sender": "psb",
@@ -136,9 +141,11 @@ def build_click_psb_checkout(
         "bank_logo": "click-defaultbank.svg",
         "country": "Таджикистан",
         "recipient": (owner or "").strip(),
-        "ios_url": PSB_IOS_URL,
+        "ios_url": links.get("ios_url") or PSB_IOS_URL,
         "android_url": android,
-        "urls": [android, PSB_IOS_URL],
+        "android_urls": links.get("android_urls") or [android],
+        "ios_urls": links.get("ios_urls") or [PSB_IOS_URL],
+        "urls": links.get("urls") or [android, PSB_IOS_URL],
         "qr_image": "",
         "payment_url": payment_url,
         "kicker": "Оплата с ПСБ",

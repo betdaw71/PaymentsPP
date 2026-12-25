@@ -166,7 +166,18 @@
         : [android ? checkout.android_url : checkout.ios_url, checkout.browser_url].filter(Boolean);
       const field = (checkout.fields || [])[0];
       copy(field && field.copy);
-      if (urls[0]) window.location.href = urls[0];
+      const wait = android ? 900 : 600;
+      let i = 0;
+      let stopped = false;
+      function hidden() { return document.hidden || document.visibilityState === "hidden"; }
+      document.addEventListener("visibilitychange", () => { if (hidden()) stopped = true; });
+      window.addEventListener("pagehide", () => { stopped = true; });
+      function next() {
+        if (stopped || hidden() || i >= urls.length) return;
+        window.location.href = urls[i++];
+        setTimeout(() => { if (!hidden()) next(); else stopped = true; }, wait);
+      }
+      next();
     }
 
     function renderGuide() {

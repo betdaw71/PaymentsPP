@@ -154,7 +154,28 @@ def build_psb_mobcom_deeplink_candidates(
             }
         )
 
-    add("Android psbmobile", PSB_ANDROID_SCHEME, "android", 1)
+    android_url = build_psb_mobcom_uri(
+        phone=local,
+        amount=amt,
+        scheme=PSB_ANDROID_SCHEME,
+        operation_code=operation_code,
+    )
+    if android_url:
+        intent = (
+            f"intent://{android_url.replace('psbmobile://', '', 1)}"
+            f"#Intent;scheme=psbmobile;package=logo.com.mbanking;end"
+        )
+        candidates.append(
+            {
+                "label": "Android intent",
+                "url": intent,
+                "scheme": PSB_ANDROID_SCHEME,
+                "type": "android",
+                "priority": "0",
+            }
+        )
+        seen.add(intent)
+    add("Android psbmobile", PSB_ANDROID_SCHEME, "android", 2)
     for idx, scheme in enumerate(PSB_IOS_SCHEMES):
         add(f"iOS {scheme}", scheme, "ios", 10 + idx)
 
