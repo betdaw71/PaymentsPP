@@ -9,6 +9,7 @@ const providerTimeoutMs = ref(1500)
 const cascadeBudgetMs = ref(2000)
 const maxCascadeProviders = ref(2)
 const snackbar = ref({ enabled: false, type: 'error', message: '' })
+const saveStatus = ref('')
 
 const load = async () => {
   loading.value = true
@@ -25,6 +26,7 @@ const load = async () => {
 
 const save = async () => {
   saving.value = true
+  saveStatus.value = ''
   const { data, error } = await baseStore.savePayinLimits({
     provider_timeout_ms: Number(providerTimeoutMs.value),
     cascade_budget_ms: Number(cascadeBudgetMs.value),
@@ -32,12 +34,14 @@ const save = async () => {
   })
   saving.value = false
   if (error) {
+    saveStatus.value = 'Не удалось сохранить лимиты'
     snackbar.value = { enabled: true, type: 'error', message: 'Не удалось сохранить лимиты' }
     return
   }
   providerTimeoutMs.value = data.provider_timeout_ms
   cascadeBudgetMs.value = data.cascade_budget_ms
   maxCascadeProviders.value = data.max_cascade_providers
+  saveStatus.value = 'Лимиты сохранены'
   snackbar.value = { enabled: true, type: 'success', message: 'Лимиты сохранены' }
 }
 
@@ -45,7 +49,16 @@ onMounted(load)
 </script>
 
 <template>
-  <VCard>
+  <div>
+    <VSnackbar
+      v-model="snackbar.enabled"
+      :color="snackbar.type"
+      :timeout="4000"
+      location="top"
+    >
+      {{ snackbar.message }}
+    </VSnackbar>
+    <VCard>
     <VCardText>
       <div class="text-h6 mb-2">
         Лимиты ответа pay-in
@@ -97,12 +110,14 @@ onMounted(load)
       >
         Сохранить
       </VBtn>
+      <div
+        v-if="saveStatus"
+        class="text-body-2 mt-3"
+        :class="saveStatus === 'Лимиты сохранены' ? 'text-success' : 'text-error'"
+      >
+        {{ saveStatus }}
+      </div>
     </VCardText>
-    <VSnackbar
-      v-model="snackbar.enabled"
-      :color="snackbar.type"
-    >
-      {{ snackbar.message }}
-    </VSnackbar>
-  </VCard>
+    </VCard>
+  </div>
 </template>
