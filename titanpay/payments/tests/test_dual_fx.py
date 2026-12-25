@@ -192,8 +192,19 @@ class DualFxQuoteTest(SimpleTestCase):
         quote = quote_dual_fx(amount=Decimal("5250"), payment_system=ps, trader=_trader("gipay1"))
         self.assertEqual(quote.merchant_rate, Decimal("525"))
 
+    @patch("payments.grx_client.fetch_rapira_order_book", return_value=None)
+    @patch("payments.grx_client.fetch_abcex_usdt_rub", return_value=Decimal("87.30"))
+    def test_rub_recalculation_uses_abcex_when_rapira_is_down(self, _abcex, _book):
+        ps = _PS("92.50", name="C2C", symbol="RUB")
+        with patch("urllib.request.urlopen", side_effect=OSError("rapira down")):
+            rate = rub_recalculation_rate(ps)
+        self.assertEqual(rate, Decimal("87.30"))
+        quote = quote_dual_fx(amount=Decimal("8730"), payment_system=ps, rate=rate)
+        self.assertEqual(quote.merchant_rate, Decimal("87.30"))
+        self.assertEqual(quote.merchant_usd, Decimal("100.00"))
+
     @patch("payments.grx_client.fetch_rapira_usdt_rub", return_value=None)
-    def test_rub_recalculation_keeps_stored_rate_when_rapira_is_down(self, _rapira):
+    def test_rub_recalculation_keeps_stored_rate_when_rapira_and_abcex_are_down(self, _rapira):
         ps = _PS("92.50", name="SberBank", symbol="RUB")
         self.assertIsNone(rub_recalculation_rate(ps))
         quote = quote_dual_fx(amount=Decimal("9250"), payment_system=ps, rate=rub_recalculation_rate(ps))
