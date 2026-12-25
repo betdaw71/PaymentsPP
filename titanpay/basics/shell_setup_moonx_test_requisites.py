@@ -11,7 +11,7 @@
     < titanpay/basics/shell_setup_moonx_test_requisites.py
 
 Выключить: shell_disable_moonx_test_requisites.py с APPLY=1.
-Ставку moonx 6.5% и лимиты 100000–150000 скрипт не меняет.
+Ставку moonx 6.5% и лимиты заявок скрипт не меняет.
 """
 from __future__ import annotations
 

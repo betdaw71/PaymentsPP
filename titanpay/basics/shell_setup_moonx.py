@@ -1,4 +1,4 @@
-"""Мерчант moonx: PSB, Uralsib, Gazprombank. Ставка 6.5%, pay-in 100000–150000 RUB.
+"""Мерчант moonx: PSB, Uralsib, Gazprombank. Ставка 6.5%, pay-in 100–150000 RUB.
 
   docker compose exec -T app python manage.py shell < titanpay/basics/shell_setup_moonx.py
   docker compose exec -T -e APPLY=1 app python manage.py shell < titanpay/basics/shell_setup_moonx.py
@@ -27,7 +27,7 @@ DEFAULT_PASSWORD = os.environ.get("MOONX_PASSWORD", "Moonx_6k5_2026!")
 MDR = Decimal(os.environ.get("MOONX_MDR", "6.5") or "6.5")
 PS_NAMES = ("PSB", "Uralsib", "Gazprombank")
 LIMITS = {
-    "min_limit_in": Decimal(os.environ.get("MOONX_MIN_IN", "100000")),
+    "min_limit_in": Decimal(os.environ.get("MOONX_MIN_IN", "100")),
     "max_limit_in": Decimal(os.environ.get("MOONX_MAX_IN", "150000")),
     "min_limit_out": Decimal("0"),
     "max_limit_out": Decimal("0"),
