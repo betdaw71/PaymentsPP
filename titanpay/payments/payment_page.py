@@ -45,13 +45,22 @@ def uses_melbet_hosted_page(merchant) -> bool:
     return is_melbet_merchant(merchant)
 
 
+def _payment_page_brand() -> str:
+    """На платёжной странице не показываем чужой бренд 1win / 1wpay."""
+    brand = str(getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay") or "AvaPay").strip() or "AvaPay"
+    lowered = brand.lower()
+    if "1win" in lowered or "1wpay" in lowered:
+        return "Оплата"
+    return brand
+
+
 def _page_config(request=None) -> dict:
     """Превью на avapay.cc берёт /payment-page-assets с того же хоста."""
     public = bool(request is not None and is_public_catalog_host(request))
     return {
         "api_base": "" if public else getattr(settings, "PUBLIC_API_URL", "https://api.avapay.net").rstrip("/"),
         "client_gate": os.getenv("CLIENT_GATE", ""),
-        "brand": "Оплата" if public else getattr(settings, "PAYMENT_PAGE_BRAND", "AvaPay"),
+        "brand": "Оплата" if public else _payment_page_brand(),
         "asset_base": "",
         "depersonalized": public,
     }

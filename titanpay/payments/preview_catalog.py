@@ -68,12 +68,12 @@ PREVIEW_PAGES: tuple[dict[str, str], ...] = (
     {
         "code": "click-psb",
         "title": "Click ПСБ",
-        "blurb": "1wpay-style click с диплинком ПСБ.",
+        "blurb": "Click-страница с диплинком ПСБ.",
     },
     {
         "code": "click-uralsib",
         "title": "Click Уралсиб",
-        "blurb": "1wpay-style click с диплинком Уралсиб.",
+        "blurb": "Click-страница с диплинком Уралсиб.",
     },
     {
         "code": "alfa",
