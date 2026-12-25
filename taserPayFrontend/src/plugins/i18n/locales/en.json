@@ -719,6 +719,7 @@
   "whitelist": "Whitelist",
   "whitelist_on": "Whitelist On",
   "withdraw": "Withdraw",
+  "response_seconds": "Response, sec",
   "payin_trace": {
     "button": "Cascade responses",
     "empty": "No provider responses for this order",

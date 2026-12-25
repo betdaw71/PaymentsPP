@@ -578,7 +578,9 @@ def fetch_rapira_order_book() -> dict | None:
     body = urllib.parse.urlencode({"symbol": "USDT/RUB"}).encode("utf-8")
     request = urllib.request.Request(rapira_book_url(), data=body, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        from payments.payin_limits import payin_http_timeout
+
+        with urllib.request.urlopen(request, timeout=payin_http_timeout(15)) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception:
         logger.warning("Rapira order book fetch failed", exc_info=True)
@@ -627,7 +629,9 @@ def fetch_abcex_order_book() -> dict | None:
     url = f"{abcex_book_url()}?{query}"
     request = urllib.request.Request(url, method="GET", headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        from payments.payin_limits import payin_http_timeout
+
+        with urllib.request.urlopen(request, timeout=payin_http_timeout(15)) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception:
         logger.warning("ABCEX order book fetch failed", exc_info=True)
@@ -653,7 +657,9 @@ def fetch_rapira_usdt_rub() -> Decimal | None:
             return rate
     url = rapira_rates_url()
     try:
-        with urllib.request.urlopen(url, timeout=15) as response:
+        from payments.payin_limits import payin_http_timeout
+
+        with urllib.request.urlopen(url, timeout=payin_http_timeout(15)) as response:
             payload = json.loads(response.read().decode("utf-8"))
         rate = parse_rapira_usdt_rub(payload)
         if rate is not None:

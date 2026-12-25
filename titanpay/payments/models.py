@@ -87,6 +87,7 @@ class PayIn(models.Model):
     deferred = models.BooleanField(default=False)
     deferred_ftd = models.BooleanField(null=True, blank=True)
     order = models.ForeignKey(to=InOrder, on_delete=models.SET_NULL, null=True, related_name="pay_in")
+    merchant_response_ms = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now, editable=True)
 
@@ -696,4 +697,13 @@ class MerchantCallbackRetry(models.Model):
     last_status_code = models.IntegerField(null=True, blank=True)
     done = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PayinCreateLimits(models.Model):
+    """Одна строка лимитов создания pay-in. Правит head support."""
+
+    provider_timeout_ms = models.PositiveIntegerField(default=1500)
+    cascade_budget_ms = models.PositiveIntegerField(default=2000)
+    max_cascade_providers = models.PositiveIntegerField(default=2)
     updated_at = models.DateTimeField(auto_now=True)

@@ -283,6 +283,20 @@ export const useBaseStore = defineStore ({
       }
       return { data: {}, error: response.data }
     },
+    async getPayinLimits () {
+      const response = await instance.get(`/base/balance/payin-limits/`)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
+    async savePayinLimits (body) {
+      const response = await instance.post(`/base/balance/payin-limits/`, body)
+      if (response.status === 200) {
+        return { data: response.data, error: null }
+      }
+      return { data: {}, error: response.data }
+    },
     async getCascade (params) {
       const response = await instance.get(`/base/balance/cascade/`, { params })
       if (response.status === 200) {

@@ -39,6 +39,7 @@ service cron start
 
 echo "=== Starting Gunicorn ==="
 WORKERS="${GUNICORN_WORKERS:-2}"
+THREADS="${GUNICORN_THREADS:-4}"
 TIMEOUT="${GUNICORN_TIMEOUT:-120}"
-echo "gunicorn workers=${WORKERS} timeout=${TIMEOUT}"
-exec gunicorn --bind 0.0.0.0:8080 --workers="${WORKERS}" --timeout "${TIMEOUT}" titanpay.wsgi:application
+echo "gunicorn workers=${WORKERS} threads=${THREADS} timeout=${TIMEOUT}"
+exec gunicorn --bind 0.0.0.0:8080 --workers="${WORKERS}" --worker-class gthread --threads="${THREADS}" --timeout "${TIMEOUT}" titanpay.wsgi:application

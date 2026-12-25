@@ -247,23 +247,26 @@ class PayInInvoiceCreateSerializer(serializers.ModelSerializer):
             )
             return pay_in
 
-        in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'], cross_border_currency=cross_border)
+        from django.db import transaction
 
-        pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
-                                      payment_system=validated_data['payment_system'],
-                                      merchant_order_id=validated_data['merchant_order_id'],
-                                      success_url=validated_data.get('success_url'),
-                                      failed_url=validated_data.get('failed_url'),
-                                      callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
-                                      status=payin_status, client=client, cross_border_currency=cross_border)
-        from payments.payin_trace import trace_routing_result
+        with transaction.atomic():
+            in_order = InOrder.create(amount=validated_data['amount'], solution=solution, client_deposit_count=client_deposit_count, merchant_order_id=validated_data['merchant_order_id'], cross_border_currency=cross_border)
 
-        trace_routing_result(pay_in, in_order)
-        if in_order.status.name == "Cannot process":
-            from payments.psp_payin import decline_payin
+            pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
+                                          payment_system=validated_data['payment_system'],
+                                          merchant_order_id=validated_data['merchant_order_id'],
+                                          success_url=validated_data.get('success_url'),
+                                          failed_url=validated_data.get('failed_url'),
+                                          callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
+                                          status=payin_status, client=client, cross_border_currency=cross_border)
+            from payments.payin_trace import trace_routing_result
 
-            decline_payin(pay_in, send_callback=False)
-            return pay_in
+            trace_routing_result(pay_in, in_order)
+            if in_order.status.name == "Cannot process":
+                from payments.psp_payin import decline_payin
+
+                decline_payin(pay_in, send_callback=False)
+                return pay_in
         from payments.psp_payin import ensure_psp_payin_requisites_or_decline, try_attach_psp_sessions
 
         try_attach_psp_sessions(pay_in)
@@ -582,26 +585,29 @@ class PayInPaymentCreateSerializer(serializers.ModelSerializer):
 
         cross_border = take_cross_border_currency(validated_data, validated_data['payment_system'])
 
-        in_order = InOrder.create(amount=validated_data['amount'], solution=solution,
-                                  client_deposit_count=client_deposit_count,
-                                  merchant_order_id=validated_data['merchant_order_id'],
-                                  cross_border_currency=cross_border)
+        from django.db import transaction
 
-        pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
-                                      payment_system=validated_data['payment_system'],
+        with transaction.atomic():
+            in_order = InOrder.create(amount=validated_data['amount'], solution=solution,
+                                      client_deposit_count=client_deposit_count,
                                       merchant_order_id=validated_data['merchant_order_id'],
-                                      success_url=validated_data.get('success_url'),
-                                      failed_url=validated_data.get('failed_url'),
-                                      callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
-                                      status=payin_status, client=client, cross_border_currency=cross_border)
-        from payments.payin_trace import trace_routing_result
+                                      cross_border_currency=cross_border)
 
-        trace_routing_result(pay_in, in_order)
-        if in_order.status.name == "Cannot process":
-            from payments.psp_payin import decline_payin
+            pay_in = PayIn.objects.create(amount=validated_data['amount'], currency=validated_data['currency'],
+                                          payment_system=validated_data['payment_system'],
+                                          merchant_order_id=validated_data['merchant_order_id'],
+                                          success_url=validated_data.get('success_url'),
+                                          failed_url=validated_data.get('failed_url'),
+                                          callback_url=validated_data['callback_url'], merchant=merchant, order=in_order,
+                                          status=payin_status, client=client, cross_border_currency=cross_border)
+            from payments.payin_trace import trace_routing_result
 
-            decline_payin(pay_in, send_callback=False)
-            return pay_in
+            trace_routing_result(pay_in, in_order)
+            if in_order.status.name == "Cannot process":
+                from payments.psp_payin import decline_payin
+
+                decline_payin(pay_in, send_callback=False)
+                return pay_in
         from payments.psp_payin import ensure_psp_payin_requisites_or_decline, try_attach_psp_sessions
 
         try_attach_psp_sessions(pay_in)

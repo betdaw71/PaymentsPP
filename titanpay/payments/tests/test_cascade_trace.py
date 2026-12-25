@@ -36,7 +36,8 @@ class CascadeResponseFormatTest(SimpleTestCase):
 
     @patch("payments.models.PayInTraceLog.objects")
     def test_lookup_is_one_payin_and_only_responses(self, objects):
-        objects.filter.return_value.order_by.return_value.values.return_value.__getitem__.return_value = [
+        chained = objects.filter.return_value.filter.return_value
+        chained.order_by.return_value.values.return_value.__getitem__.return_value = [
             {
                 "direction": "astrum_out_response",
                 "created_at": None,
@@ -46,10 +47,7 @@ class CascadeResponseFormatTest(SimpleTestCase):
             }
         ]
         entries, truncated = cascade_provider_responses("pay-in-1")
-        objects.filter.assert_called_once_with(
-            pay_in_id="pay-in-1",
-            direction__endswith="_out_response",
-        )
+        objects.filter.assert_called_once_with(pay_in_id="pay-in-1")
         self.assertFalse(truncated)
         self.assertEqual(entries[0]["provider"], "astrum")
         self.assertEqual(entries[0]["body"], {"id": "deal-1"})

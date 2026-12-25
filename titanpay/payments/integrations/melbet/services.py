@@ -149,6 +149,40 @@ def create_melbet_deposit(
     candidate_amounts = melbet_candidate_amounts(requested_amount, solution)
     first_amount = candidate_amounts[0]
 
+    from payments.payin_limits import payin_create_budget
+
+    with payin_create_budget():
+        return _create_melbet_deposit_allocated(
+            config,
+            payload,
+            merchant=merchant,
+            solution=solution,
+            currency=currency,
+            payment_system=payment_system,
+            client=client,
+            order_id=order_id,
+            requested_amount=requested_amount,
+            candidate_amounts=candidate_amounts,
+            first_amount=first_amount,
+            client_ip=client_ip,
+        )
+
+
+def _create_melbet_deposit_allocated(
+    config,
+    payload,
+    *,
+    merchant,
+    solution,
+    currency,
+    payment_system,
+    client,
+    order_id,
+    requested_amount,
+    candidate_amounts,
+    first_amount,
+    client_ip,
+):
     with transaction.atomic():
         try:
             in_order = InOrder.create(

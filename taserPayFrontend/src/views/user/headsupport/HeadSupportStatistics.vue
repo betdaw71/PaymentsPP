@@ -3,6 +3,7 @@ import HeadSupportDashboard from '@/views/user/headsupport/HeadSupportDashboard.
 import HeadSupportCashRegister from '@/views/user/headsupport/HeadSupportCashRegister.vue'
 import HeadSupportCascades from '@/views/user/headsupport/HeadSupportCascades.vue'
 import HeadSupportCurrencyMap from '@/views/user/headsupport/HeadSupportCurrencyMap.vue'
+import HeadSupportPayinLimits from '@/views/user/headsupport/HeadSupportPayinLimits.vue'
 
 const STORAGE_KEY = 'headsupport_statistics_section'
 
@@ -11,6 +12,7 @@ const sections = [
   { key: 'cash', icon: 'tabler-report-money', title: 'Касса' },
   { key: 'cascades', icon: 'tabler-arrows-sort', title: 'Каскады' },
   { key: 'map', icon: 'tabler-world', title: 'Карта' },
+  { key: 'limits', icon: 'tabler-clock', title: 'Лимиты ответа' },
 ]
 
 const saved = localStorage.getItem(STORAGE_KEY)
@@ -57,6 +59,9 @@ watch(section, value => localStorage.setItem(STORAGE_KEY, value))
       </VWindowItem>
       <VWindowItem value="map">
         <HeadSupportCurrencyMap />
+      </VWindowItem>
+      <VWindowItem value="limits">
+        <HeadSupportPayinLimits />
       </VWindowItem>
     </VWindow>
   </div>

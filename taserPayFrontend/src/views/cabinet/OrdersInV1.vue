@@ -1281,6 +1281,12 @@ const exportOrders = async () => {
                     <th scope="col">
                       {{ $t ('date').toUpperCase () }}
                     </th>
+                    <th
+                      v-if="authStore.is_support()"
+                      scope="col"
+                    >
+                      {{ $t ('response_seconds').toUpperCase () }}
+                    </th>
                   </tr>
                 </thead>
 
@@ -1463,6 +1469,9 @@ const exportOrders = async () => {
                           {{ $t ('created_at') }}: {{ (new Date (parseInt (item.creation_date) * 1000)).toUTCString () }}
                         </p>
                       </VTooltip>
+                    </td>
+                    <td v-if="authStore.is_support()">
+                      {{ item.response_seconds == null ? '—' : Number(item.response_seconds).toFixed(2) }}
                     </td>
                   </tr>
                 </tbody>

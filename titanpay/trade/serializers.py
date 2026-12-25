@@ -310,7 +310,24 @@ class InOrderSupportListSerializer(serializers.ModelSerializer):
                         instance.solution.payment_system.expired_time_in + money_sent_status_change.first().created_at).timestamp()
         else:
             representation['expires_at'] = 0
-        return _attach_psp_reference(representation, instance)
+        representation = _attach_psp_reference(representation, instance)
+        representation["response_seconds"] = _support_response_seconds(self, instance)
+        return representation
+
+
+def _support_response_seconds(serializer, instance):
+    """Один запрос на страницу списка, а не отдельный запрос на каждую заявку."""
+    from payments.payin_limits import response_seconds_by_order
+
+    parent = serializer.parent
+    if isinstance(parent, serializers.ListSerializer):
+        mapping = parent.context.get("_response_seconds")
+        if mapping is None:
+            rows = parent.instance if parent.instance is not None else [instance]
+            mapping = response_seconds_by_order([getattr(row, "id", None) for row in rows])
+            parent.context["_response_seconds"] = mapping
+        return mapping.get(instance.id)
+    return response_seconds_by_order([instance.id]).get(instance.id)
 
 
 class InOrderSupportSerializer(serializers.ModelSerializer):

@@ -340,7 +340,7 @@ def format_cascade_response(row: dict) -> dict:
     provider = (
         direction[: -len(CASCADE_RESPONSE_SUFFIX)]
         if is_cascade_provider_response(direction)
-        else direction
+        else ("лимит каскада" if direction == "routing" else direction)
     )
     created = row.get("created_at")
     if hasattr(created, "isoformat"):
@@ -359,10 +359,13 @@ def cascade_provider_responses(pay_in_id) -> tuple[list[dict], bool]:
     """Ответы провайдеров одной заявки. Читается только по кнопке, ничего не пишет."""
     from payments.models import PayInTraceLog
 
+    from django.db.models import Q
+
     rows = list(
-        PayInTraceLog.objects.filter(
-            pay_in_id=pay_in_id,
-            direction__endswith=CASCADE_RESPONSE_SUFFIX,
+        PayInTraceLog.objects.filter(pay_in_id=pay_in_id)
+        .filter(
+            Q(direction__endswith=CASCADE_RESPONSE_SUFFIX)
+            | Q(direction="routing", note__startswith="Отказ: каскад")
         )
         .order_by("created_at")
         .values("created_at", "direction", "status_code", "note", "body")[
@@ -473,6 +476,19 @@ def trace_routing_result(pay_in, in_order, *, note: str = "") -> None:
         )
 
 
+def _store_merchant_response_ms(pay_in, started) -> None:
+    if pay_in is None or started is None:
+        return
+    import time
+
+    elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+    try:
+        pay_in.merchant_response_ms = elapsed_ms
+        pay_in.save(update_fields=["merchant_response_ms"])
+    except Exception:
+        pass
+
+
 def wrap_merchant_payin_create(viewset, request, *args, **kwargs):
     """Обёртка для create() в PayIn viewsets: логирует request/response мерчанта."""
     from django.db import transaction
@@ -493,9 +509,16 @@ def wrap_merchant_payin_create(viewset, request, *args, **kwargs):
         note="merchant create pay-in",
     )
     serializer = viewset.get_serializer(data=request.data)
+    from payments.payin_limits import payin_create_budget
+
+    started = None
     try:
         serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
+        import time
+
+        started = time.monotonic()
+        # Вызов провайдера идёт после короткой транзакции создания, не внутри неё.
+        with payin_create_budget():
             viewset.perform_create(serializer)
     except DRFValidationError as exc:
         trace_log(
@@ -523,6 +546,7 @@ def wrap_merchant_payin_create(viewset, request, *args, **kwargs):
             status_code=400,
             note="declined",
         )
+        _store_merchant_response_ms(pay_in, started)
         raise DRFValidationError(decline_payload)
 
     trace_log(
@@ -534,6 +558,7 @@ def wrap_merchant_payin_create(viewset, request, *args, **kwargs):
         status_code=201,
         note="create ok",
     )
+    _store_merchant_response_ms(pay_in, started)
     signature = merchant.api_keys.get(active=True).sign_data(serializer.data)
     headers = {"Signature": signature, "Content-Type": "application/json"}
     return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)

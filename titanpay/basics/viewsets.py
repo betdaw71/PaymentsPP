@@ -422,6 +422,17 @@ class BalanceViewset(viewsets.ModelViewSet):
         )
         return Response(status=status.HTTP_200_OK, data=data)
 
+    @action(detail=False, methods=['GET', 'POST'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="payin-limits")
+    def payin_limits(self, request):
+        from payments.payin_limits import limits_payload, save_limits
+
+        member = getattr(request.user, "supportmember", None)
+        if not request.user.is_superuser and (member is None or not member.is_head):
+            return Response(status=status.HTTP_403_FORBIDDEN, data={"error": "Head support only"})
+        if request.method == "GET":
+            return Response(status=status.HTTP_200_OK, data=limits_payload())
+        return Response(status=status.HTTP_200_OK, data=save_limits(request.data if isinstance(request.data, dict) else {}))
+
     @action(detail=False, methods=['GET'], permission_classes=[HeadSupportPermission | DebugPermission], url_path="cascade")
     def cascade(self, request):
         from payments.cascade_board import board

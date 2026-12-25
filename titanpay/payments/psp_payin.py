@@ -1540,7 +1540,12 @@ def try_psp_provider_fallback(pay_in: Any, *, failed_provider: str) -> bool:
         note="psp fallback candidates",
     )
 
+    from payments.payin_limits import begin_provider_call, trace_budget_stop
+
     for provider_name, attach, detail in candidates:
+        if not begin_provider_call():
+            trace_budget_stop(pay_in)
+            break
         _swap_inorder_payment_details(pay_in, detail, pay_in.amount)
         started = time.monotonic()
         result = _attach_until_bank_allowed(pay_in, attach, provider_name or "")
@@ -1750,6 +1755,13 @@ def try_attach_psp_sessions(pay_in: Any) -> None:
             return
         should_log = True
         trader = order.payment_details.group.trader
+
+        from payments.payin_limits import begin_provider_call, trace_budget_stop
+
+        if not begin_provider_call():
+            trace_budget_stop(pay_in)
+            mark_inorder_cannot_process_from_psp_api(pay_in, provider="cascade_limit")
+            return
 
         if not payin_routed_group_matches_ps(pay_in):
             logger.error(

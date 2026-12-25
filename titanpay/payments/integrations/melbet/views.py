@@ -70,6 +70,9 @@ class MelbetDepositView(MelbetAPIView):
         payload = self._parse_json_body()
         config = self.melbet_config
         order_id = str(payload.get("order_id") or "")
+        import time
+
+        started = time.monotonic()
         trace_log(
             merchant=config.merchant,
             merchant_order_id=order_id,
@@ -102,6 +105,10 @@ class MelbetDepositView(MelbetAPIView):
                 status_code=exc.code,
                 note="melbet deposit error",
             )
+            if pay_in is not None:
+                from payments.payin_trace import _store_merchant_response_ms
+
+                _store_merchant_response_ms(pay_in, started)
             return _error_response(str(exc), exc.code)
         trace_log(
             pay_in=pay_in,
@@ -112,6 +119,9 @@ class MelbetDepositView(MelbetAPIView):
             status_code=200,
             note="melbet deposit ok",
         )
+        from payments.payin_trace import _store_merchant_response_ms
+
+        _store_merchant_response_ms(pay_in, started)
         return Response(deposit_response(pay_in), status=status.HTTP_200_OK)
 
 

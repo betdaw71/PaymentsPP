@@ -15,3 +15,6 @@ class PaymentsConfig(AppConfig):
         from payments.models import PayOut
 
         post_save.connect(on_payout_saved, sender=PayOut, dispatch_uid="admin_alert_payout")
+        from payments.payin_limits import install_http_timeout_cap
+
+        install_http_timeout_cap()

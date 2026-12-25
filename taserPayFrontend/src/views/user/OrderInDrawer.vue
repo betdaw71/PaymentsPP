@@ -77,6 +77,7 @@ const traceOpen = ref (false)
 const traceLoading = ref (false)
 const traceEntries = ref ([])
 const traceTruncated = ref (false)
+const traceLimitNote = ref ('')
 
 const tradeStore = useTradeStore ()
 const authStore = useAuthStore ()
@@ -146,12 +147,17 @@ const openPayinTrace = () => {
   traceLoading.value = true
   traceEntries.value = []
   traceTruncated.value = false
+  traceLimitNote.value = ''
   tradeStore.getPayinTrace (order_data.value.id).then (
     response => {
       if (response.error)
         throw response.error
       traceEntries.value = response.data?.entries || []
       traceTruncated.value = !!response.data?.truncated
+      const limitEntry = traceEntries.value.find (entry => String (entry.note || '').startsWith ('Отказ: каскад'))
+      traceLimitNote.value = limitEntry
+        ? `${limitEntry.note}. Прошло ${((limitEntry.body?.elapsed_ms || 0) / 1000).toFixed(2)} сек, лимит ${((limitEntry.body?.cascade_budget_ms || 0) / 1000).toFixed(2)} сек, провайдеров ${limitEntry.body?.providers_tried ?? 0} из ${limitEntry.body?.max_cascade_providers ?? 0}.`
+        : ''
       traceLoading.value = false
     },
   ).catch (
@@ -1205,13 +1211,19 @@ const callback = () => {
         >
           {{ $t ('loading') }}
         </div>
-        <div
-          v-else-if="!traceEntries.length"
-          class="text-caption text-medium-emphasis"
-        >
-          {{ $t ('payin_trace.empty') }}
-        </div>
         <template v-else>
+          <div
+            v-if="traceLimitNote"
+            class="text-body-2 mb-4"
+          >
+            {{ traceLimitNote }}
+          </div>
+          <div
+            v-if="!traceEntries.length"
+            class="text-caption text-medium-emphasis"
+          >
+            {{ $t ('payin_trace.empty') }}
+          </div>
           <div
             v-for="(entry, index) in traceEntries"
             :key="index"
