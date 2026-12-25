@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -146,8 +147,9 @@ class ClickPsbPaymentPageRoutingTests(TestCase):
         return response.content.decode("utf-8")
 
     def _assert_psb_form(self, body):
-        self.assertIn("/assets/index-DeMuMjTB.js", body)
+        self.assertIn("/assets/index-DeMuMjTB.js?v=psb-same-page", body)
         self.assertNotIn("checkout = data.click_checkout;", body)
+        self.assertNotIn("MELBET", body)
 
     def test_1xbet_psb_opens_vasl_form(self):
         pay_in = self._payin(self._merchant("1xbet"), self.psb, "1xbet-psb")
@@ -171,6 +173,109 @@ class ClickPsbPaymentPageRoutingTests(TestCase):
         merchant.save(update_fields=["payment_page_design"])
         pay_in = self._payin(merchant, self.psb, "smart-psb-design")
         self._assert_psb_form(self._page(pay_in))
+
+    def test_1xbet_and_melbet_smart_psb_pages_match(self):
+        smart = self._payin(self._merchant("melbet_smart"), self.psb, "smart-same")
+        xbet = self._payin(self._merchant("1xbet"), self.psb, "1xbet-same")
+        self.assertEqual(self._page(smart), self._page(xbet))
+
+    def test_1xbet_psb_form_returns_vasl_deeplink(self):
+        from basics.models import (
+            Language,
+            PaymentDetails,
+            PaymentDetailsGroup,
+            Trader,
+            TraderTeam,
+            TrafficType,
+        )
+        from merchant.models import MerchantSolution
+        from payments.psb_payform import psb_payform_api
+        from trade.models import InOrder, InOrderStatus
+
+        merchant = self._merchant("1xbet")
+        traffic = TrafficType.objects.create(name="Standard")
+        language = Language.objects.create(name="Russian")
+        team = TraderTeam.objects.create(name="1xbet-psb-team")
+        trader = Trader.objects.create(
+            user=User.objects.create_user(username="1xbet_psb_trader", password="x"),
+            team=team,
+            language=language,
+            currency=self.rub,
+            balance_usdt=self.Balance.objects.create(type=0, amount=Decimal("100000")),
+            frozen_balance_usdt=self.Balance.objects.create(type=1, amount=Decimal("0")),
+        )
+        group = PaymentDetailsGroup.objects.create(
+            trader=trader,
+            currency=self.rub,
+            payment_system=self.psb,
+            status=1,
+            in_active=True,
+            work_type="by_card",
+            owner="KARIMOV BILOLIDDIN",
+            bank_name="Vasl Bank",
+            limit_per_period=Decimal("1000000"),
+        )
+        detail = PaymentDetails.objects.create(
+            group=group,
+            status=1,
+            phone="+992901234567",
+            bank_name="Vasl Bank",
+            deposit_number="10000000000000000901",
+        )
+        solution = MerchantSolution.objects.create(
+            merchant=merchant,
+            payment_system=self.psb,
+            traffic=traffic,
+            status=1,
+            ftd=False,
+            mdr_in=Decimal("9"),
+            mdr_out=Decimal("9"),
+            min_limit_in=Decimal("100"),
+            max_limit_in=Decimal("125000"),
+        )
+        order_status = InOrderStatus.objects.create(name="New")
+        order = InOrder.objects.create(
+            status=order_status,
+            amount=Decimal("1500"),
+            solution=solution,
+            payment_details=detail,
+            arbitrage_comment="",
+            merchant_order_id="1xbet-psb-form",
+            pic="",
+        )
+        pay_in = self._payin(merchant, self.psb, "1xbet-psb-form")
+        pay_in.order = order
+        pay_in.amount = Decimal("1500")
+        pay_in.save(update_fields=["order", "amount"])
+
+        show = psb_payform_api(
+            self.factory.post(
+                f"/api/v2/external/payments/payins/forms/{pay_in.id}",
+                data=b'{"action":"show"}',
+                content_type="application/json",
+            ),
+            pay_in.id,
+        )
+        shown = json.loads(show.content.decode("utf-8"))["response"]
+        self.assertEqual(shown["status"], 0)
+        self.assertEqual(shown["requisite"]["requisite"], "+992901234567")
+        self.assertEqual(shown["requisite"]["bank"], "vasl")
+        self.assertEqual(shown["actions"], ["requisites", "1click"])
+
+        click = psb_payform_api(
+            self.factory.post(
+                f"/api/v2/external/payments/payins/forms/{pay_in.id}",
+                data=b'{"action":"1click","click_step":1}',
+                content_type="application/json",
+                HTTP_HOST="api.avapay.net",
+            ),
+            pay_in.id,
+        )
+        clicked = json.loads(click.content.decode("utf-8"))["response"]
+        self.assertIn("RecipientPhoneNumber=992901234567", clicked["android_url"])
+        self.assertEqual(clicked["ios_url"], "bank100000000010://")
+        self.assertEqual(clicked["redirect"], f"/paymentRequest/{pay_in.id}/psb-app/")
+        self.assertNotIn("api.avapay.net", click.content.decode("utf-8"))
 
     def test_1xbet_nspk_does_not_open_psb_form(self):
         from django.http import Http404

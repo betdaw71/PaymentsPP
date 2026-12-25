@@ -17,6 +17,25 @@ class XbetNspkMethodTests(SimpleTestCase):
         entry = resolve_method_entry(config, currency="RUB", method="nspkmt")
         self.assertEqual(entry["payment_system"], "NSPKQR")
 
+    def test_psb_transgran_maps_to_psb(self):
+        self.assertEqual(normalize_merchant_method("psb"), "psb")
+        self.assertEqual(normalize_merchant_method("PSB"), "psb")
+        self.assertEqual(normalize_merchant_method("psb_transgran"), "psb")
+        self.assertEqual(normalize_merchant_method("ПСБ трансгран"), "psb")
+        config = SimpleNamespace(
+            method_map={
+                "nspkmt": {"payment_system": "NSPKQR", "currency": "RUB"},
+                "psb": {"payment_system": "PSB", "currency": "RUB"},
+                "default_rub": {"payment_system": "NSPKQR", "currency": "RUB"},
+            },
+        )
+        entry = resolve_method_entry(config, currency="RUB", method="psb_transgran")
+        self.assertEqual(entry["payment_system"], "PSB")
+        nspk = resolve_method_entry(config, currency="RUB", method="nspkmt")
+        self.assertEqual(nspk["payment_system"], "NSPKQR")
+        default = resolve_method_entry(config, currency="RUB", method=None)
+        self.assertEqual(default["payment_system"], "NSPKQR")
+
     def test_existing_latin_methods_stay_put(self):
         self.assertEqual(normalize_merchant_method("card2card_kzt"), "card2card_kzt")
 
