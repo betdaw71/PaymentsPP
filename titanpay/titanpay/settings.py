@@ -927,6 +927,8 @@ FYNZAH_SECRET = os.getenv('FYNZAH_SECRET', '')
 FYNZAH_MERCHANT_ID = os.getenv('FYNZAH_MERCHANT_ID', '')
 FYNZAH_TRADER_USERNAME = os.getenv('FYNZAH_TRADER_USERNAME', 'fynzah')
 FYNZAH_NSPK_METHOD = os.getenv('FYNZAH_NSPK_METHOD', 'nspk')
+# C2CKZT transgran card. The Fynzah cabinet lists m2c_c2c_kz for KZT.
+FYNZAH_C2CKZT_METHOD = os.getenv('FYNZAH_C2CKZT_METHOD', 'm2c_c2c_kz')
 # Triada supplies NSPK QR (paymentOption SBP_QR) for the 1xbet method nspkmt.
 TRIADA_API_BASE = os.getenv('TRIADA_API_BASE', 'https://api.triada.cloud').rstrip('/')
 TRIADA_API_KEY = os.getenv('TRIADA_API_KEY', '')

@@ -1,8 +1,9 @@
-"""Fynzah (Paayzen) pay-in for NSPK QR. POST https://paayzen.com/api/v2/payments.
+"""Fynzah (Paayzen) pay-in. POST https://paayzen.com/api/v2/payments.
 
 Auth matches the shop contract: Authorization Bearer plus Signature, the
-HMAC-SHA256 hex of the exact compact JSON body. The payable link (NSPK or the
-shop page) is what 1xbet receives. Credentials stay in env and are never logged.
+HMAC-SHA256 hex of the exact compact JSON body. NSPK returns a payable link.
+C2CKZT asks the shop for method m2c_c2c_kz and returns the Kazakhstan card.
+Credentials stay in env and are never logged.
 """
 from __future__ import annotations
 
@@ -50,6 +51,42 @@ def fynzah_method_code() -> str:
     """Shop method for «НСПК QR». Override with FYNZAH_NSPK_METHOD (nspk, nspk_m, nspk_std)."""
     code = (getattr(settings, "FYNZAH_NSPK_METHOD", None) or "nspk").strip()
     return code or "nspk"
+
+
+def fynzah_c2ckzt_method_code() -> str:
+    """Shop method for C2CKZT. The live cabinet lists m2c_c2c_kz for KZT."""
+    code = (getattr(settings, "FYNZAH_C2CKZT_METHOD", None) or "m2c_c2c_kz").strip()
+    return code or "m2c_c2c_kz"
+
+
+def _payin_ps_name(pay_in) -> str:
+    payment_system = getattr(pay_in, "payment_system", None)
+    return (getattr(payment_system, "name", None) or "").strip().upper()
+
+
+def _payin_currency(pay_in) -> str:
+    currency = getattr(pay_in, "currency", None)
+    symbol = (getattr(currency, "symbol", None) or "").strip().upper()
+    if symbol:
+        return symbol
+    payment_system = getattr(pay_in, "payment_system", None)
+    ps_currency = getattr(payment_system, "currency", None) if payment_system is not None else None
+    return (getattr(ps_currency, "symbol", None) or "").strip().upper()
+
+
+def fynzah_is_c2ckzt(pay_in) -> bool:
+    expected = (getattr(settings, "C2CKZT_NAME", None) or "C2CKZT").strip().upper() or "C2CKZT"
+    return _payin_ps_name(pay_in) == expected and _payin_currency(pay_in) in {"", "KZT"}
+
+
+def fynzah_route_for_payin(pay_in) -> tuple[str, str] | None:
+    """Return (method, currency) for a pay-in Fynzah can open, else None."""
+    if fynzah_is_c2ckzt(pay_in):
+        return fynzah_c2ckzt_method_code(), "KZT"
+    name = _payin_ps_name(pay_in)
+    if name in {"", "NSPKQR"} and _payin_currency(pay_in) in {"", "RUB"}:
+        return fynzah_method_code(), "RUB"
+    return None
 
 
 def is_fynzah_trader(trader) -> bool:
@@ -114,26 +151,61 @@ def fynzah_payment_link(payload: dict) -> str:
     return found[0] if found else ""
 
 
+def _card_digits(value: Any) -> str:
+    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+    if 16 <= len(digits) <= 19:
+        return digits[:19]
+    return ""
+
+
+def _phone_value(value: Any) -> str:
+    text = str(value or "").strip()
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if text.startswith("+") and len(digits) >= 10:
+        return "+" + digits
+    if 10 <= len(digits) <= 15:
+        return "+" + digits
+    return ""
+
+
 def fynzah_map_requisite(payload: dict) -> dict:
-    link = fynzah_payment_link(payload)
-    if not link:
+    """NSPK link, or the C2CKZT card and phone from the same create response."""
+    if not isinstance(payload, dict):
         return {}
     result = _result_of(payload)
-    out: dict[str, str] = {"payment_form_url": link, "qr_payload": link}
+    out: dict[str, str] = {}
+    link = fynzah_payment_link(payload)
+    if link:
+        out["payment_form_url"] = link
+        out["qr_payload"] = link
+    card = _card_digits(result.get("card") or result.get("cardNumber") or result.get("card_number"))
+    address = str(result.get("address") or "").strip()
+    if not card and not _http_link(address):
+        card = _card_digits(address)
+    phone = _phone_value(result.get("phone") or "")
+    if not phone and not _http_link(address) and not _card_digits(address):
+        phone = _phone_value(address)
+    if card:
+        out["card_number"] = card
+    if phone:
+        out["phone"] = phone
     owner = str(result.get("recipient") or result.get("holder") or "").strip()
     bank = str(result.get("bankName") or result.get("bank") or "").strip()
     if owner:
         out["owner"] = owner
     if bank and not _http_link(bank):
         out["bank"] = bank
-    try:
-        from basics.qr_payload import _make_qr_data_uri
+    if link:
+        try:
+            from basics.qr_payload import _make_qr_data_uri
 
-        image = _make_qr_data_uri(link)
-        if image:
-            out["qr_image_url"] = image
-    except Exception:
-        logger.exception("fynzah qr image")
+            image = _make_qr_data_uri(link)
+            if image:
+                out["qr_image_url"] = image
+        except Exception:
+            logger.exception("fynzah qr image")
+    if not (out.get("payment_form_url") or out.get("card_number") or out.get("phone")):
+        return {}
     return out
 
 
@@ -141,7 +213,16 @@ def fynzah_requisite_for_payin(pay_in) -> dict | None:
     session = getattr(pay_in, "fynzah_session", None)
     if session is None:
         return None
-    return fynzah_map_requisite(session.create_response or {})
+    mapped = fynzah_map_requisite(session.create_response or {})
+    if not mapped:
+        return None
+    # Melbet prefers payment_form_url over the card. C2CKZT must hand over the card.
+    if fynzah_is_c2ckzt(pay_in) and (mapped.get("card_number") or mapped.get("phone")):
+        mapped = dict(mapped)
+        mapped.pop("payment_form_url", None)
+        mapped.pop("qr_payload", None)
+        mapped.pop("qr_image_url", None)
+    return mapped
 
 
 def enrich_payin_payment_details(representation: dict, pay_in) -> dict:
@@ -214,17 +295,22 @@ def fynzah_create_payment(pay_in, *, client_ip: str | None = None) -> dict | Non
     if not token or not secret or not merchant_id:
         logger.warning("fynzah: FYNZAH_API_TOKEN, FYNZAH_SECRET or FYNZAH_MERCHANT_ID is empty")
         return None
+    route = fynzah_route_for_payin(pay_in)
+    if route is None:
+        logger.warning("fynzah: payment system is not NSPKQR or C2CKZT pay_in=%s", getattr(pay_in, "id", ""))
+        return None
+    method, currency = route
     amount = pay_in.amount
-    if isinstance(amount, Decimal):
-        amount_value = float(amount)
+    if isinstance(amount, Decimal) and amount == amount.to_integral():
+        amount_value: int | float = int(amount)
     else:
         amount_value = float(amount or 0)
     body = {
         "orderId": str(pay_in.id),
         "merchantId": merchant_id,
         "amount": amount_value,
-        "method": fynzah_method_code(),
-        "currency": "RUB",
+        "method": method,
+        "currency": currency,
         "callbackUri": fynzah_callback_url(),
         "payer": _payer(pay_in, client_ip),
     }
@@ -254,7 +340,16 @@ def fynzah_create_payment(pay_in, *, client_ip: str | None = None) -> dict | Non
             str(payload.get("error") or payload.get("message") or "")[:180],
         )
         return None
-    if not fynzah_payment_link(payload):
+    mapped = fynzah_map_requisite(payload)
+    if fynzah_is_c2ckzt(pay_in):
+        if not (mapped.get("card_number") or mapped.get("phone")):
+            logger.warning(
+                "fynzah create without KZT card pay_in=%s state=%s",
+                pay_in.id,
+                _result_of(payload).get("state"),
+            )
+            return None
+    elif not mapped.get("payment_form_url"):
         logger.warning("fynzah create without payment link pay_in=%s state=%s", pay_in.id, _result_of(payload).get("state"))
         return None
     return payload
@@ -272,20 +367,23 @@ def try_attach_fynzah_session(pay_in, *, client_ip: str | None = None) -> bool:
         return False
     if not payin_routed_group_matches_ps(pay_in):
         return False
+    if fynzah_route_for_payin(pay_in) is None:
+        return False
     existing = getattr(pay_in, "fynzah_session", None)
-    if existing is not None and fynzah_payment_link(existing.create_response or {}):
+    if existing is not None and fynzah_map_requisite(existing.create_response or {}):
         return True
     payload = fynzah_create_payment(pay_in, client_ip=client_ip)
     if not payload:
         return False
     result = _result_of(payload)
     provider_id = str(result.get("id") or "")[:128]
+    method = (fynzah_route_for_payin(pay_in) or (fynzah_method_code(), "RUB"))[0]
     FynzahPayInSession.objects.update_or_create(
         pay_in=pay_in,
         defaults={
             "external_id": str(pay_in.id)[:128],
             "provider_payment_id": provider_id,
-            "method_code": fynzah_method_code()[:32],
+            "method_code": method[:32],
             "create_response": payload,
             "last_notified_state": str(result.get("state") or "")[:64],
         },

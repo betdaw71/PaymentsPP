@@ -275,7 +275,7 @@ class TriadaPayInSession(models.Model):
 
 
 class FynzahPayInSession(models.Model):
-    """Связка PayIn ↔ платёж Fynzah (Paayzen POST /api/v2/payments, метод nspk)."""
+    """Связка PayIn ↔ платёж Fynzah (Paayzen POST /api/v2/payments, nspk или C2CKZT)."""
 
     id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     pay_in = models.OneToOneField(to="PayIn", on_delete=models.CASCADE, related_name="fynzah_session")

@@ -204,3 +204,152 @@ class FynzahCreateBodyTests(SimpleTestCase):
         self.assertEqual(captured["headers"]["Signature"], expected)
         self.assertEqual(captured["headers"]["Authorization"], "Bearer token")
         self.assertNotIn(b"shop-secret", captured["data"])
+        self.assertEqual(body["currency"], "RUB")
+
+    @override_settings(
+        FYNZAH_API_TOKEN="token",
+        FYNZAH_SECRET="shop-secret",
+        FYNZAH_MERCHANT_ID="M_FYN",
+        FYNZAH_C2CKZT_METHOD="m2c_c2c_kz",
+        FYNZAH_API_BASE="https://paayzen.com",
+        PUBLIC_API_URL="https://api.avapay.net",
+        C2CKZT_NAME="C2CKZT",
+    )
+    def test_c2ckzt_asks_for_the_kzt_card(self):
+        from payments.fynzah_client import fynzah_create_payment, fynzah_requisite_for_payin
+
+        captured = {}
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "status": True,
+                    "result": {
+                        "id": "kz1",
+                        "state": "pending",
+                        "address": "+77015550101",
+                        "card": "4400430012345678",
+                        "bankName": "Kaspi Bank",
+                        "recipient": "AIGERIM",
+                    },
+                    "url": PAGE,
+                }
+
+        def fake_post(url, data, headers, timeout):
+            captured["data"] = data
+            return Response()
+
+        pay_in = SimpleNamespace(
+            id="44444444-4444-4444-4444-444444444444",
+            amount=Decimal("15000"),
+            currency=SimpleNamespace(symbol="KZT"),
+            payment_system=SimpleNamespace(name="C2CKZT", currency=SimpleNamespace(symbol="KZT")),
+            client=SimpleNamespace(client_id="player-kzt", phone="", email=""),
+            order=None,
+            fynzah_session=None,
+        )
+        with patch("payments.fynzah_client.requests.post", side_effect=fake_post):
+            payload = fynzah_create_payment(pay_in)
+        body = json.loads(captured["data"])
+        self.assertEqual(body["method"], "m2c_c2c_kz")
+        self.assertEqual(body["currency"], "KZT")
+        self.assertEqual(body["amount"], 15000)
+        pay_in.fynzah_session = SimpleNamespace(create_response=payload)
+        req = fynzah_requisite_for_payin(pay_in)
+        self.assertEqual(req["card_number"], "4400430012345678")
+        self.assertEqual(req["phone"], "+77015550101")
+        self.assertEqual(req["bank"], "Kaspi Bank")
+        self.assertNotIn("payment_form_url", req)
+
+    @override_settings(
+        FYNZAH_API_TOKEN="token",
+        FYNZAH_SECRET="shop-secret",
+        FYNZAH_MERCHANT_ID="M_FYN",
+        C2CKZT_NAME="C2CKZT",
+    )
+    def test_c2ckzt_without_a_card_is_rejected(self):
+        from payments.fynzah_client import fynzah_create_payment
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {"status": True, "result": {"id": "kz2", "state": "created", "address": None, "card": None}, "url": PAGE}
+
+        pay_in = SimpleNamespace(
+            id="55555555-5555-5555-5555-555555555555",
+            amount=Decimal("15000"),
+            currency=SimpleNamespace(symbol="KZT"),
+            payment_system=SimpleNamespace(name="C2CKZT", currency=SimpleNamespace(symbol="KZT")),
+            client=SimpleNamespace(client_id="player-kzt", phone="", email=""),
+            order=None,
+        )
+        with patch("payments.fynzah_client.requests.post", return_value=Response()):
+            self.assertIsNone(fynzah_create_payment(pay_in))
+
+
+class FynzahC2ckztCascadePoolTests(TestCase):
+    def test_c2ckzt_group_appears_in_the_pool_without_taking_a_slot(self):
+        from basics.models import Balance, Currency, PaymentDetailsGroup, PaymentSystem, Trader
+        from payments.cascade_board import board
+        from payments.models import RoutingCascade, RoutingCascadeSlot
+
+        kzt = Currency.objects.create(name="Tenge", symbol="KZT")
+        ps = PaymentSystem.objects.create(
+            name="C2CKZT",
+            currency=kzt,
+            required_fields={},
+            usdt_exchange_rate=Decimal("525"),
+            in_on=True,
+        )
+        gipay_user = User.objects.create_user("gipay1", "x")
+        gipay = Trader.objects.create(
+            user=gipay_user,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("50000")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+            currency=kzt,
+            blocked=False,
+        )
+        PaymentDetailsGroup.objects.create(
+            owner="gipay1",
+            trader=gipay,
+            currency=kzt,
+            payment_system=ps,
+            status=1,
+            in_active=True,
+            work_type="by_card",
+            amount=Decimal("9999999"),
+            limit_per_period=Decimal("50000000"),
+        )
+        cascade = RoutingCascade.objects.create(payment_system=ps, merchant=None)
+        RoutingCascadeSlot.objects.create(cascade=cascade, trader=gipay, position=1)
+
+        fynzah_user = User.objects.create_user("fynzah", "x")
+        fynzah = Trader.objects.create(
+            user=fynzah_user,
+            balance_usdt=Balance.objects.create(type=0, amount=Decimal("50000")),
+            frozen_balance_usdt=Balance.objects.create(type=1, amount=Decimal("0")),
+            currency=kzt,
+            blocked=False,
+        )
+        PaymentDetailsGroup.objects.create(
+            owner="Fynzah C2CKZT",
+            trader=fynzah,
+            currency=kzt,
+            payment_system=ps,
+            status=1,
+            in_active=True,
+            work_type="by_card",
+            amount=Decimal("9999999"),
+            limit_per_period=Decimal("50000000"),
+        )
+
+        payload = board(ps_id=str(ps.id), currency="KZT")
+        self.assertEqual([row["username"] for row in payload["slots"]], ["gipay1"])
+        self.assertIn("fynzah", [row["username"] for row in payload["pool"]])
+        self.assertEqual(
+            list(cascade.slots.order_by("position").values_list("trader__user__username", flat=True)),
+            ["gipay1"],
+        )
