@@ -142,8 +142,10 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
     data["page_mode"] = mode
     data["melbet_method"] = _melbet_method(pay_in)
     from payments.pipay_checkout import checkout_for_payin
+    from payments.psb_click_checkout import checkout_for_payin as psb_click_checkout_for_payin
 
     data["pipay_checkout"] = checkout_for_payin(pay_in)
+    data["click_checkout"] = psb_click_checkout_for_payin(pay_in, pd)
     data["show_fx_note"] = mode == "h2h"
     data["show_lang_kk"] = mode == "h2h"
     if not data.get("expires_at") and pay_in.created_at and getattr(pay_in, "payment_system", None):
@@ -225,5 +227,14 @@ def enrich_for_payment_page(data: dict, pay_in: PayIn, *, locale: str | None = N
             data["qr_image_url"] = action["qr_image"]
             data["qr_payload"] = action["qr_payload"]
             data["show_qr"] = True
+
+    from payments.click_checkout import click_psb_checkout_for_payin, uses_melbet_smart_click_psb
+
+    if uses_melbet_smart_click_psb(pay_in):
+        data["click_checkout"] = click_psb_checkout_for_payin(
+            pay_in,
+            data.get("payment_details") or {},
+            data.get("transfer_amount") or pay_in.amount,
+        )
 
     return data
