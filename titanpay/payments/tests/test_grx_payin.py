@@ -14,6 +14,7 @@ from payments.grx_client import (
     parse_rapira_red_top,
     parse_rapira_usdt_rub,
     fetch_rapira_usdt_rub,
+    reset_usdt_rub_rate_cache,
     totp_code,
 )
 
@@ -116,9 +117,28 @@ class GrxMappingTests(SimpleTestCase):
         import urllib.request
         from unittest.mock import patch as _patch
 
+        reset_usdt_rub_rate_cache()
         with _patch.object(urllib.request, "urlopen", side_effect=OSError("rapira down")):
             rate = fetch_rapira_usdt_rub()
         self.assertEqual(rate, Decimal("87.30"))
+        reset_usdt_rub_rate_cache()
+
+    @patch("payments.grx_client.fetch_rapira_order_book", return_value=None)
+    @patch("payments.grx_client.rapira_rates_url", return_value="https://rapira.test/rates")
+    @patch("payments.grx_client.fetch_abcex_usdt_rub", return_value=Decimal("87.30"))
+    def test_rapira_outage_is_fetched_once(self, abcex, _url, book):
+        import urllib.request
+        from unittest.mock import patch as _patch
+
+        reset_usdt_rub_rate_cache()
+        with _patch.object(urllib.request, "urlopen", side_effect=OSError("rapira down")):
+            first = fetch_rapira_usdt_rub()
+            second = fetch_rapira_usdt_rub()
+        self.assertEqual(first, Decimal("87.30"))
+        self.assertEqual(second, Decimal("87.30"))
+        self.assertEqual(book.call_count, 1)
+        self.assertEqual(abcex.call_count, 1)
+        reset_usdt_rub_rate_cache()
 
     def test_totp_stable(self):
         code = totp_code("JBSWY3DPEHPK3PXP", now=1_700_000_000)
