@@ -103,6 +103,14 @@ class SberRouting:
             merchant=merchant,
             payment_system=payment_system,
         )
+        from payments.cascade_board import put_c2ckzt_fynzah_first
+
+        chosen_group = put_c2ckzt_fynzah_first(
+            chosen_group,
+            chosen_group,
+            payment_system,
+            merchant=merchant,
+        )
 
         preferred = melbet_kzt_test_trader_username(merchant)
         if preferred:
@@ -342,10 +350,15 @@ class SberRouting:
             merged_ids = list(dict.fromkeys([*base_ids, *extra_ids]))
             possible_options = PaymentDetailsGroup.objects.filter(id__in=merged_ids)
         else:
-            from payments.cascade_board import c2ckzt_astrum_provider_groups
+            from payments.cascade_board import (
+                c2ckzt_astrum_provider_groups,
+                c2ckzt_fynzah_provider_groups,
+            )
 
             extra_ids = list(
                 c2ckzt_astrum_provider_groups(payment_system).values_list("id", flat=True)
+            ) + list(
+                c2ckzt_fynzah_provider_groups(payment_system).values_list("id", flat=True)
             )
             if extra_ids:
                 base_ids = list(possible_options.values_list("id", flat=True))

@@ -196,6 +196,85 @@ def c2ckzt_astrum_provider_groups(payment_system):
     return qs
 
 
+def _fynzah_username() -> str:
+    from payments.fynzah_client import fynzah_trader_username
+
+    return (fynzah_trader_username() or "fynzah").strip().lower() or "fynzah"
+
+
+def c2ckzt_fynzah_provider_groups(payment_system):
+    """Active Fynzah groups on this C2CKZT payment system."""
+    from basics.models import PaymentDetailsGroup
+
+    if not _is_c2ckzt_payment_system(payment_system):
+        return PaymentDetailsGroup.objects.none()
+    qs = PaymentDetailsGroup.objects.filter(
+        trader__user__username__iexact=_fynzah_username(),
+        status=1,
+        in_active=True,
+        work_type="by_card",
+        trader__blocked=False,
+    )
+    ps_id = getattr(payment_system, "id", None) or getattr(payment_system, "pk", None)
+    if ps_id:
+        qs = qs.filter(payment_system_id=ps_id)
+    return qs
+
+
+def include_c2ckzt_fynzah_groups(groups, payment_system):
+    """Make sure the C2CKZT candidate list still contains Fynzah."""
+    groups = list(groups)
+    if not _is_c2ckzt_payment_system(payment_system):
+        return groups
+    have = {
+        getattr(group, "id", None) or getattr(group, "pk", None)
+        for group in groups
+    }
+    extra = c2ckzt_fynzah_provider_groups(payment_system).select_related(
+        "trader",
+        "trader__user",
+        "trader__team",
+        "trader__balance_usdt",
+        "payment_system",
+    )
+    for group in extra:
+        gid = getattr(group, "id", None) or getattr(group, "pk", None)
+        if gid in have:
+            continue
+        groups.append(group)
+        have.add(gid)
+    return groups
+
+
+def put_c2ckzt_fynzah_first(ordered, groups, payment_system, merchant=None):
+    """C2CKZT asks Fynzah before the rest of the cascade.
+
+    pipaym stays on astrum_kzt only. A saved cascade that omitted Fynzah
+    still polls him first when his group is a candidate.
+    """
+    ordered = list(ordered)
+    if not _is_c2ckzt_payment_system(payment_system):
+        return ordered
+    if merchant is not None:
+        from payments.psp_payin import pipaym_c2ckzt_asterisk_only
+
+        if pipaym_c2ckzt_asterisk_only(merchant, payment_system):
+            return ordered
+    want = _fynzah_username()
+    front = [group for group in ordered if _group_username(group) == want]
+    seen = {id(group) for group in front}
+    if not front:
+        for group in groups:
+            if id(group) in seen or _group_username(group) != want:
+                continue
+            front.append(group)
+            seen.add(id(group))
+    if not front:
+        return ordered
+    rest = [group for group in ordered if _group_username(group) != want]
+    return front + rest
+
+
 def include_c2ckzt_astrum_groups(groups, payment_system):
     """Make sure the C2CKZT candidate list still contains astrum_kzt."""
     groups = list(groups)
@@ -227,7 +306,8 @@ def apply_saved_cascade(groups, merchant, payment_system):
         return None
     trader_positions, team_positions = found
     ordered = order_groups_by_positions(groups, trader_positions, team_positions)
-    return keep_c2ckzt_astrum(ordered, groups, payment_system)
+    kept = keep_c2ckzt_astrum(ordered, groups, payment_system)
+    return put_c2ckzt_fynzah_first(kept, groups, payment_system, merchant=merchant)
 
 
 def _pct(success, total) -> str:
