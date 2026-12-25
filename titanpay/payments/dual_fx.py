@@ -185,9 +185,32 @@ def _bitzone_p2p_rate(trader) -> Decimal | None:
     return get_binance_kzt_kaspi_rate()
 
 
-def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None, solution=None) -> DualFxQuote:
+def rub_recalculation_rate(payment_system) -> Decimal | None:
+    """Живой USDT/RUB Rapira для перерасчёта рублёвой заявки.
+
+    None — оставить курс платёжной системы: не рубль или Rapira и запасной стакан недоступны.
+    Создание заявки этот курс не вызывает.
+    """
+    currency = getattr(payment_system, "currency", None)
+    symbol = (getattr(currency, "symbol", None) or "").upper()
+    if symbol != "RUB":
+        return None
+    from payments.grx_client import fetch_rapira_usdt_rub
+
+    live = fetch_rapira_usdt_rub()
+    if live is None:
+        logger.warning("Rapira rate unavailable for RUB recalculation, keeping payment-system rate")
+        return None
+    rate = _dec(live)
+    if rate <= 0:
+        logger.warning("Rapira rate unavailable for RUB recalculation, keeping payment-system rate")
+        return None
+    return rate
+
+
+def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None, solution=None, rate=None) -> DualFxQuote:
     amount = _dec(amount)
-    stored_rate = _dec(payment_system.get_rate())
+    stored_rate = _dec(payment_system.get_rate() if rate is None else rate)
     ps_markup = _ps_stored_markup(payment_system)
     merchant_markup = merchant_fx_markup(payment_system, merchant=merchant, solution=solution)
     # PS хранит курс уже с ps_markup (обычно xe+5). Per-merchant xe+N → пересчитать.
@@ -246,7 +269,7 @@ def quote_dual_fx(*, amount, payment_system, trader=None, merchant=None, solutio
     )
 
 
-def apply_dual_fx_to_order(order, trader, *, amount=None, payment_system=None, merchant=None) -> DualFxQuote:
+def apply_dual_fx_to_order(order, trader, *, amount=None, payment_system=None, merchant=None, rate=None) -> DualFxQuote:
     amount = order.amount if amount is None else amount
     ps = payment_system
     solution = getattr(order, "solution", None)
@@ -260,6 +283,7 @@ def apply_dual_fx_to_order(order, trader, *, amount=None, payment_system=None, m
         trader=trader,
         merchant=merchant,
         solution=solution,
+        rate=rate,
     )
     order.merchant_rate = quote.merchant_rate
     order.psp_rate = quote.psp_rate
