@@ -514,11 +514,15 @@ class InOrder(models.Model):
         paid_amount = Decimal(str(paid_amount)).quantize(Decimal("0.01"))
         if paid_amount <= 0 or paid_amount == self.amount:
             return False
-        from payments.dual_fx import apply_dual_fx_to_order
+        from payments.dual_fx import apply_dual_fx_to_order, rub_recalculation_rate
 
         trader = self.payment_details.group.trader
         quote = apply_dual_fx_to_order(
-            self, trader, amount=paid_amount, payment_system=self.solution.payment_system
+            self,
+            trader,
+            amount=paid_amount,
+            payment_system=self.solution.payment_system,
+            rate=rub_recalculation_rate(self.solution.payment_system),
         )
         new_usd = quote.merchant_usd
         team_rate = payin_team_rate(
@@ -710,10 +714,14 @@ class InOrder(models.Model):
         old_for_merchant = self._merchant_credit_amount()
         old_for_trader = self.trader_fee
 
-        from payments.dual_fx import apply_dual_fx_to_order
+        from payments.dual_fx import apply_dual_fx_to_order, rub_recalculation_rate
 
         quote = apply_dual_fx_to_order(
-            self, trader, amount=paid_amount, payment_system=self.solution.payment_system
+            self,
+            trader,
+            amount=paid_amount,
+            payment_system=self.solution.payment_system,
+            rate=rub_recalculation_rate(self.solution.payment_system),
         )
         new_usd = quote.merchant_usd
         team_rate = payin_team_rate(
@@ -1120,7 +1128,7 @@ class InOrder(models.Model):
     def recalculate(self, new_amount: Decimal):
         # Тот же dual FX, что при создании. Деление на голый курс PS оставляло
         # psp_usd от старой суммы, и касса показывала курсовую прибыль из разрыва.
-        from payments.dual_fx import apply_dual_fx_to_order
+        from payments.dual_fx import apply_dual_fx_to_order, rub_recalculation_rate
         from merchant.tiered_mdr import merchant_payin_fee, order_cross_border
         trader = self.payment_details.group.trader
         quote = apply_dual_fx_to_order(
@@ -1128,6 +1136,7 @@ class InOrder(models.Model):
             trader,
             amount=new_amount,
             payment_system=self.solution.payment_system,
+            rate=rub_recalculation_rate(self.solution.payment_system),
         )
         new_usd_amount = quote.merchant_usd
         new_merchant_fee = merchant_payin_fee(
@@ -1766,7 +1775,10 @@ class OutOrder(models.Model):
             raise ValidationError({
                 'details': 'Cannot recalculate not completed order'})
 
-        new_usd_amount = new_amount / self.solution.payment_system.get_rate()
+        from payments.dual_fx import rub_recalculation_rate
+
+        rate = rub_recalculation_rate(self.solution.payment_system) or self.solution.payment_system.get_rate()
+        new_usd_amount = new_amount / rate
         from merchant.kzt_settlement import merchant_fee_in_kzt, uses_melbet_fiat_settlement
 
         if uses_melbet_fiat_settlement(self.solution.merchant, self.solution.payment_system):
